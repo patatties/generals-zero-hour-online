@@ -13,3 +13,11 @@
 - Steam verify: 1 file restored, `Data\INI\INIZH.big` (had been replaced). Install is vanilla again.
 - Goal set (see `goal.md`): stability + map-tick optimization, own single exe, vanilla files untouched.
   Base: EA's GPL-3.0 source via TheSuperHackers/GeneralsGameCode.
+- Multiplayer/replays: **mod-only** (user decision). Simulation optimizations may change game logic;
+  network games only against players with the same mod exe. A vanilla/retail-compatible build is not a goal.
+- Target maps for tick optimization: large 8-player maps (with many AI armies).
+- Toolchain: VS 2022 Build Tools (C++ x86, Windows 11 SDK, CMake) installed via winget (user approved).
+- Engine: TheSuperHackers/GeneralsGameCode cloned into `engine/` (own git repo, ignored by this repo for
+  now), with the `GeneralsReplays` submodule. Their `AI_POLICY.md` forbids autonomous AI agents from
+  opening pull requests/comments: **we never submit anything upstream**; we only pull their changes.
+- Measuring tool: the engine's headless replay mode (`-headless -replay x.rep -jobs N`).

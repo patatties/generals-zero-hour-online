@@ -2,3 +2,5 @@
 *.exe
 *.dll
 *.log
+engine/
+build/
