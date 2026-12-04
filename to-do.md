@@ -1,6 +1,12 @@
 # To-do
 
-All open work. Done items move to `changelog-decisions.md`.
+All open work. Done items move to `changelog-decisions.md`. Feasibility study and phase order: `docs/haalbaarheid.md`.
+
+## Decisions needed (user)
+- [ ] Retail-compatible mode off (all ~500 upstream fixes, some change gameplay) or only crash/desync fixes
+- [ ] Steam app id 2732960 for Steam features (dev on test app 480)
+- [ ] Mod name + profile folder (Documents or %LOCALAPPDATA%)
+- [ ] GitHub repo (GPL-3.0), private now?
 
 ## Base
 - [ ] Exe finds the Steam install itself (registry/Steam library) and passes it as working dir; can live in any folder

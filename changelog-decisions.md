@@ -31,3 +31,8 @@
 - First measurement: retail replay 2v6 Hard AI (8 players, 11:35, 20,850 frames), headless with
   `-ignoreReplaySyncErrors`: 103 s, ~4.9 ms/tick. The retail replay desyncs from frame 110 with our MSVC
   build (expected: not retail compatible), so the real baseline will use our own replays.
+- Feasibility study written (`docs/haalbaarheid.md`): all goals feasible; realistic tick target ~2x
+  average and most >33 ms spikes gone (pathfinding = 70% of time in 8-AI games per upstream); key lever is
+  turning off `RETAIL_COMPATIBLE_*` (fixes, GameMath, new pathfinder). Verified: exe not large-address-aware;
+  EA's `steam_api.dll` in the game folder exports the lobby/P2P/invite functions; Generals Online's client
+  is public GPL-3 and has a Steam-networking transport to learn from.
