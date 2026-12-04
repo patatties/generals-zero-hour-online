@@ -1,6 +1,5 @@
-*.big
+﻿*.big
 *.exe
 *.dll
 *.log
-engine/
 build/
