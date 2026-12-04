@@ -21,3 +21,13 @@
   now), with the `GeneralsReplays` submodule. Their `AI_POLICY.md` forbids autonomous AI agents from
   opening pull requests/comments: **we never submit anything upstream**; we only pull their changes.
 - Measuring tool: the engine's headless replay mode (`-headless -replay x.rep -jobs N`).
+- **No fork** (user decision): own project. The engine source is imported into `engine/` as one squashed
+  `git subtree` commit (upstream commit 7cd970487); this repo is GPL-3.0 (`LICENSE.md`) because it
+  contains that code. Test replays (`GeneralsReplays`) live outside the repo in `%USERPROFILE%\GeneralsBuild`.
+- Goal extended with quality of life (user): good multiplayer interface, Steam direct join + server
+  browser, modern resolutions, high fps, stable multiplayer without crashes or desyncs.
+- First build (`mod/build.ps1`, VS 2022 x86 + ATL/MFC component) works. Exe outside the Steam folder with
+  `-setCwd <steam dir>` loads the vanilla data; Steam folder verified unchanged.
+- First measurement: retail replay 2v6 Hard AI (8 players, 11:35, 20,850 frames), headless with
+  `-ignoreReplaySyncErrors`: 103 s, ~4.9 ms/tick. The retail replay desyncs from frame 110 with our MSVC
+  build (expected: not retail compatible), so the real baseline will use our own replays.
