@@ -106,6 +106,9 @@ Add-Tree $dataFlags (Join-Path $SteamDir 'ZH_Generals\Data') 'ZH_Generals\Data\'
 # custom maps bundled with the mod (mod/maps/fetch-maps.ps1 puts them in build\bundled-maps; the game
 # copies missing ones to the profile's Maps folder at start)
 Add-Tree $dataFlags (Join-Path $repo 'build\bundled-maps') 'BundledMaps\'
+# textures and models some bundled maps need (fetch-maps.ps1 converts them into build\bundled-art\Art\...);
+# the game reads them from the pak as Art\Terrain\..., Art\Textures\..., Art\W3D\...
+Add-Tree $dataFlags (Join-Path $repo 'build\bundled-art') ''
 
 $list = Join-Path $Out 'generals.list'
 [IO.File]::WriteAllLines($list, $lines)

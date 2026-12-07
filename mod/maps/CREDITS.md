@@ -1,9 +1,12 @@
 # Bundled custom maps: credits
 
-The custom maps that ship inside generals.exe come from the **GenPatcher Community Map Pack**, put together by
+Most custom maps that ship inside generals.exe come from the **GenPatcher Community Map Pack**, put together by
 **Legionnaire** ([legi.cc/genpatcher](https://legi.cc/genpatcher/)) from maps made by the C&C Generals community.
 All credit for the maps goes to their makers. This repository holds no map files: `fetch-maps.ps1` downloads the
-packs from GenPatcher's own download list (`https://legi.cc/gp2/dl.dat`) at build time.
+packs from GenPatcher's own download list (`https://legi.cc/gp2/dl.dat`) at build time. A few competitive maps come from
+tournament map packs on GameReplays.org; see the last section. The extra terrain/water textures and pipe models
+that some pack maps use come from the same GenPatcher pack (its `ZH/BIG/Art` folder) and are credited to the makers
+of those maps.
 
 Map makers who want their map removed, or credited differently, can open an issue on
 [patatties/generals-zero-hour-online](https://github.com/patatties/generals-zero-hour-online/issues);
@@ -15,7 +18,7 @@ WorldBuilder contest. "via pashacnc.com" marks AOD maps distributed by Pasha's A
 
 | Map | Pack | Author |
 |---|---|---|
-﻿| (3 Letter names required) | Skirmish & multiplayer | unknown |
+| (3 Letter names required) | Skirmish & multiplayer | unknown |
 | 1v1v1v1v1 Small v2 | Skirmish & multiplayer | unknown |
 | Allstars v3 | Skirmish & multiplayer | unknown |
 | Ancient Keep Bal [WBC2021] | Skirmish & multiplayer | WorldBuilder Contest 2021 entry |
@@ -121,3 +124,27 @@ WorldBuilder contest. "via pashacnc.com" marks AOD maps distributed by Pasha's A
 | [NoMoney] !1v1 cXn | Mod & no-money | unknown |
 | [NoMoney] !2v2 cXn | Mod & no-money | unknown |
 | [NoMoney] !3v3 cXn | Mod & no-money | unknown |
+| [Mod] Casino - Islands Of Fortune v6 | Mod & no-money | Haubibban (map), cetx (scripts); assisted by DARKozDARKA, Newgate, Firuz and Adriane (map.str). Also on [CnC Labs](https://www.cnclabs.com/downloads/details/2589/) |
+
+## Competitive maps from tournament map packs
+
+These maps are not in a GenPatcher pack. They come from the map packs that the World Series organisers attach to
+their posts on [GameReplays.org](https://www.gamereplays.org/cnczerohour/). `fetch-maps.ps1` downloads those
+attachments and takes only the maps listed below; the other maps in the packs are left out. The version is the
+one used in the most recent World Series that included the map. Authors come from the map's own `map.str`. None of
+the downloads includes a readme or licence terms.
+
+| Map | Author | Source (attachment) | sha256 of the download |
+|---|---|---|---|
+| Arabia v2 | -RaDaR^ | [WS2026_Maps.zip](https://www.gamereplays.org/community/index.php?act=Attach&type=post&id=906698), [World Series 2026 pool](https://www.gamereplays.org/community/index.php?showtopic=1084531) | b3c15fc5ab25e3ff0784ee2d4dc90c9a98b6bb15c3e60941c0942a4fa6638da1 |
+| Koujou Okawa v3 | NoMerciBKK | same | same |
+| Oxygen 1 | Adriane (Deathscythe) | same | same |
+| Tremble v2 | -RaDaR^ | same | same |
+| Battle Plan ZH v3 | unknown | [World_Series_2025_MapPack.rar](https://www.gamereplays.org/community/index.php?act=Attach&type=post&id=902409), [World Series 2025](https://worldserieszh.com/) | 25bcd98883029fadb96a57685fc7656533f5d88586c7130063372e6fecc59109 |
+| Shivas Paradise v4 | NoMerciBKK, -RaDaR^ & n0ttws | same | same |
+| Thermopylae v5 | TimberOwl | same | same |
+| Tiny Tactics ZH v2 | NoMerciBKK | same | same |
+| Canyon Frost ZH v1 | Mp3 (a revision of Canyon of the Dead) | [Canyon_Frost_ZH_v1.zip](https://www.gamereplays.org/community/index.php?act=Attach&type=post&id=861867), [World Series 2021 FAQ](https://www.gamereplays.org/cnczerohour/portals.php?show=page&name=ws-2021-faq) | 9616fba9f4060f8997ab5610fbfc5dc8939d729460b36473b387c2cd9f134e9d |
+
+Not bundled: **Casino Island v1_06** by DR_Detox. No download without a login was found (not on CnC Labs, ModDB
+or GameReplays); it seems to spread only through the in-game map transfer.

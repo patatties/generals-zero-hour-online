@@ -2,16 +2,25 @@
 # build/bundled-maps/<Map>/<Map>.map (+ .tga, map.ini, map.str, ...) for the pack step, which puts that folder
 # into generals.exe under BundledMaps\. The engine (BundledMaps.cpp) copies them into <user data>\Maps\ on first start.
 #
+# Other sources (manifest "mapSources": tournament map packs and single maps that are not in a GenPatcher pack) are
+# downloaded one by one too; only the maps listed for them are taken, and laid out the same way.
+#
+# The extra art some pack maps need (ZH/BIG/Art in the pack: .webp/.avif images and .W3D models) is converted to
+# .tga by convert-art.ps1 and written to build/bundled-art/Art/..., which the pack step puts into generals.exe as
+# Art\... . The game reads it from there; it is not copied to the user's profile.
+#
 # Map files never go into the repository: build/ is gitignored. Run from anywhere:
-#   powershell -ExecutionPolicy Bypass -File mod\maps\fetch-maps.ps1 [-OutDir <dir>] [-CacheDir <dir>] [-Offline]
+#   powershell -ExecutionPolicy Bypass -File mod\maps\fetch-maps.ps1 [-OutDir <dir>] [-ArtDir <dir>] [-CacheDir <dir>] [-Offline]
 param(
     [string]$OutDir,
+    [string]$ArtDir,
     [string]$CacheDir,
     [switch]$Offline      # use only what is already in the cache, never download
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (-not $OutDir)   { $OutDir   = Join-Path $repo 'build\bundled-maps' }
+if (-not $ArtDir)   { $ArtDir   = Join-Path $repo 'build\bundled-art' }
 if (-not $CacheDir) { $CacheDir = Join-Path $repo 'build\maps-cache' }
 $manifest = Get-Content (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
 
@@ -49,33 +58,80 @@ function Copy-MapFolder([string]$src, [string]$outDir, [string]$map) {
     return $dst
 }
 
-# Dot-sourced (by mod/maps/test/test-fetch-rename.ps1): only define the functions above.
+# The allowed files of a single-map download: map data and text only. Anything else in the archive (exe, dll, scripts,
+# replays, screenshots in other formats) is left behind.
+$MapFileTypes = '.map', '.tga', '.ini', '.str', '.txt'
+
+function Get-Download([string]$id, [string[]]$urls, [string]$sha256, [string]$file) {
+    if ((Test-Path -LiteralPath $file) -and (Get-Sha256 $file) -eq $sha256) { return }
+    if ($Offline) { throw "${id}: not in cache ($file) and -Offline was given" }
+    foreach ($url in $urls) {
+        if (-not $url) { continue }
+        Write-Host "${id}: downloading $url"
+        try {
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -Uri $url -OutFile "$file.part" -UseBasicParsing -UserAgent 'zh-online-fetch-maps'
+            if ((Get-Sha256 "$file.part") -eq $sha256) { Move-Item -Force "$file.part" $file; return }
+            Write-Warning "${id}: sha256 mismatch from $url (the file was changed upstream? update manifest.json)"
+        } catch { Write-Warning "${id}: $url failed: $($_.Exception.Message)" }
+        Remove-Item -Force "$file.part" -ErrorAction SilentlyContinue
+    }
+    throw "${id}: no source gave a file with sha256 $sha256"
+}
+
+# Unpacks one download (a map pack or a single .map) into its own new, empty folder. Nothing in it is run.
+function Expand-Source($src, [string]$archive, [string]$raw) {
+    if (Test-Path -LiteralPath $raw) { Remove-Item -LiteralPath $raw -Recurse -Force }
+    New-Item -ItemType Directory -Force $raw | Out-Null
+    if ($src.archive -eq 'map') { Copy-Item -LiteralPath $archive -Destination (Join-Path $raw "$(@($src.maps)[0].map).map") }
+    else { Expand-Pack $archive $raw }
+}
+
+# Copies only the map's own files ($MapFileTypes, from the .map's folder only) out of an unpacked download into
+# <stageRoot>\<map>, ready for Copy-MapFolder. Files named after the .map (.map, preview .tga, .txt) take the install
+# name $map. $mapFile (relative to the download) picks the .map when there is more than one. Returns the staging folder.
+function Get-SourceMap([string]$id, [string]$raw, [string]$map, [string]$mapFile, [string]$stageRoot) {
+    $maps = @(Get-ChildItem -LiteralPath $raw -Recurse -File -Filter *.map | Where-Object Extension -eq '.map')
+    if ($mapFile) {
+        $want = $mapFile.Replace('/', '\')
+        $maps = @($maps | Where-Object { $_.FullName.Substring($raw.TrimEnd('\').Length + 1) -eq $want })
+    }
+    if ($maps.Count -ne 1) { throw "${id}: expected one .map for '$map', found $($maps.Count) (check mapFile in manifest.json)" }
+    $mapBase = $maps[0].BaseName
+    $stage = Join-Path $stageRoot $map
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    New-Item -ItemType Directory -Force $stage | Out-Null
+    foreach ($f in Get-ChildItem -LiteralPath $maps[0].DirectoryName -File) {
+        if ($MapFileTypes -notcontains $f.Extension.ToLowerInvariant()) { Write-Host "  ${id}: left out $($f.Name)"; continue }
+        $name = if ($f.BaseName -eq $mapBase) { $map + $f.Extension.ToLowerInvariant() } else { $f.Name }
+        Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $stage $name)
+    }
+    return $stage
+}
+
+. (Join-Path $PSScriptRoot 'convert-art.ps1')
+
+# Dot-sourced (by the tests in mod/maps/test/): only define the functions above.
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 New-Item -ItemType Directory -Force $CacheDir | Out-Null
-if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
-New-Item -ItemType Directory -Force $OutDir | Out-Null
+foreach ($d in $OutDir, $ArtDir) {
+    if (Test-Path $d) { Remove-Item -Recurse -Force $d }
+    New-Item -ItemType Directory -Force $d | Out-Null
+}
 
-$total = 0; $totalBytes = 0; $renamed = 0
+$total = 0; $totalBytes = 0; $renamed = 0; $art = 0
+function Add-Map([string]$src, [string]$map) {
+    $dst = Copy-MapFolder $src $OutDir $map
+    if ((Split-Path $dst -Leaf) -ne $map) { $script:renamed++ }
+    $script:totalBytes += (Get-ChildItem -LiteralPath $dst -Recurse -File | Measure-Object Length -Sum).Sum
+    $script:total++
+}
+
 foreach ($pack in $manifest.packs) {
     if (-not $pack.enabled -or -not $pack.maps) { continue }
     $archive = Join-Path $CacheDir "$($pack.id).dat"
-
-    if (-not (Test-Path $archive) -or (Get-Sha256 $archive) -ne $pack.sha256) {
-        if ($Offline) { throw "$($pack.id): not in cache ($archive) and -Offline was given" }
-        $ok = $false
-        foreach ($url in @($pack.url) + @($pack.mirrors)) {
-            Write-Host "$($pack.id): downloading $url"
-            try {
-                $ProgressPreference = 'SilentlyContinue'
-                Invoke-WebRequest -Uri $url -OutFile "$archive.part" -UseBasicParsing
-                if ((Get-Sha256 "$archive.part") -eq $pack.sha256) { Move-Item -Force "$archive.part" $archive; $ok = $true; break }
-                Write-Warning "$($pack.id): sha256 mismatch from $url (the pack was updated upstream? update manifest.json)"
-            } catch { Write-Warning "$($pack.id): $url failed: $($_.Exception.Message)" }
-            Remove-Item -Force "$archive.part" -ErrorAction SilentlyContinue
-        }
-        if (-not $ok) { throw "$($pack.id): no source gave a file with sha256 $($pack.sha256)" }
-    }
+    Get-Download $pack.id (@($pack.url) + @($pack.mirrors)) $pack.sha256 $archive
 
     $unpacked = Join-Path $CacheDir $pack.id
     if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
@@ -85,14 +141,33 @@ foreach ($pack in $manifest.packs) {
     foreach ($map in $pack.maps) {
         $src = Join-Path $unpacked "ZH\Maps\$map"
         if (-not (Test-Path -LiteralPath (Join-Path $src "$map.map"))) { throw "$($pack.id): '$map' has no $map.map" }
-        $dst = Copy-MapFolder $src $OutDir $map
-        if ((Split-Path $dst -Leaf) -ne $map) { $renamed++ }
-        $totalBytes += (Get-ChildItem -LiteralPath $dst -Recurse -File | Measure-Object Length -Sum).Sum
-        $total++
+        Add-Map $src $map
     }
     Write-Host ("{0}: {1} maps ({2})" -f $pack.id, @($pack.maps).Count, $pack.name)
+
+    # textures and models the pack's maps use (GenPatcher turns these into a .big; we put them in the pak)
+    $packArt = Join-Path $unpacked 'ZH\BIG\Art'
+    if (Test-Path $packArt) {
+        Write-Host "$($pack.id): converting map art"
+        $art += Convert-MapArt -Source $packArt -Dest (Join-Path $ArtDir 'Art')
+    }
+}
+
+# Other sources (manifest "mapSources": tournament map packs and single maps that are not in a GenPatcher pack).
+# Every download is unpacked into its own new, empty folder; only the listed maps, and only map files, are taken.
+foreach ($src in $manifest.mapSources) {
+    if (-not $src.enabled) { continue }
+    $file = Join-Path $CacheDir "src-$($src.id).$($src.archive)"
+    Get-Download $src.id (@($src.url) + @($src.mirrors)) $src.sha256 $file
+    $raw = Join-Path $CacheDir "src-$($src.id)"
+    Expand-Source $src $file $raw
+    foreach ($m in $src.maps) {
+        $stage = Get-SourceMap $src.id $raw $m.map $m.mapFile (Join-Path $CacheDir "stage-$($src.id)")
+        Add-Map $stage $m.map
+    }
+    Write-Host ("{0}: {1} maps ({2})" -f $src.id, @($src.maps).Count, $src.name)
 }
 
 # The engine reinstalls only when this differs from <user data>\bundled-maps.version.
 Set-Content -Path (Join-Path $OutDir 'bundled-maps.version') -Value $manifest.mapsetVersion -Encoding ascii -NoNewline
-Write-Host ("{0} maps ({4} renamed because of a dot), {1:N1} MB, mapset {2} -> {3}" -f $total, ($totalBytes / 1MB), $manifest.mapsetVersion, $OutDir, $renamed)
+Write-Host ("{0} maps ({4} renamed because of a dot), {1:N1} MB, mapset {2} -> {3}; {5} art files -> {6}" -f $total, ($totalBytes / 1MB), $manifest.mapsetVersion, $OutDir, $renamed, $art, $ArtDir)

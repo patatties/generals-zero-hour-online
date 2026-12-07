@@ -1,7 +1,7 @@
 ﻿{
-    "mapsetVersion":  "2026.12.1",
-    "description":  "Custom Zero Hour maps bundled in the one-file generals.exe. Map files are never stored in this repository; mod/maps/fetch-maps.ps1 downloads them.",
-    "installNameRule":  "Maps are listed under their pack folder names. fetch-maps.ps1 turns every '.' in a map folder name, and in the files named after it, into '_', because the engine skips folders whose name contains a dot. The current mapset has none.",
+    "mapsetVersion":  "2026.12.2",
+    "description":  "Custom Zero Hour maps bundled in the one-file generals.exe: GenPatcher map packs (packs) plus competitive maps from tournament map packs (mapSources). Map files are never stored in this repository; mod/maps/fetch-maps.ps1 downloads them.",
+    "installNameRule":  "Maps are listed under their pack folder names. fetch-maps.ps1 turns every \u0027.\u0027 in a map folder name, and in the files named after it, into \u0027_\u0027, because the engine skips folders whose name contains a dot. The current mapset has none.",
     "source":  {
                    "name":  "GenPatcher Community Map Pack",
                    "by":  "Legionnaire (legi.cc) and the map makers",
@@ -161,13 +161,15 @@
                       "include":  [
                                       "[[]NoMoney] !1v1 cXn",
                                       "[[]NoMoney] !2v2 cXn",
-                                      "[[]NoMoney] !3v3 cXn"
+                                      "[[]NoMoney] !3v3 cXn",
+                                      "[[]Mod] Casino - Islands Of Fortune v6"
                                   ],
                       "mapsInPack":  47,
                       "maps":  [
                                    "[NoMoney] !1v1 cXn",
                                    "[NoMoney] !2v2 cXn",
-                                   "[NoMoney] !3v3 cXn"
+                                   "[NoMoney] !3v3 cXn",
+                                   "[Mod] Casino - Islands Of Fortune v6"
                                ]
                   },
                   {
@@ -188,5 +190,97 @@
 
                                ]
                   }
-              ]
+              ],
+    "mapSources":  [
+                       {
+                           "id":  "gr-ws2026",
+                           "name":  "GameReplays: World Series 2026 map pack (WS2026_Maps.zip)",
+                           "enabled":  true,
+                           "url":  "https://www.gamereplays.org/community/index.php?act=Attach\u0026type=post\u0026id=906698",
+                           "mirrors":  [
+
+                                       ],
+                           "sourcePage":  "https://www.gamereplays.org/community/index.php?showtopic=1084531",
+                           "archive":  "zip",
+                           "size":  3304456,
+                           "sha256":  "b3c15fc5ab25e3ff0784ee2d4dc90c9a98b6bb15c3e60941c0942a4fa6638da1",
+                           "maps":  [
+                                        {
+                                            "map":  "Arabia v2",
+                                            "mapFile":  "Arabia v2\\Arabia v2.map",
+                                            "author":  "-RaDaR^"
+                                        },
+                                        {
+                                            "map":  "Koujou Okawa v3",
+                                            "mapFile":  "Koujou Okawa v3\\Koujou Okawa v3.map",
+                                            "author":  "NoMerciBKK"
+                                        },
+                                        {
+                                            "map":  "Oxygen 1",
+                                            "mapFile":  "Oxygen 1\\Oxygen 1.map",
+                                            "author":  "Adriane (Deathscythe)"
+                                        },
+                                        {
+                                            "map":  "Tremble v2",
+                                            "mapFile":  "Tremble v2\\Tremble v2.map",
+                                            "author":  "-RaDaR^"
+                                        }
+                                    ]
+                       },
+                       {
+                           "id":  "gr-ws2025",
+                           "name":  "GameReplays: World Series 2025 map pack (World_Series_2025_MapPack.rar)",
+                           "enabled":  true,
+                           "url":  "https://www.gamereplays.org/community/index.php?act=Attach\u0026type=post\u0026id=902409",
+                           "mirrors":  [
+
+                                       ],
+                           "sourcePage":  "https://worldserieszh.com/",
+                           "archive":  "rar",
+                           "size":  2956223,
+                           "sha256":  "25bcd98883029fadb96a57685fc7656533f5d88586c7130063372e6fecc59109",
+                           "maps":  [
+                                        {
+                                            "map":  "Battle Plan ZH v3",
+                                            "mapFile":  "Battle Plan ZH v3\\Battle Plan ZH v3.map",
+                                            "author":  "unknown"
+                                        },
+                                        {
+                                            "map":  "Shivas Paradise v4",
+                                            "mapFile":  "Shivas Paradise v4\\Shivas Paradise v4.map",
+                                            "author":  "NoMerciBKK, -RaDaR^ \u0026 n0ttws"
+                                        },
+                                        {
+                                            "map":  "Thermopylae v5",
+                                            "mapFile":  "Thermopylae v5\\Thermopylae v5.map",
+                                            "author":  "TimberOwl"
+                                        },
+                                        {
+                                            "map":  "Tiny Tactics ZH v2",
+                                            "mapFile":  "Tiny Tactics ZH v2\\Tiny Tactics ZH v2.map",
+                                            "author":  "NoMerciBKK"
+                                        }
+                                    ]
+                       },
+                       {
+                           "id":  "gr-canyonfrost",
+                           "name":  "GameReplays: Canyon_Frost_ZH_v1.zip (World Series 2021 download)",
+                           "enabled":  true,
+                           "url":  "https://www.gamereplays.org/community/index.php?act=Attach\u0026type=post\u0026id=861867",
+                           "mirrors":  [
+
+                                       ],
+                           "sourcePage":  "https://www.gamereplays.org/cnczerohour/portals.php?show=page\u0026name=ws-2021-faq",
+                           "archive":  "zip",
+                           "size":  280814,
+                           "sha256":  "9616fba9f4060f8997ab5610fbfc5dc8939d729460b36473b387c2cd9f134e9d",
+                           "maps":  [
+                                        {
+                                            "map":  "Canyon Frost ZH v1",
+                                            "mapFile":  "Canyon Frost ZH v1\\canyon frost zh v1.map",
+                                            "author":  "Mp3 (a revision of Canyon of the Dead)"
+                                        }
+                                    ]
+                       }
+                   ]
 }
