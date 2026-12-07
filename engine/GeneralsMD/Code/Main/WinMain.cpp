@@ -54,6 +54,7 @@
 #include "Common/Registry.h"
 #include "Common/Team.h"
 #include "GameClient/ClientInstance.h"
+#include "GameClient/Display.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameClient.h"
 #include "GameLogic/GameLogic.h"  ///< @todo for demo, remove
@@ -314,6 +315,15 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 		sprintf(testString,"\n%d: %s (%X,%X)", msgCount++,messageToString(message), wParam, lParam);
 		OutputDebugString(testString);
 #endif
+
+		// ZHO -background: a test script asks for a screenshot (mod/test/zh.ps1 shot). The window is off-screen,
+		// so it is read from the back buffer like F12 does: Screenshots/sshot_<time>.png in the user data folder.
+		if (message == WM_APP + 0x5A0 && TheGlobalData && TheGlobalData->m_background)
+		{
+			if (TheDisplay)
+				TheDisplay->takeScreenShot(SCREENSHOT_PNG);
+			return TheDisplay ? 1 : 0;
+		}
 
 		// handle all window messages
 		switch( message )
@@ -728,6 +738,33 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 
 	gInitializing = true;
 
+	// ZHO -background: a test run next to the user's work. The window lives off-screen (right of all monitors),
+	// has no taskbar button and is shown without ever being activated, so it never comes to the front and
+	// never takes focus, mouse or keyboard. D3D renders into it as usual (screenshots: mod/test/zh.ps1 shot).
+	if (TheGlobalData->m_background)
+	{
+		const int x = GetSystemMetrics( SM_XVIRTUALSCREEN ) + GetSystemMetrics( SM_CXVIRTUALSCREEN ) + 64;
+		const int y = GetSystemMetrics( SM_YVIRTUALSCREEN );
+		HWND bgWnd = CreateWindowEx( WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+															TEXT("Game Window"),
+															TEXT("Command and Conquer Generals"),
+															windowStyle & ~WS_VISIBLE,
+															x, y,
+															rect.right-rect.left,
+															rect.bottom-rect.top,
+															nullptr,
+															nullptr,
+															hInstance,
+															nullptr );
+		if (bgWnd == nullptr)
+			return false;
+		ShowWindow( bgWnd, SW_SHOWNOACTIVATE );
+		UpdateWindow( bgWnd );
+		ApplicationHWnd = bgWnd;
+		gInitializing = false;
+		return true;
+	}
+
   HWND hWnd = CreateWindow( TEXT("Game Window"),
                             TEXT("Command and Conquer Generals"),
                             windowStyle,
@@ -899,7 +936,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		if (!rts::ClientInstance::initialize())
 		{
 			HWND ccwindow = FindWindow(rts::ClientInstance::getFirstInstanceName(), nullptr);
-			if (ccwindow)
+			if (ccwindow && !TheGlobalData->m_background)
 			{
 				SetForegroundWindow(ccwindow);
 				ShowWindow(ccwindow, SW_RESTORE);
