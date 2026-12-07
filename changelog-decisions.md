@@ -1,6 +1,12 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Settings window, second version (Peter: all display settings there, and an Update button like GTA2 Manager):
+  two columns; display mode Borderless (default, needs `ZHO_BORDERLESS` in the engine: `-win -xres -yres` of the
+  chosen screen + `ZHO_BORDERLESS_RECT`) / Fullscreen / Window, screen, resolution (the screen's modes; written to
+  Options.ini `Resolution`), frame rate (`FPSLimit`, or `MaxRenderFps` once the game has it), anti-aliasing,
+  texture filter. The update check runs while the window is open; a newer version lights up the Update button,
+  which downloads it with progress. Play without pressing it still updates (always up to date).
 - Settings window before the game (branch `feature/prelauncher`, `mod/launcher/prelaunch.c`, included by
   launcher.c), in the spirit of GTA2 Manager: window/fullscreen, skip intro movies (`-nologo`, skips the EA logo
   where a game PC hung), no shell map, 60 fps / UI scaling / Steam (greyed out until the game exe contains the

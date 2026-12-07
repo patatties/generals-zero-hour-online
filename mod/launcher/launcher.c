@@ -240,8 +240,11 @@ static BOOL g_allow_http;   /* test servers (ZHO_UPDATE_URL in test mode) may be
 
 typedef struct { uint8_t *data; size_t len, cap; size_t limit; HANDLE file; BCRYPT_HASH_HANDLE hash; } sink;
 
+static volatile LONG64 g_dl_bytes;   /* bytes received, for the settings window's progress */
+
 static BOOL sink_put(sink *s, const void *p, DWORD n)
 {
+    InterlockedExchangeAdd64(&g_dl_bytes, n);
     if (s->len + n > s->limit) return FALSE;
     if (s->hash && BCryptHashData(s->hash, (PUCHAR)p, n, 0)) return FALSE;
     if (s->file) {
@@ -610,13 +613,23 @@ done:
     return ok;
 }
 
-static int g_fetch_result;   /* 0 nothing new, 1 got one, -1 failed, -2 no answer */
+static volatile int g_fetch_result;   /* 0 nothing new, 1 got one, -1 failed, -2 no answer */
 static release_asset g_rel;
-static volatile LONG g_downloading;
+static volatile LONG g_downloading, g_found, g_fetch_done;
+static HANDLE g_go_download;   /* set: the settings window holds the download until its Update button (or Play) */
+static HANDLE g_fetch;         /* the update thread */
 
+static DWORD fetch_body(void);
 static DWORD WINAPI fetch_thread(void *arg)
 {
     (void)arg;
+    DWORD r = fetch_body();
+    InterlockedExchange(&g_fetch_done, 1);
+    return r;
+}
+
+static DWORD fetch_body(void)
+{
     char api[1024] = REPO_API;
     if (g_allow_http) GetEnvironmentVariableA("ZHO_UPDATE_URL", api, sizeof api);
     char have[32], kept_path[MAX_PATH];
@@ -627,6 +640,9 @@ static DWORD WINAPI fetch_thread(void *arg)
     free(s.data);
     if (!newer) { logf_("update: nothing newer than %s", have); g_fetch_result = 0; return 0; }
     logf_("update: %s found (%s)", g_rel.version, g_rel.url);
+    InterlockedExchange(&g_found, 1);
+    if (g_go_download) { WaitForSingleObject(g_go_download, INFINITE); logf_("update: downloading %s", g_rel.version); }
+    InterlockedExchange64(&g_dl_bytes, 0);
     InterlockedExchange(&g_downloading, 1);
 
     char tmp[MAX_PATH], dst[MAX_PATH];
@@ -668,7 +684,10 @@ static DWORD WINAPI fetch_thread(void *arg)
     return 0;
 }
 
-static void self_update(void)
+/* hold: the settings window is shown; the check runs while it is open and downloads only when told
+ * (g_go_download), then update_finish() waits for it. Otherwise this checks, downloads and finishes at once. */
+static void update_finish(void);
+static void self_update(BOOL hold)
 {
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\no-update", g_saves);
     BOOL test = env_is("ZHO_TEST", "1");
@@ -678,7 +697,17 @@ static void self_update(void)
     else if (test && !GetEnvironmentVariableA("ZHO_UPDATE_URL", NULL, 0)) { snprintf(g_upd_status, sizeof g_upd_status, "Off (test mode)"); }
     else {
         g_allow_http = test;
-        HANDLE t = CreateThread(NULL, 0, fetch_thread, NULL, 0, NULL);
+        if (hold) g_go_download = CreateEventA(NULL, TRUE, FALSE, NULL);
+        g_fetch = CreateThread(NULL, 0, fetch_thread, NULL, 0, NULL);
+    }
+    if (!hold) update_finish();
+}
+
+static void update_finish(void)
+{
+    HANDLE t = g_fetch;
+    if (g_go_download) SetEvent(g_go_download);   /* Play without pressing Update: it updates anyway (rule: always up to date) */
+    {
         if (t) {
             /* GitHub gets 4 s in all to answer; once a download runs, up to 90 s */
             DWORD start = GetTickCount();
@@ -696,6 +725,7 @@ static void self_update(void)
                 g_fetch_result = g_downloading ? -1 : -2;
                 /* the thread goes on (a later start uses what it keeps); it ends with this process */
             } else CloseHandle(t);
+            g_fetch = NULL;
             status_close();
         }
     }
@@ -1076,8 +1106,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if (lc >= 0) { pak_close(&g_self_pak); ExitProcess((UINT)lc); }
 
     delete_old_exes();
-    self_update();
+    BOOL window = prelaunch_will_show(cmd);   /* the window shows: the update check runs while it is open */
+    self_update(window);
     if (!prelaunch_show(cmd)) { pak_close(&g_upd_pak); pak_close(&g_self_pak); if (g_log) fclose(g_log); return 0; }
+    if (window) update_finish();                /* wait for the check (and download) and pick the update */
     cmd = (LPSTR)prelaunch_cmdline(cmd);
 
     BOOL test = env_is("ZHO_TEST", "1");
