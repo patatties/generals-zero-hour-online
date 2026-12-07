@@ -3,12 +3,14 @@
 param(
     [string]$Preset = 'win32',
     [string]$Config = 'Release',
-    [string]$Target = 'z_generals'
+    [string]$Target = 'z_generals',
+    # Build folder name under %USERPROFILE%\GeneralsBuild. Give parallel worktrees their own name so builds don't collide.
+    [string]$BuildName = $Preset
 )
 $ErrorActionPreference = 'Stop'
 $repo   = Split-Path $PSScriptRoot -Parent
 $engine = Join-Path $repo 'engine'
-$build  = Join-Path $env:USERPROFILE "GeneralsBuild\$Preset"
+$build  = Join-Path $env:USERPROFILE "GeneralsBuild\$BuildName"
 
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -latest -property installationPath
 if (-not $vs) { throw 'Visual Studio Build Tools not found' }

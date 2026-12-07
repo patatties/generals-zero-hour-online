@@ -1,6 +1,12 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Map ticks, step 1 (branch `perf/pathfinder-partition`): ported open upstream performance PRs that keep the
+  simulation identical (#3713 examineNeighboringCells, #3513 getClosestObjects) or only touch the fixed
+  pathfinder (#3714 tie-break, #3715 octile heuristic). Headless replay now prints ms/tick stats
+  (`TickStats`, `TickMinutes`); `mod/bench.ps1` collects them in `GeneralsBuild\bench\results.csv` with a CRC
+  fingerprint (`crc_trace`) to prove two builds simulate a replay identically. `mod/build.ps1 -BuildName`
+  gives parallel worktrees their own build folder.
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.
