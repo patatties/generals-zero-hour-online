@@ -1,5 +1,11 @@
 # Changelog and decisions
 
+## 2026-12-07 (UI scaling)
+- Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
+  scale uniformly with the display height. Top level windows anchor left/center/right by their position,
+  full width panels still stretch and their content is centered as one 4:3 layout. ControlBar.wnd and the
+  control bar scheme images are centered as a whole.
+
 ## 2026-12-07
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.

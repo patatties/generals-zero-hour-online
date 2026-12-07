@@ -132,4 +132,6 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
+
+	Bool getAnchoredUIScalingEnabled() const; ///< GZHO "AnchoredUIScaling", default yes: no stretched UI on wide displays.
 };

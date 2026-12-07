@@ -45,7 +45,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "Common/OptionPreferences.h"	// This must go first in EVERY cpp file in the GameEngine
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/Debug.h"
@@ -192,6 +193,45 @@ static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(WindowStyleNames) - 1, GWS_END)
 // Implement a stack to keep track of parent/child nested window descriptions.
 static GameWindow *windowStack[ WIN_STACK_DEPTH ];
 static GameWindow **stackPtr;
+
+// GZHO @feature Anchored UI scaling. On displays wider than the 4:3 layouts were made for, windows keep
+// their shape: they scale uniformly with the display height. Top level windows stick to the left, the
+// center or the right of the screen, by where they were in the layout. Windows that span the full layout
+// width (backgrounds, full screen panels) still stretch across the screen, and their content is centered
+// as one 4:3 layout. A child of an anchored window uses its parent's anchor.
+enum UIAnchor
+{
+	UI_ANCHOR_STRETCH,	///< Original behavior: x scaled by width, y by height.
+	UI_ANCHOR_LEFT,
+	UI_ANCHOR_CENTER,
+	UI_ANCHOR_RIGHT,
+};
+static UIAnchor anchorStack[ WIN_STACK_DEPTH ];	///< Anchor of each window in windowStack.
+static UIAnchor lastParsedAnchor = UI_ANCHOR_STRETCH;	///< Anchor of the window whose SCREENRECT was parsed last.
+static Bool forceCenterAnchor = FALSE;	///< Top level windows of the file being loaded are centered as a whole.
+
+static Bool isAnchoredUIScalingEnabled()
+{
+	static const Bool s_enabled = OptionPreferences().getAnchoredUIScalingEnabled();
+	return s_enabled;
+}
+
+Bool getAnchoredUILayoutTransform( Int createResX, Int createResY, Real* scale, Real* centerOffsetX )
+{
+	*scale = 1.0f;
+	*centerOffsetX = 0.0f;
+	if( createResX <= 0 || createResY <= 0 )
+		return FALSE;
+
+	const Real xScale = (Real)TheDisplay->getWidth() / (Real)createResX;
+	const Real yScale = (Real)TheDisplay->getHeight() / (Real)createResY;
+	if( !isAnchoredUIScalingEnabled() || xScale <= yScale * 1.01f )
+		return FALSE;
+
+	*scale = yScale;
+	*centerOffsetX = ((Real)TheDisplay->getWidth() - (Real)createResX * yScale) * 0.5f;
+	return TRUE;
+}
 
 // for parsing
 static const char *seps = " =;\n\r\t";
@@ -375,6 +415,7 @@ static void resetWindowStack()
 
   memset( windowStack, 0, sizeof( windowStack ) );
   stackPtr = windowStack;
+  lastParsedAnchor = UI_ANCHOR_STRETCH;
 
 }
 
@@ -430,6 +471,8 @@ static void pushWindow( GameWindow *window )
 
   }
 
+  // GZHO The window being pushed is the one whose SCREENRECT was parsed last.
+  anchorStack[ stackPtr - windowStack ] = lastParsedAnchor;
   *stackPtr++ = window;
 
 }
@@ -562,9 +605,59 @@ static Bool parseScreenRect( const char *token, char *buffer,
 	//
 	Real xScale = (Real)TheDisplay->getWidth() / (Real)createRes.x;
 	Real yScale = (Real)TheDisplay->getHeight() / (Real)createRes.y;
-	screenRegion.lo.x = (Int)((Real)screenRegion.lo.x * xScale);
+
+	// GZHO @feature Anchored UI scaling, see UIAnchor.
+	UIAnchor anchor = UI_ANCHOR_STRETCH;
+	if( isAnchoredUIScalingEnabled() && createRes.x > 0 && xScale > yScale * 1.01f )
+	{
+		const Int layoutWidth = screenRegion.hi.x - screenRegion.lo.x;
+		const UIAnchor parentAnchor = parent ? anchorStack[ stackPtr - windowStack - 1 ] : UI_ANCHOR_STRETCH;
+
+		const Bool isFullWidth = layoutWidth >= createRes.x * 9 / 10;
+
+		if( parentAnchor != UI_ANCHOR_STRETCH )
+			anchor = parentAnchor;
+		else if( parent == nullptr && forceCenterAnchor )
+			anchor = UI_ANCHOR_CENTER;
+		else if( isFullWidth )
+			anchor = UI_ANCHOR_STRETCH;
+		else if( parent != nullptr )
+		{
+			// The content of a full screen panel stays together as one centered 4:3 layout,
+			// so labels, buttons and lists that belong together are not pulled apart.
+			anchor = UI_ANCHOR_CENTER;
+		}
+		else
+		{
+			const Int centerX = (screenRegion.lo.x + screenRegion.hi.x) / 2;
+			if( centerX < createRes.x / 3 )
+				anchor = UI_ANCHOR_LEFT;
+			else if( centerX > createRes.x * 2 / 3 )
+				anchor = UI_ANCHOR_RIGHT;
+			else
+				anchor = UI_ANCHOR_CENTER;
+		}
+	}
+	lastParsedAnchor = anchor;
+
+	if( anchor != UI_ANCHOR_STRETCH )
+	{
+		const Real scaledLayoutWidth = (Real)createRes.x * yScale;
+		Real offsetX = 0.0f;
+		if( anchor == UI_ANCHOR_CENTER )
+			offsetX = ((Real)TheDisplay->getWidth() - scaledLayoutWidth) * 0.5f;
+		else if( anchor == UI_ANCHOR_RIGHT )
+			offsetX = (Real)TheDisplay->getWidth() - scaledLayoutWidth;
+
+		screenRegion.lo.x = (Int)((Real)screenRegion.lo.x * yScale + offsetX);
+		screenRegion.hi.x = (Int)((Real)screenRegion.hi.x * yScale + offsetX);
+	}
+	else
+	{
+		screenRegion.lo.x = (Int)((Real)screenRegion.lo.x * xScale);
+		screenRegion.hi.x = (Int)((Real)screenRegion.hi.x * xScale);
+	}
 	screenRegion.lo.y = (Int)((Real)screenRegion.lo.y * yScale);
-	screenRegion.hi.x = (Int)((Real)screenRegion.hi.x * xScale);
 	screenRegion.hi.y = (Int)((Real)screenRegion.hi.y * yScale);
 
 	//
@@ -2747,6 +2840,9 @@ GameWindow *GameWindowManager::winCreateFromScript( AsciiString filenameString,
 
   // Reset the window stack
   resetWindowStack();
+
+	// GZHO The control bar is drawn by ControlBarScheme on one layout, so it is centered as a whole.
+	forceCenterAnchor = (stricmp( filename, "ControlBar.wnd" ) == 0);
 	resetWindowDefaults();
 
 	//

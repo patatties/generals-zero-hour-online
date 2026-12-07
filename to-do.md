@@ -28,5 +28,6 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 
 ## Quality of life
 - [ ] Modern resolutions + high fps: check what the engine already has, make it the default
+- [x] Anchored UI scaling for menus and control bar (branch `feat/ui-anchored-scaling`), needs a visual check on 16:9 and 21:9
 - [ ] Multiplayer interface: lobby, player list, ready/start, chat
 - [ ] Steam: lobbies (server browser), invite/join friend, P2P transport (Steam networking)

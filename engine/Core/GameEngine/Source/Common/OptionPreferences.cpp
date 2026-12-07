@@ -908,3 +908,13 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 	Real speed = (Real) atof(it->second.str());
 	return clamp(1.0f, speed, 1000.0f);
 }
+
+// GZHO @feature Anchored UI scaling on wide displays.
+Bool OptionPreferences::getAnchoredUIScalingEnabled() const
+{
+	OptionPreferences::const_iterator it = find("AnchoredUIScaling");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
