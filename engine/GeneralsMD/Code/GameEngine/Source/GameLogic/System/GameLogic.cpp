@@ -111,6 +111,7 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/DesyncReport.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 
 #include "Lib/Profile.h"
@@ -2690,6 +2691,38 @@ void GameLogic::processCommandList( CommandList *list )
 			}
 #endif // DEBUG_LOGGING
 			TheNetwork->setSawCRCMismatch();
+
+			// Mod: tell the player which game state is the odd one out and leave a report next to the replay.
+			CachedCRCMap connectedCRCs;
+			for (CachedCRCMap::const_iterator crcIt = m_cachedCRCs.begin(); crcIt != m_cachedCRCs.end(); ++crcIt)
+			{
+				const Int slotIndex = ThePlayerList->getSlotIndex(crcIt->first);
+				if (slotIndex >= 0 && !TheNetwork->isPlayerConnected(slotIndex))
+					continue;
+				connectedCRCs[crcIt->first] = crcIt->second;
+			}
+			const DesyncAnalysis analysis = DesyncReport_Analyze(connectedCRCs);
+			if (analysis.hasStrictMajority)
+			{
+				for (CachedCRCMap::const_iterator crcIt = connectedCRCs.begin(); crcIt != connectedCRCs.end(); ++crcIt)
+				{
+					if (crcIt->second == analysis.majorityCRC)
+						continue;
+					Player *player = ThePlayerList->getNthPlayer(crcIt->first);
+					UnicodeString line(L"Out of sync: ");
+					line.concat(player ? player->getPlayerDisplayName() : UnicodeString(L"?"));
+					TheInGameUI->messageNoFormat(line);
+				}
+			}
+			const AsciiString reportPath = DesyncReport_Write(m_frame, connectedCRCs);
+			if (reportPath.isNotEmpty())
+			{
+				UnicodeString line(L"Desync report: ");
+				UnicodeString path;
+				path.translate(reportPath);
+				line.concat(path);
+				TheInGameUI->messageNoFormat(line);
+			}
 		}
 	}
 
