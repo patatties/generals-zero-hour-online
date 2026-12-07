@@ -658,10 +658,17 @@ Int SteamService::receive(Int channel, UnsignedByte *buf, Int maxLen, UnsignedIn
 //-------------------------------------------------------------------------------------------------
 AsciiString SteamService::getVersionKey() const
 {
-	// Only identical builds can play together, so only identical builds share a room.
+	// Only identical builds can play together (LAN join checks the exe and INI CRCs), so only
+	// identical builds share a room: players never see games they cannot join.
 	AsciiString key;
-	if (TheVersion)
+	if (TheGlobalData && (TheGlobalData->m_exeCRC != 0 || TheGlobalData->m_iniCRC != 0))
+	{
+		key.format("%08X-%08X", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC);
+	}
+	else if (TheVersion)
+	{
 		key = TheVersion->getAsciiGitShortHash();
+	}
 	if (key.isEmpty())
 		key = "dev";
 	return key;
