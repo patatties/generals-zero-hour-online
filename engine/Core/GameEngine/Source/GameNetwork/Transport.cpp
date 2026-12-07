@@ -28,6 +28,7 @@
 #include "Common/crc.h"
 #include "GameNetwork/Transport.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/NetTest.h"
 
 
 //--------------------------------------------------------------------------
@@ -69,8 +70,9 @@ static inline void decryptBuf( unsigned char *buf, Int len )
 
 Transport::Transport()
 {
-	m_winsockInit = false;
-	m_udpsock = nullptr;
+	m_socket = nullptr;
+	m_useLatency = false;
+	m_usePacketLoss = false;
 }
 
 Transport::~Transport()
@@ -78,51 +80,28 @@ Transport::~Transport()
 	reset();
 }
 
-Bool Transport::init( AsciiString ip, UnsignedShort port )
+Bool Transport::init( AsciiString ip, UnsignedShort port, NetSocketPurpose purpose )
 {
-	return init(ResolveIP(ip), port);
+	return init(ResolveIP(ip), port, purpose);
 }
 
-Bool Transport::init( UnsignedInt ip, UnsignedShort port )
+Bool Transport::init( UnsignedInt ip, UnsignedShort port, NetSocketPurpose purpose )
 {
-	// ----- Initialize Winsock -----
-	if (!m_winsockInit)
+	// ------- Open the socket on the active backend --------
+	delete m_socket;
+	m_socket = NetSocket_Create(purpose);
+
+	if (!m_socket)
+		return false;
+
+	if (!m_socket->open(ip, port))
 	{
-		WORD verReq = MAKEWORD(2, 2);
-		WSADATA wsadata;
-
-		int err = WSAStartup(verReq, &wsadata);
-		if (err != 0) {
-			return false;
-		}
-
-		if ((LOBYTE(wsadata.wVersion) != 2) || (HIBYTE(wsadata.wVersion) !=2)) {
-			WSACleanup();
-			return false;
-		}
-		m_winsockInit = true;
-	}
-
-	// ------- Bind our port --------
-	delete m_udpsock;
-	m_udpsock = NEW UDP();
-
-	if (!m_udpsock)
-		return false;
-
-	int retval = -1;
-	time_t now = timeGetTime();
-	while ((retval != 0) && ((timeGetTime() - now) < 1000)) {
-		retval = m_udpsock->Bind(ip, port);
-	}
-
-	if (retval != 0) {
-		DEBUG_CRASH(("Could not bind to 0x%8.8X:%d", ip, port));
-		DEBUG_LOG(("Transport::init - Failure to bind socket with error code %x", retval));
-		delete m_udpsock;
-		m_udpsock = nullptr;
+		DEBUG_LOG(("Transport::init - %s backend could not open 0x%8.8X:%d", m_socket->getName(), ip, port));
+		delete m_socket;
+		m_socket = nullptr;
 		return false;
 	}
+	DEBUG_LOG(("Transport::init - %s backend open on 0x%8.8X:%d (purpose %d)", m_socket->getName(), ip, port, (Int)purpose));
 
 	// ------- Clear buffers --------
 	int i=0;
@@ -161,25 +140,19 @@ Bool Transport::init( UnsignedInt ip, UnsignedShort port )
 
 void Transport::reset()
 {
-	delete m_udpsock;
-	m_udpsock = nullptr;
-
-	if (m_winsockInit)
-	{
-		WSACleanup();
-		m_winsockInit = false;
-	}
+	delete m_socket;
+	m_socket = nullptr;
 }
 
 Bool Transport::update()
 {
 	Bool retval = TRUE;
-	if (doRecv() == FALSE && m_udpsock && m_udpsock->GetStatus() == UDP::ADDRNOTAVAIL)
+	if (doRecv() == FALSE && m_socket && m_socket->isAddressUnavailable())
 	{
 		retval = FALSE;
 	}
 	DEBUG_ASSERTLOG(retval, ("WSA error is %s", GetWSAErrorString(WSAGetLastError()).str()));
-	if (doSend() == FALSE && m_udpsock && m_udpsock->GetStatus() == UDP::ADDRNOTAVAIL)
+	if (doSend() == FALSE && m_socket && m_socket->isAddressUnavailable())
 	{
 		retval = FALSE;
 	}
@@ -188,9 +161,9 @@ Bool Transport::update()
 }
 
 Bool Transport::doSend() {
-	if (!m_udpsock)
+	if (!m_socket)
 	{
-		DEBUG_LOG(("Transport::doSend() - m_udpSock is null!"));
+		DEBUG_LOG(("Transport::doSend() - m_socket is null!"));
 		return FALSE;
 	}
 
@@ -222,7 +195,7 @@ Bool Transport::doSend() {
 			// Therefore, transmitted data needs to add the extra bytes of the network header to the payloads length
 			int bytesToSend = m_outBuffer[i].length + sizeof(TransportMessageHeader);
 			// Send this message
-			if ((bytesSent = m_udpsock->Write((unsigned char *)(&m_outBuffer[i]), bytesToSend, m_outBuffer[i].addr, m_outBuffer[i].port)) > 0)
+			if ((bytesSent = m_socket->write((const UnsignedByte *)(&m_outBuffer[i]), bytesToSend, m_outBuffer[i].addr, m_outBuffer[i].port)) > 0)
 			{
 				//DEBUG_LOG(("Sending %d bytes to %d.%d.%d.%d:%d", bytesToSend, PRINTF_IP_AS_4_INTS(m_outBuffer[i].addr), m_outBuffer[i].port));
 				m_outgoingPackets[m_statisticsSlot]++;
@@ -274,16 +247,17 @@ Bool Transport::doSend() {
 
 Bool Transport::doRecv()
 {
-	if (!m_udpsock)
+	if (!m_socket)
 	{
-		DEBUG_LOG(("Transport::doRecv() - m_udpSock is null!"));
+		DEBUG_LOG(("Transport::doRecv() - m_socket is null!"));
 		return FALSE;
 	}
 
 	Bool retval = TRUE;
 
 	// Read in anything on our socket
-	sockaddr_in from;
+	UnsignedInt fromAddr = 0;
+	UnsignedShort fromPort = 0;
 #if defined(RTS_DEBUG)
 	UnsignedInt now = timeGetTime();
 #endif
@@ -296,7 +270,7 @@ Bool Transport::doRecv()
 	int len = MAX_NETWORK_MESSAGE_LEN;
 	size_t bufferIndex = 0;
 //	DEBUG_LOG(("Transport::doRecv - checking"));
-	while ( (len=m_udpsock->Read(buf, MAX_NETWORK_MESSAGE_LEN, &from)) > 0 )
+	while ( (len=m_socket->read(buf, MAX_NETWORK_MESSAGE_LEN, &fromAddr, &fromPort)) > 0 )
 	{
 #if defined(RTS_DEBUG)
 		// Packet loss simulation
@@ -328,8 +302,14 @@ Bool Transport::doRecv()
 			continue;
 		}
 
+		// ZHO: -netTestLoss simulates packet loss in release builds (network tests).
+		if (NetTest_DropIncomingPacket())
+		{
+			continue;
+		}
+
 		// Something there; stick it somewhere
-//		DEBUG_LOG(("Saw %d bytes from %d:%d", len, ntohl(from.sin_addr.S_un.S_addr), ntohs(from.sin_port)));
+//		DEBUG_LOG(("Saw %d bytes from %d:%d", len, fromAddr, fromPort));
 		m_incomingPackets[m_statisticsSlot]++;
 		m_incomingBytes[m_statisticsSlot] += len;
 
@@ -349,8 +329,8 @@ Bool Transport::doRecv()
 						(Int)(TheGlobalData->m_latencyAmplitude * sin(now * TheGlobalData->m_latencyPeriod)) +
 						GameClientRandomValue(-TheGlobalData->m_latencyNoise, TheGlobalData->m_latencyNoise);
 					m_delayedInBuffer[bufferIndex].message.length = incomingMessage.length;
-					m_delayedInBuffer[bufferIndex].message.addr = ntohl(from.sin_addr.S_un.S_addr);
-					m_delayedInBuffer[bufferIndex].message.port = ntohs(from.sin_port);
+					m_delayedInBuffer[bufferIndex].message.addr = fromAddr;
+					m_delayedInBuffer[bufferIndex].message.port = fromPort;
 					memcpy(&m_delayedInBuffer[bufferIndex].message, buf, len);
 					++bufferIndex;
 					break;
@@ -367,8 +347,8 @@ Bool Transport::doRecv()
 			{
 				// Empty slot; use it
 				m_inBuffer[bufferIndex].length = incomingMessage.length;
-				m_inBuffer[bufferIndex].addr = ntohl(from.sin_addr.S_un.S_addr);
-				m_inBuffer[bufferIndex].port = ntohs(from.sin_port);
+				m_inBuffer[bufferIndex].addr = fromAddr;
+				m_inBuffer[bufferIndex].port = fromPort;
 				memcpy(&m_inBuffer[bufferIndex], buf, len);
 				++bufferIndex;
 				break;

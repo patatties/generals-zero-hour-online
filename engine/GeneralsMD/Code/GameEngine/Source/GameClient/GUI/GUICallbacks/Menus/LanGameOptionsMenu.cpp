@@ -56,6 +56,7 @@
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/NetTest.h"
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/GameText.h"
 #include "GameNetwork/GUIUtil.h"
@@ -861,7 +862,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		slot->setColor( pref.getPreferredColor() );
 		slot->setPlayerTemplate( pref.getPreferredFaction() );
 		slot->setNATBehavior(FirewallHelperClass::FIREWALL_TYPE_SIMPLE);
-		AsciiString mapName = pref.getPreferredMap();
+		AsciiString mapName = NetTest_PickMap(pref.getPreferredMap()); // ZHO: test needs room for all players
 		const MapMetaData *mapData = TheMapCache->findMap(mapName);
 		if (mapData != nullptr)
 		{
@@ -1076,6 +1077,10 @@ void LanGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 	if(LANisShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
 	//TheLAN->update(); // this is handled in the lobby
+
+	// ZHO: unattended network test accepts (joiner) or starts the match (host).
+	if (!LANisShuttingDown && NetTest_LanGameOptionsUpdate())
+		StartPressed();
 }
 
 //-------------------------------------------------------------------------------------------------

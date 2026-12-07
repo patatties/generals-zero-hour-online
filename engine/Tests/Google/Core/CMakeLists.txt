@@ -5,6 +5,8 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/Common/FileSystemTest.cpp
     GameEngine/Common/FileSystemTestFixture.h
     GameEngine/Common/INITest.cpp
+    GameEngine/GameNetwork/NetSocketTest.cpp
+    GameEngine/GameNetwork/DesyncReportTest.cpp
     GameEngine/GameClient/DisplayStringDummyTest.cpp
     GameEngine/GameLogic/PathfindTieBreakingTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp

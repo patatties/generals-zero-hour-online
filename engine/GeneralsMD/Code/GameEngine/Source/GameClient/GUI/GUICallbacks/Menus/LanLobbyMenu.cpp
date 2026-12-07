@@ -53,13 +53,17 @@
 #include "GameClient/GameInfoWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/NetTest.h"
 #include "GameNetwork/LANGameInfo.h"
+#include "GameNetwork/Steam/SteamService.h"
+#include "GameNetwork/Steam/SteamSocket.h"
 
 Bool LANisShuttingDown = false;
 Bool LANbuttonPushed = false;
@@ -357,6 +361,85 @@ static void playerTooltip(GameWindow *window,
 
 
 //-------------------------------------------------------------------------------------------------
+// Mod: Online over Steam.
+// The LAN lobby works unchanged; its "network" is a Steam room shared by everybody in the
+// Online menu. The game list is the lobby browser. Direct Connect becomes "invite friends".
+//-------------------------------------------------------------------------------------------------
+static UnsignedInt steamPendingJoinSince = 0;
+static const UnsignedInt STEAM_PENDING_JOIN_TIMEOUT_MS = 30 * 1000;
+
+static void steamChat(const WideChar *text)
+{
+	if (listboxChatWindow)
+		GadgetListBoxAddEntryText(listboxChatWindow, UnicodeString(text), chatSystemColor, -1, 0);
+}
+
+static void initSteamLobby()
+{
+	if (!SteamLAN_IsActive())
+		return;
+
+	// Back in the lobby: nothing hosted, so friends cannot "Join game" right now.
+	TheSteam->setHostingPresence(FALSE);
+	steamPendingJoinSince = 0;
+
+	if (buttonDirectConnect)
+		GadgetButtonSetText(buttonDirectConnect, UnicodeString(L"Invite Friends"));
+
+	if (TheSteam->isInRoom())
+	{
+		UnicodeString text;
+		text.format(L"Online via Steam: %d players in the lobby.", TheSteam->getRoomMemberCount());
+		steamChat(text.str());
+	}
+	else
+	{
+		steamChat(L"Online via Steam: joining the lobby...");
+	}
+}
+
+static void updateSteamLobby()
+{
+	if (!SteamLAN_IsActive() || TheLAN == nullptr)
+		return;
+
+	if (TheSteam->consumeRoomEntered())
+	{
+		UnicodeString text;
+		text.format(L"Connected. %d players in the lobby.", TheSteam->getRoomMemberCount());
+		steamChat(text.str());
+		// Introduce ourselves to the room and ask who is hosting what.
+		TheLAN->RequestSetName(TheLAN->GetMyName());
+		TheLAN->RequestLocations();
+	}
+
+	// A friend's "Join game" from Steam: join his game as soon as it shows up in the list.
+	UnsignedInt host = TheSteam->getPendingJoin();
+	if (host != 0 && TheSteam->isInRoom() && !LANbuttonPushed)
+	{
+		UnsignedInt now = timeGetTime();
+		if (steamPendingJoinSince == 0)
+		{
+			steamPendingJoinSince = now;
+			steamChat(L"Joining your friend's game...");
+		}
+		LANGameInfo *game = TheLAN->LookupGameByHost(host);
+		if (game != nullptr)
+		{
+			TheSteam->clearPendingJoin();
+			steamPendingJoinSince = 0;
+			TheLAN->RequestGameJoin(game);
+		}
+		else if (now - steamPendingJoinSince > STEAM_PENDING_JOIN_TIMEOUT_MS)
+		{
+			TheSteam->clearPendingJoin();
+			steamPendingJoinSince = 0;
+			steamChat(L"Your friend's game is no longer open.");
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Initialize the Lan Lobby Menu */
 //-------------------------------------------------------------------------------------------------
 void LanLobbyMenuInit( WindowLayout *layout, void *userData )
@@ -416,9 +499,17 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	// Choose an IP address, then initialize the LAN singleton
 	UnsignedInt IP = TheGlobalData->m_defaultIP;
+	if (NetTest_IsActive() && TheNetTest.localIP != 0)
+		IP = TheNetTest.localIP; // ZHO: several test instances on one PC, each on its own loopback address
 	IPEnumeration IPs;
 	const WideChar* IPSource;
-	if (!IP)
+	if (SteamLAN_IsActive())
+	{
+		// Mod: Online over Steam. Our address is our Steam account ID.
+		IPSource = L"Steam";
+		IP = TheSteam->getLocalIP();
+	}
+	else if (!IP)
 	{
 		EnumeratedIP *IPlist = IPs.getAddresses();
 		/*
@@ -457,6 +548,13 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	//txtInput.translate(IPs.getMachineName());
 	LANPreferences prefs;
 	defaultName = prefs.getUserName();
+	if (SteamLAN_IsActive())
+	{
+		// Online: start with the Steam name, so friends recognize each other.
+		UnicodeString steamName = TheSteam->getPersonaName();
+		if (!steamName.isEmpty())
+			defaultName = steamName;
+	}
 	defaultName.truncateTo(g_lanPlayerNameLength);
 
 	GadgetTextEntrySetText( textEntryPlayerName, defaultName);
@@ -497,6 +595,8 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	// check for MOTD
 	TheLAN->checkMOTD();
+
+	initSteamLobby();
 	layout->hide(FALSE);
 	layout->bringForward();
 
@@ -611,6 +711,10 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 
 	if (TheShell->isAnimFinished() && !LANbuttonPushed && TheLAN)
 		TheLAN->update();
+		NetTest_LanLobbyUpdate();
+
+	if (TheShell->isAnimFinished())
+		updateSteamLobby();
 
 	if (LANSocketErrorDetected == TRUE) {
 		LANSocketErrorDetected = FALSE;
@@ -765,6 +869,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					TheShell->pop();
 					delete TheLAN;
 					TheLAN = nullptr;
+					SteamLAN_SetActive(FALSE);
 					//TheTransitionHandler->reverse("LanLobbyFade");
 
 				}
@@ -816,6 +921,12 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					if (!txtInput.isEmpty()) {
 						TheLAN->RequestPlayerChat(txtInput);
 					}
+				}
+				else if (controlID == buttonDirectConnectID && SteamLAN_IsActive())
+				{
+					// Online: invite friends through Steam. They get "Join game" while we host.
+					TheSteam->openFriendsOverlay();
+					steamChat(L"Host a game, then invite friends from your Steam friends list (Invite to game). They can also use Join game.");
 				}
 				else if (controlID == buttonDirectConnectID)
 				{

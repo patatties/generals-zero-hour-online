@@ -1,6 +1,24 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Settings window, second version (Peter: all display settings there, and an Update button like GTA2 Manager):
+  two columns; display mode Borderless (default, needs `ZHO_BORDERLESS` in the engine: `-win -xres -yres` of the
+  chosen screen + `ZHO_BORDERLESS_RECT`) / Fullscreen / Window, screen, resolution (the screen's modes; written to
+  Options.ini `Resolution`), frame rate (`FPSLimit`, or `MaxRenderFps` once the game has it), anti-aliasing,
+  texture filter. The update check runs while the window is open; a newer version lights up the Update button,
+  which downloads it with progress. Play without pressing it still updates (always up to date).
+- Settings window before the game (branch `feature/prelauncher`, `mod/launcher/prelaunch.c`, included by
+  launcher.c), in the spirit of GTA2 Manager: window/fullscreen, skip intro movies (`-nologo`, skips the EA logo
+  where a game PC hung), no shell map, 60 fps / UI scaling / Steam (greyed out until the game exe contains the
+  option: the launcher looks for its INI key in the exe), map download, log level (off/normal/detailed) and a
+  folder the logs are copied to every 2 s while the game runs (`<folder>\<computer name>\`, e.g. a share on W:).
+  Settings in `<profile>\Launcher.ini`; game options in `Options.ini`/`Steam.ini` only when changed there.
+  Hidden with "show at start" off (Shift shows it), `-nolauncher`, `-steamJoin`; never in test runs.
+  English, or Dutch on a Dutch Windows. Version shown in the header and title bar.
+- Release log in the engine: `Lib/ZhoLog.h` (`ZHO_LOG(level, (...))`), `ZHO_LOG_LEVEL` 0/1/2 (default 1), writes
+  `<profile>\Logs\game.log` (+ `game-prev.log`): command line, screen, each startup subsystem with its time, render
+  device, intro steps, movies, window focus/minimize messages, a main-loop heartbeat (30 s; 5 s detailed), crashes.
+  The launcher logs the game window's state (minimized, foreground, not responding) in launcher.log.
 - Bundled custom maps: the exe ships 106 maps from the GenPatcher Community Map Pack (Skirmish & MP + AOD & comp-stomp, plus the 3 cXn no-money maps). Map files are never in the repo; `mod/maps/fetch-maps.ps1` downloads them (sha256-checked) at build time. The engine copies them into `<user data>\Maps\` before the map cache is built, never overwrites, and runs again only when the mapset version changes. Missions pack left out (not listed in LAN/online), the other mod maps left out (they belong to other mods).
 - Release pipeline (thread "release-pipeline"): `generals.exe` = launcher (`mod/launcher/launcher.c`, built with
   llvm-mingw or MSVC by `mod/tools.ps1`) + the whole game appended as a zho pak (`mod/pak/zhopak.h`,
@@ -29,6 +47,23 @@
   fingerprint (`crc_trace`) to prove two builds simulate a replay identically. `mod/build.ps1 -BuildName`
   gives parallel worktrees their own build folder.
 - Map downloads by the game (Peter's choice): update paks never carry map files. They carry `BundledMaps\maps.sources` (URLs + sha256 + map lists). When its mapset is newer than the installed one, a background thread downloads the missing maps from their original sources (WinINet, system proxy, 2 attempts per URL, sha256 checked; zip via zlib, 7z via LZMA SDK 26.06 (public domain), rar via Windows' own tar.exe). It installs them without overwriting anything and writes the version only when complete; otherwise it retries next start, with no error in the game. `ZHO_NO_MAP_DOWNLOAD=1` switches it off. Art is not downloaded (the engine reads art only from the game folder or pak). InstallBundledMaps now only installs newer mapsets.
+- Steam (user go-ahead): Online in the main menu plays over Steam in the LAN screens. One shared Steam
+  lobby (the room) acts as the network; the LAN game list is the lobby browser; friends join through
+  Steam rich presence. Players are addressed by their Steam account id (`docs/steam.md`). Steam app id
+  480 by default, set in `Steam.ini`.
+- Netcode: one transport interface for LAN, Steam and other backends (`NetSocket`, see `docs/netcode.md`).
+  `Transport` keeps its queues, CRC, statistics and debug simulation; only the datagram I/O moved behind
+  `NetSocket`. Addressing stays IPv4 + port; non-IP backends (Steam) map peers onto virtual IPv4 addresses.
+- Netcode latency: `RETAIL_COMPATIBLE_NETWORKING` off (multiplayer is mod-only, so larger packets are fine);
+  adaptive retransmission (smoothed RTT + 4x variance, 60 ms..2 s, per-command back-off) instead of a fixed 2 s;
+  commands are sent at least twice per logic frame instead of being grouped for run-ahead/2 frames.
+- Netcode join check: the LAN/Direct Connect exe + INI CRC check (disabled for Zero Hour upstream) is on, so a
+  player with another mod version, simulation build or INI data is refused in the lobby instead of desyncing.
+- Netcode: on a CRC mismatch with a strict majority (3+ players), only the players whose state differs leave
+  (through the normal mismatch window and exit); the majority keeps playing and ignores their CRCs.
+- Netcode desync diagnostics: on a CRC mismatch the game names the player whose game state differs from the
+  majority and writes `Desync\Desync-<time>.txt` in the user data folder (version, exe/INI CRC, map, frame,
+  CRC per player, replay name).
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.

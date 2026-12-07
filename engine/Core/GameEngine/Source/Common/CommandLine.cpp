@@ -25,6 +25,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "GameNetwork/NetTest.h"
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CommandLine.h"
 #include "Common/CRCDebug.h"
@@ -35,6 +36,7 @@
 #include "GameClient/TerrainVisual.h" // for TERRAIN_LOD_MIN definition
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "GameNetwork/Steam/SteamService.h"
 
 
 
@@ -875,6 +877,24 @@ Int parseSync(char *args[], int)
 	return 1;
 }
 
+// Mod: Steam. -nosteam runs without Steam; -steamJoin <account id> joins that host's game
+// (the connect string a Steam "Join game" passes).
+Int parseNoSteam(char *args[], int)
+{
+	GetSteamService()->setDisabled();
+	return 1;
+}
+
+Int parseSteamJoin(char *args[], int num)
+{
+	if (num > 1)
+	{
+		GetSteamService()->setPendingJoin((UnsignedInt)strtoul(args[1], nullptr, 10));
+		return 2;
+	}
+	return 1;
+}
+
 Int parseNoShellMap(char *args[], int)
 {
 	TheWritableGlobalData->m_shellMapOn = FALSE;
@@ -1241,6 +1261,16 @@ static CommandLineParam paramsForStartup[] =
 	{ "-autoSkirmishMinutes", parseAutoSkirmishMinutes },
 	{ "-autoSkirmishSeed", parseAutoSkirmishSeed },
 
+	// ZHO: unattended LAN match for network tests, see GameNetwork/NetTest.h and mod\test\lan-test.ps1.
+	{ "-netTest", NetTest_ParseRole },
+	{ "-netTestJoin", NetTest_ParseJoin },
+	{ "-netTestPlayers", NetTest_ParsePlayers },
+	{ "-netTestSeconds", NetTest_ParseSeconds },
+	{ "-netTestDesyncFrame", NetTest_ParseDesyncFrame },
+	{ "-netTestLoss", NetTest_ParseLoss },
+	{ "-netTestIP", NetTest_ParseIP },
+	{ "-netTestName", NetTest_ParseName },
+
 	// TheSuperHackers @feature helmutbuhler 13/04/2025
 	// Play back a replay. Pass the filename including .rep afterwards.
 	// You can pass this multiple times to play back multiple replays.
@@ -1263,6 +1293,8 @@ static CommandLineParam paramsForStartup[] =
 // These Params are parsed during Engine Init before INI data is loaded
 static CommandLineParam paramsForEngineInit[] =
 {
+	{ "-nosteam", parseNoSteam },
+	{ "-steamJoin", parseSteamJoin },
 	{ "-nologo", parseNoLogo }, // TheSuperHackers @tweak Is now available in Release builds.
 	{ "-noshellmap", parseNoShellMap },
 	{ "-noShellAnim", parseNoWindowAnimation }, // TheSuperHackers @tweak Is now available in Release builds.

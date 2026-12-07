@@ -64,6 +64,7 @@
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "Win32Device/Common/Win32GameEngine.h"
 #include "Common/version.h"
+#include "Lib/ZhoLog.h"
 #include "BuildVersion.h"
 #include "GeneratedVersion.h"
 #include "resource.h"
@@ -316,6 +317,42 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 		sprintf(testString,"\n%d: %s (%X,%X)", msgCount++,messageToString(message), wParam, lParam);
 		OutputDebugString(testString);
 #endif
+
+		// GZHO @feature Release log: the window's state changes (a game that minimizes itself or loses focus
+		// at start leaves a trace); every other message too on the detailed level, mouse and paint excepted.
+		if (ZhoLogLevel() >= ZHO_LOG_NORMAL)
+		{
+			const char *name = nullptr;
+			switch (message)
+			{
+				case WM_ACTIVATEAPP: name = "WM_ACTIVATEAPP"; break;
+				case WM_ACTIVATE: name = "WM_ACTIVATE"; break;
+				case WM_SIZE: name = "WM_SIZE"; break;
+				case WM_SETFOCUS: name = "WM_SETFOCUS"; break;
+				case WM_KILLFOCUS: name = "WM_KILLFOCUS"; break;
+				case WM_SHOWWINDOW: name = "WM_SHOWWINDOW"; break;
+				case WM_DISPLAYCHANGE: name = "WM_DISPLAYCHANGE"; break;
+				case WM_CLOSE: name = "WM_CLOSE"; break;
+				case WM_QUERYENDSESSION: name = "WM_QUERYENDSESSION"; break;
+				case WM_DESTROY: name = "WM_DESTROY"; break;
+				case WM_SYSCOMMAND: name = "WM_SYSCOMMAND"; break;
+				case WM_POWERBROADCAST: name = "WM_POWERBROADCAST"; break;
+				case WM_DEVICECHANGE: name = "WM_DEVICECHANGE"; break;
+			}
+			if (name)
+			{
+				HWND fg = GetForegroundWindow();
+				ZhoLogWrite("wnd %p %s w=%#lx l=%#lx (foreground %s, iconic %d)", (void *)hWnd, name,
+					(unsigned long)wParam, (unsigned long)lParam, fg == hWnd ? "this window" : (fg ? "another window" : "none"),
+					IsIconic(hWnd) ? 1 : 0);
+			}
+			else if (ZhoLogLevel() >= ZHO_LOG_DETAIL && message != WM_MOUSEMOVE && message != WM_SETCURSOR
+				&& message != WM_NCHITTEST && message != WM_PAINT && message != WM_TIMER && message != WM_NCMOUSEMOVE
+				&& message != WM_INPUT && message != WM_MOUSEWHEEL)
+			{
+				ZhoLogWrite("wnd %p msg %#x w=%#lx l=%#lx", (void *)hWnd, message, (unsigned long)wParam, (unsigned long)lParam);
+			}
+		}
 
 		// ZHO -background: a test script asks for a screenshot (mod/test/zh.ps1 shot). The window is off-screen,
 		// so it is read from the back buffer like F12 does: Screenshots/sshot_<time>.png in the user data folder.
@@ -839,6 +876,8 @@ static CriticalSection critSec1, critSec2, critSec3, critSec4;
 //=============================================================================
 static LONG WINAPI UnHandledExceptionFilter( struct _EXCEPTION_POINTERS* e_info )
 {
+	ZHO_LOG(ZHO_LOG_NORMAL, ("CRASH: exception %#lx at %p", (unsigned long)e_info->ExceptionRecord->ExceptionCode,
+		e_info->ExceptionRecord->ExceptionAddress));
 	DumpExceptionInfo( e_info->ExceptionRecord->ExceptionCode, e_info );
 #ifdef RTS_ENABLE_CRASHDUMP
 	if (TheMiniDumper && TheMiniDumper->IsInitialized())
@@ -885,6 +924,16 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		initMemoryManager();
 
 		CommandLine::parseCommandLineForStartup();
+
+		{
+			char ver[32] = "?";
+			GetEnvironmentVariableA("ZHO_VERSION", ver, sizeof(ver));
+			ZHO_LOG(ZHO_LOG_NORMAL, ("start: Zero Hour Online %s, command line \"%s\", windowed %d, headless %d, background %d",
+				ver, lpCmdLine ? lpCmdLine : "", TheGlobalData->m_windowed ? 1 : 0, TheGlobalData->m_headless ? 1 : 0,
+				TheGlobalData->m_background ? 1 : 0));
+			ZHO_LOG(ZHO_LOG_NORMAL, ("start: screen %dx%d, %d monitor(s), show %d", GetSystemMetrics(SM_CXSCREEN),
+				GetSystemMetrics(SM_CYSCREEN), GetSystemMetrics(SM_CMONITORS), nCmdShow));
+		}
 
 
 		#ifdef RTS_DEBUG
@@ -978,7 +1027,9 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		DEBUG_LOG(("CRC message is %d", GameMessage::MSG_LOGIC_CRC));
 
 		// run the game main loop
+		ZHO_LOG(ZHO_LOG_NORMAL, ("start: window ready, entering GameMain"));
 		exitcode = GameMain();
+		ZHO_LOG(ZHO_LOG_NORMAL, ("exit: GameMain returned %d", exitcode));
 
 		delete TheVersion;
 		TheVersion = nullptr;

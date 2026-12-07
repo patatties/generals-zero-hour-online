@@ -35,4 +35,13 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 ## Quality of life
 - [ ] Modern resolutions + high fps: check what the engine already has, make it the default
 - [ ] Multiplayer interface: lobby, player list, ready/start, chat
-- [ ] Steam: lobbies (server browser), invite/join friend, P2P transport (Steam networking)
+- [ ] Steam: build and test online play on Windows with two Steam accounts (code in `docs/steam.md`)
+- [ ] Steam: launch option or helper so a Steam "Join game" starts our exe when it is not running on the `NetSocket` interface
+
+## Netcode (`docs/netcode.md`)
+- [x] One transport interface (`NetSocket`) for LAN/UDP, Steam and other backends
+- [ ] Non-retail network protocol (larger packets), adaptive retransmit (RTT based instead of 2 s), smaller frame grouping
+- [ ] Join check: protocol version + hash of exe/simulation build, data and map; refuse mismatches in the lobby
+- [ ] Desync diagnostics: per-subsystem CRC dump and a bundle on mismatch
+- [ ] On mismatch drop only the player that differs (instead of ending the match)
+- [ ] Later: resync / reconnect via savestate
