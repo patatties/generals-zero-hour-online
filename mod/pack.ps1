@@ -87,7 +87,16 @@ Add-Tree $F_EXTRACT (Join-Path $SteamDir 'MSS') 'MSS\'
 
 # EA's data: read from the exe by the game (engine ZhoPak.cpp)
 $dataFlags = if ($ExtractAll) { $F_EXTRACT } else { 0 }
-Get-ChildItem $SteamDir -Filter *.big -File | Sort-Object Name | ForEach-Object { Add-File $dataFlags $_.FullName $_.Name }
+# Only the archives Steam ships: tools such as GenPatcher leave extra ones (310_ExpandedLANLobbyMenu.big,
+# 990_DecalsZH.big, CustomContentMaps.big) that Steam keeps after a reinstall; they change the game.
+$vanillaBig = 'AudioEnglishZH', 'AudioZH', 'EnglishZH', 'gensecZH', 'INIZH', 'MapsZH', 'Music', 'MusicZH', 'PatchData',
+    'PatchINI', 'PatchWindow', 'PatchZH', 'ShadersZH', 'SpeechEnglishZH', 'SpeechZH', 'TerrainZH', 'TexturesZH',
+    'W3DEnglishZH', 'W3DZH', 'WindowZH' | ForEach-Object { "$_.big" }
+Get-ChildItem $SteamDir -Filter *.big -File | Sort-Object Name | ForEach-Object {
+    $lang = $_.Name -match '^(Audio|Speech|W3D)?(English|German|French|Spanish|Italian|Korean|Chinese|Brazilian|Polish)ZH\.big$'
+    if ($vanillaBig -contains $_.Name -or $lang) { Add-File $dataFlags $_.FullName $_.Name }
+    else { Write-Warning "not Zero Hour's own, left out: $($_.Name)" }
+}
 foreach ($f in 'langdata.dat') { if (Test-Path (Join-Path $SteamDir $f)) { Add-File $dataFlags (Join-Path $SteamDir $f) $f } }
 Add-Tree $dataFlags (Join-Path $SteamDir 'Data') 'Data\'
 # the original Generals' archives, which Zero Hour needs too, where Steam has them (the engine's recursive *.big search)
