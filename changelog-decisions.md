@@ -19,6 +19,8 @@
 - Netcode: one transport interface for LAN, Steam and other backends (`NetSocket`, see `docs/netcode.md`).
   `Transport` keeps its queues, CRC, statistics and debug simulation; only the datagram I/O moved behind
   `NetSocket`. Addressing stays IPv4 + port; non-IP backends (Steam) map peers onto virtual IPv4 addresses.
+- Netcode join check: the LAN/Direct Connect exe + INI CRC check (disabled for Zero Hour upstream) is on, so a
+  player with another mod version, simulation build or INI data is refused in the lobby instead of desyncing.
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.

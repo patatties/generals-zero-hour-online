@@ -287,7 +287,10 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 			if (TheGlobalData->m_netMinPlayers > 0) {
 #endif
 // TheSuperHackers @todo Enable CRC checks!
-#if !RTS_ZEROHOUR
+// Mod: enabled for Zero Hour too. Multiplayer is mod-only, and a player with a different exe (other
+// mod version or simulation build) or different INI data desyncs a few seconds into the match, so
+// refuse the join in the lobby with "version mismatch" instead.
+#if 1
 			if (msg->GameToJoin.iniCRC != TheGlobalData->m_iniCRC ||
 					msg->GameToJoin.exeCRC != TheGlobalData->m_exeCRC)
 			{
