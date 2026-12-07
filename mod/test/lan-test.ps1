@@ -23,7 +23,7 @@ if (-not $TimeoutSeconds) { $TimeoutSeconds = $Seconds * 4 + 180 }
 $runs = @()
 for ($i = 0; $i -lt $Players; $i++) {
     $saves = Join-Path $Root "p$i"
-    Remove-Item -Recurse -Force (Join-Path $saves 'NetTest') -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force (Join-Path $saves 'NetTest'), (Join-Path $saves 'Desync') -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $saves | Out-Null
     $ip = "127.0.0.$($i + 1)"
     $role = if ($i -eq 0) { 'host' } else { 'join' }
