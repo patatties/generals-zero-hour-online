@@ -28,6 +28,7 @@
 #include "Common/crc.h"
 #include "GameNetwork/Transport.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/NetTest.h"
 
 
 //--------------------------------------------------------------------------
@@ -325,6 +326,12 @@ Bool Transport::doRecv()
 			DEBUG_LOG(("Transport::doRecv - unknownPacket! len = %d", len));
 			m_unknownPackets[m_statisticsSlot]++;
 			m_unknownBytes[m_statisticsSlot] += len;
+			continue;
+		}
+
+		// ZHO: -netTestLoss simulates packet loss in release builds (network tests).
+		if (NetTest_DropIncomingPacket())
+		{
 			continue;
 		}
 

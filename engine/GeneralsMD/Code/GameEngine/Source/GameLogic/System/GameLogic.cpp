@@ -111,6 +111,7 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/NetTest.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 
 #include "Lib/Profile.h"
@@ -3785,7 +3786,8 @@ void GameLogic::update()
 		const bool isPlayback = TheRecorder && TheRecorder->isPlaybackMode();
 		const GameMessage::Type msgType = isPlayback ? GameMessage::MSG_LOGIC_CRC_PLAYBACK : GameMessage::MSG_LOGIC_CRC;
 		GameMessage *msg = newInstance(GameMessage)(msgType);
-		msg->appendIntegerArgument(m_CRC);
+		// ZHO: -netTestDesyncFrame reports a wrong CRC from that frame on, to test mismatch handling.
+		msg->appendIntegerArgument(isPlayback ? m_CRC : NetTest_ReportedCRC(m_CRC, m_frame));
 
 		// TheSuperHackers @info helmutbuhler 13/04/2025
 		// During replay simulation, we bypass TheMessageStream and instead put the CRC message
@@ -3948,6 +3950,8 @@ void GameLogic::update()
 	if (!m_startNewGame)
 	{
 		m_frame++;
+		if (TheNetwork && NetTest_IsActive())
+			NetTest_OnLogicFrame(m_frame);
 		m_hasUpdated = TRUE;
 	}
 }

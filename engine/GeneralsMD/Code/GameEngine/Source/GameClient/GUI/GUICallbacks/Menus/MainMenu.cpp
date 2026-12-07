@@ -50,6 +50,7 @@
 #include "GameClient/HeaderTemplate.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
+#include "GameNetwork/NetTest.h"
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
@@ -855,6 +856,10 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 
 	if(dontAllowTransitions && TheTransitionHandler->isFinished())
 		dontAllowTransitions = FALSE;
+
+	// ZHO: unattended network test goes straight to the LAN lobby.
+	if (!justEntered && !dontAllowTransitions && NetTest_IsActive())
+		NetTest_MainMenuUpdate();
 
 	if(showLogo && dontAllowTransitions == FALSE)
 	{

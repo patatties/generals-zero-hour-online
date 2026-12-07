@@ -39,6 +39,7 @@
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/udp.h"
 #include "GameNetwork/Transport.h"
+#include "GameNetwork/NetTest.h"
 #include "WWLib/strtok_r.h"
 #include "GameClient/Shell.h"
 #include "Common/CRCDebug.h"
@@ -372,6 +373,7 @@ void Network::setSawCRCMismatch()
 	TheScriptEngine->startEndGameTimer();
 
 	TheRecorder->logCRCMismatch();
+	NetTest_OnMismatch(TheGameLogic->getFrame());
 
 	// dump GameLogic random seed
 	DEBUG_LOG(("Latest frame for mismatch = %d GameLogic frame = %d",
