@@ -46,9 +46,12 @@ public static class ZhDesk {
 
     public static int Start(string desk, string exe, string args, string dir) {
         var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(si);
+        if (string.IsNullOrEmpty(desk)) { si.flags = 1; si.show = 0; }   // STARTF_USESHOWWINDOW, SW_HIDE: normal desktop, hidden
+        else {
         IntPtr h = CreateDesktopW(desk, IntPtr.Zero, IntPtr.Zero, 0, DESKTOP_ALL | 0x000F0000, IntPtr.Zero);
         if (h == IntPtr.Zero) throw new Exception("CreateDesktop failed " + Marshal.GetLastWin32Error());
         si.desktop = "WinSta0\\" + desk;   // the desktop lives while a process uses it; our handle stays open
+        }
         PROCINFO pi;
         var cmd = new StringBuilder("\"" + exe + "\" " + args);
         if (!CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, dir, ref si, out pi))
@@ -115,8 +118,11 @@ switch ($Cmd) {
         New-Item -ItemType Directory -Force $Saves | Out-Null
         $env:ZHO_TEST = '1'
         $env:ZHO_SAVES = $Saves
-        $id = [ZhDesk]::Start($Desk, [IO.Path]::GetFullPath($Exe), $GameArgs, (Split-Path ([IO.Path]::GetFullPath($Exe))))
-        "started $Exe $GameArgs (pid $id, invisible desktop '$Desk', profile $Saves)"
+        # -headless crashes at once on an invisible desktop (any build, also upstream): it runs on the normal
+        # desktop with a hidden window instead. Windowed runs fail there on DirectX (no visual tests yet).
+        $headless = $GameArgs -match '(^|\s)-headless(\s|$)'
+        $id = [ZhDesk]::Start($(if ($headless) { $null } else { $Desk }), [IO.Path]::GetFullPath($Exe), $GameArgs, (Split-Path ([IO.Path]::GetFullPath($Exe))))
+        "started $Exe $GameArgs (pid $id, $(if ($headless) { 'hidden window' } else { "invisible desktop '$Desk'" }), profile $Saves)"
     }
     'list' { [ZhDesk]::List($Desk, @(Get-TestPids)) }
     'shot' {

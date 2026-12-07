@@ -676,6 +676,97 @@ static BOOL fill_run(const char *dir, BOOL all)
     return TRUE;
 }
 
+/* ------------------------------------------------------------------------------------- local copy */
+
+/* The game reads all its data out of the exe. From a network share (W:\ on a NAS) that is several times
+ * slower and on a slow link the game seems to hang. So an exe on a network or removable drive copies itself
+ * once to <profile>\generals.exe and starts that copy; that copy updates itself like any other.
+ * ZHO_LOCALCOPY=0 turns this off, =1 forces it (tests). */
+static BOOL on_slow_drive(const char *path)
+{
+    if (path[0] == '\\' && path[1] == '\\') return TRUE;    /* UNC */
+    char root[4] = { path[0], ':', '\\', 0 };
+    UINT t = GetDriveTypeA(root);
+    return t == DRIVE_REMOTE || t == DRIVE_REMOVABLE || t == DRIVE_CDROM;
+}
+
+static uint64_t g_cp_total;
+static DWORD CALLBACK copy_progress(LARGE_INTEGER total, LARGE_INTEGER done, LARGE_INTEGER s1, LARGE_INTEGER s2,
+                                    DWORD sn, DWORD reason, HANDLE a, HANDLE b, LPVOID ctx)
+{
+    (void)s1; (void)s2; (void)sn; (void)reason; (void)a; (void)b; (void)ctx;
+    static int last = -1;
+    int pct = total.QuadPart ? (int)(done.QuadPart * 100 / total.QuadPart) : 0;
+    if (pct != last) { last = pct; status_window("Copying " GAME_TITLE " to this PC ... %d%%", pct); }
+    return PROGRESS_CONTINUE;
+}
+
+/* returns the exit code of the local copy, or -1 to go on with this exe */
+static int run_local_copy(const char *cmd)
+{
+    char force[8] = "";
+    GetEnvironmentVariableA("ZHO_LOCALCOPY", force, sizeof force);
+    if (!strcmp(force, "0")) return -1;
+    if (strcmp(force, "1") && !on_slow_drive(g_self)) return -1;
+    char local[MAX_PATH]; snprintf(local, sizeof local, "%s\\generals.exe", g_saves);
+    if (!_stricmp(local, g_self)) return -1;
+
+    WIN32_FILE_ATTRIBUTE_DATA me, lc;
+    if (!GetFileAttributesExA(g_self, GetFileExInfoStandard, &me)) return -1;
+    BOOL reuse = FALSE;
+    pak lp;
+    if (GetFileAttributesExA(local, GetFileExInfoStandard, &lc) && pak_open(&lp, local)) {
+        const char *lv = lp.ft.version[0] ? lp.ft.version : "0.0.0";
+        int c = version_cmp(lv, g_own_ver);
+        /* newer (it updated itself), or the same file as this one (same version, size and time) */
+        reuse = c > 0 || (c == 0 && me.nFileSizeHigh == lc.nFileSizeHigh && me.nFileSizeLow == lc.nFileSizeLow
+                          && CompareFileTime(&me.ftLastWriteTime, &lc.ftLastWriteTime) == 0);
+        logf_("local copy: %s has %s, %s", local, lv, reuse ? "using it" : "replacing it");
+        pak_close(&lp);
+    }
+    if (!reuse) {
+        char tmp[MAX_PATH + 16]; snprintf(tmp, sizeof tmp, "%s.copying", local);
+        DWORD t0 = GetTickCount();
+        BOOL ok = CopyFileExA(g_self, tmp, copy_progress, NULL, NULL, 0);
+        status_close();
+        if (!ok) { logf_("local copy: copying failed (error %lu), running from %s", GetLastError(), g_self); DeleteFileA(tmp); return -1; }
+        HANDLE h = CreateFileA(tmp, FILE_WRITE_ATTRIBUTES, 0, NULL, OPEN_EXISTING, 0, NULL);
+        if (h != INVALID_HANDLE_VALUE) { SetFileTime(h, NULL, NULL, &me.ftLastWriteTime); CloseHandle(h); }
+        if (!MoveFileExA(tmp, local, MOVEFILE_REPLACE_EXISTING)) {
+            /* the old copy is running (a second game): put it aside */
+            char old[MAX_PATH + 32]; snprintf(old, sizeof old, "%s.%lu.zho-old", local, GetCurrentProcessId());
+            if (!MoveFileExA(local, old, 0) || !MoveFileExA(tmp, local, 0)) {
+                logf_("local copy: cannot put it in place (error %lu), running from %s", GetLastError(), g_self);
+                DeleteFileA(tmp); return -1;
+            }
+            SetFileAttributesA(old, FILE_ATTRIBUTE_HIDDEN);
+        }
+        logf_("local copy: copied to %s in %lu s", local, (GetTickCount() - t0) / 1000);
+    }
+
+    char line[MAX_PATH * 3]; snprintf(line, sizeof line, "\"%s\" %s", local, cmd ? cmd : "");
+    SetEnvironmentVariableA("ZHO_LOCALCOPY", "0");
+    SetEnvironmentVariableA("ZHO_ORIGIN", g_self);
+    STARTUPINFOA si; GetStartupInfoA(&si);
+    si.cb = sizeof si; si.lpReserved = NULL; si.lpDesktop = NULL; si.lpTitle = NULL; si.cbReserved2 = 0; si.lpReserved2 = NULL;
+    si.dwFlags &= STARTF_USESHOWWINDOW;
+    PROCESS_INFORMATION pi;
+    logf_("local copy: starting it");
+    if (g_log) { fclose(g_log); g_log = NULL; }   /* it writes launcher.log itself */
+    if (!CreateProcessA(local, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        DWORD err = GetLastError();
+        char lp2[MAX_PATH]; snprintf(lp2, sizeof lp2, "%s\\launcher.log", g_saves); g_log = fopen(lp2, "a");
+        SetEnvironmentVariableA("ZHO_ORIGIN", NULL);
+        logf_("local copy: cannot start it (error %lu), running from %s", err, g_self);
+        return -1;
+    }
+    CloseHandle(pi.hThread);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    return (int)code;
+}
+
 /* ------------------------------------------------------------------------------------------- main */
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
@@ -692,12 +783,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     char probe[MAX_PATH]; snprintf(probe, sizeof probe, "%s\\update\\x", g_saves); mkdirs(probe);
     snprintf(g_upd_root, sizeof g_upd_root, "%s\\update", g_saves);
     char logp[MAX_PATH]; snprintf(logp, sizeof logp, "%s\\launcher.log", g_saves);
-    g_log = fopen(logp, "w");
+    char origin[MAX_PATH] = "";                 /* started by the copy on a network drive: it wrote the first lines */
+    GetEnvironmentVariableA("ZHO_ORIGIN", origin, sizeof origin);
+    g_log = fopen(logp, origin[0] ? "a" : "w");
 
     if (!pak_open(&g_self_pak, g_self)) die("%s is damaged: the game inside it cannot be read.", g_self);
     snprintf(g_own_ver, sizeof g_own_ver, "%s", g_self_pak.ft.version[0] ? g_self_pak.ft.version : LAUNCHER_VERSION);
     logf_("%s %s (launcher %s), %u files", g_self, g_own_ver, LAUNCHER_VERSION, g_self_pak.ft.count);
     if (pak_find(&g_self_pak, GAME_EXE) < 0) die("%s is damaged: %s is missing.", g_self, GAME_EXE);
+
+    if (origin[0]) logf_("started from %s", origin);
+    int lc = run_local_copy(cmd);
+    if (lc >= 0) { pak_close(&g_self_pak); ExitProcess((UINT)lc); }
 
     delete_old_exes();
     self_update();
