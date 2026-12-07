@@ -98,7 +98,7 @@ void LANAPI::init()
 	m_gameStartTime = 0;
 	m_gameStartSeconds = 0;
 	m_transport->reset();
-	m_transport->init(m_localIP, lobbyPort);
+	m_transport->init(m_localIP, lobbyPort, NETSOCKET_LOBBY);
 	m_transport->allowBroadcasts(true);
 
 	m_pendingAction = ACT_NONE;
@@ -1274,7 +1274,7 @@ Bool LANAPI::SetLocalIP( UnsignedInt localIP )
 	m_localIP = localIP;
 
 	m_transport->reset();
-	retval = m_transport->init(m_localIP, lobbyPort);
+	retval = m_transport->init(m_localIP, lobbyPort, NETSOCKET_LOBBY);
 	m_transport->allowBroadcasts(true);
 
 	return retval;

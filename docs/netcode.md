@@ -1,0 +1,32 @@
+# Netcode
+
+Research behind this work: the netcode report (Dutch) in the project thread. Multiplayer is mod-only
+(`changelog-decisions.md`, 2026-12-04), so the network protocol may change freely as long as every
+player runs the same mod exe.
+
+## Transport interface (one interface for LAN, Steam and anything else)
+
+```
+LANAPI (lobby)             ConnectionManager (lockstep game)
+      \                           /
+       Transport  (queues, packet CRC + magic, XOR, statistics, debug latency/loss simulation)
+           |
+       NetSocket  (abstract datagram backend, IPv4 + port addressing)
+       /       \
+ UdpNetSocket   SteamSocket (Steam thread, ISteamNetworkingMessages)   ... other backends
+```
+
+- `engine/Core/GameEngine/Include/GameNetwork/NetSocket.h`: the interface.
+  - `open(localIP, localPort)`, `close()`
+  - `read(buf, maxLen, &fromIP, &fromPort)`: > 0 bytes, 0 nothing waiting, -1 error
+  - `write(buf, len, toIP, toPort)`: > 0 sent, <= 0 not sent now (Transport keeps it queued)
+  - `allowBroadcasts(bool)`, `isAddressUnavailable()`, `getName()`
+- Addresses stay IPv4 + port in host byte order, so `GameSlot`, `LANAPI` and `ConnectionManager` are
+  unchanged. A backend that is not IP based maps its peers onto virtual IPv4 addresses (the Steam
+  backend uses the 32-bit Steam account id). `0xFFFFFFFF` means "everyone" for that backend.
+- Backend selection: `NetSocket_SetFactory(factory)`. Every `Transport::init(ip, port, purpose)` after
+  that asks the factory for a socket; `nullptr` (the default) means plain UDP. The purpose tells the
+  backend which channel it is for: `NETSOCKET_LOBBY` (LANAPI) or `NETSOCKET_GAME` (ConnectionManager).
+  The Steam lobby code installs its factory when the player enters a Steam lobby and removes it when
+  they go back to LAN.
+- Winsock start-up moved from `Transport` into the UDP backend.
