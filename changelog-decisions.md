@@ -1,6 +1,11 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Retail-compatible simulation off (user decision): `RETAIL_COMPATIBLE_CRC`, `RETAIL_COMPATIBLE_PATHFINDING`,
+  `RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION` and `RETAIL_COMPATIBLE_AIGROUP` set to 0 (branch `perf/retail-sim-off`).
+  This turns on the upstream fixes, deterministic GameMath and the pure fixed pathfinder. Kept at 1:
+  `RETAIL_COMPATIBLE_DATA` (we load vanilla data files), `RETAIL_COMPATIBLE_XFER_SAVE` (save games),
+  `RETAIL_COMPATIBLE_CIRCLE_FILL_ALGORITHM`; `RETAIL_COMPATIBLE_NETWORKING` is the netcode thread's.
 - Map ticks, step 1 (branch `perf/pathfinder-partition`): ported open upstream performance PRs that keep the
   simulation identical (#3713 examineNeighboringCells, #3513 getClosestObjects) or only touch the fixed
   pathfinder (#3714 tie-break, #3715 octile heuristic). Headless replay now prints ms/tick stats
