@@ -1,6 +1,10 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Steam (user go-ahead): Online in the main menu plays over Steam in the LAN screens. One shared Steam
+  lobby (the room) acts as the network; the LAN game list is the lobby browser; friends join through
+  Steam rich presence. Players are addressed by their Steam account id (`docs/steam.md`). Steam app id
+  480 by default, set in `Steam.ini`.
 - Netcode: one transport interface for LAN, Steam and other backends (`NetSocket`, see `docs/netcode.md`).
   `Transport` keeps its queues, CRC, statistics and debug simulation; only the datagram I/O moved behind
   `NetSocket`. Addressing stays IPv4 + port; non-IP backends (Steam) map peers onto virtual IPv4 addresses.

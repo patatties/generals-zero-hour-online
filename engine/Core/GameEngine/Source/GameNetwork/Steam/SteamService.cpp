@@ -123,6 +123,16 @@ struct SteamNetMessage
 	UnsignedShort _pad1__;
 };
 
+// Guard the hand-written layouts against the Steamworks headers (32-bit Windows build).
+static_assert(sizeof(SteamNetIdentity) == 136, "SteamNetworkingIdentity layout");
+static_assert(sizeof(SteamLobbyEnter) == 24, "LobbyEnter_t layout");
+static_assert(sizeof(SteamLobbyCreated) == 16, "LobbyCreated_t layout");
+static_assert(sizeof(SteamAPICallCompleted) == 16, "SteamAPICallCompleted_t layout");
+static_assert(sizeof(SteamRichPresenceJoinRequested) == 264, "GameRichPresenceJoinRequested_t layout");
+static_assert(sizeof(void *) != 4 || offsetof(SteamNetMessage, m_identityPeer) == 12, "SteamNetworkingMessage_t layout");
+static_assert(sizeof(void *) != 4 || offsetof(SteamNetMessage, m_nConnUserData) == 152, "SteamNetworkingMessage_t layout");
+static_assert(sizeof(void *) != 4 || sizeof(SteamCallbackMsg) == 16, "CallbackMsg_t layout");
+
 enum
 {
 	k_ESteamNetworkingIdentityType_SteamID = 16,
