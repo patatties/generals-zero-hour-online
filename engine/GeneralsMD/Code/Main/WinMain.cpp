@@ -54,6 +54,7 @@
 #include "Common/Registry.h"
 #include "Common/Team.h"
 #include "GameClient/ClientInstance.h"
+#include "GameClient/Display.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameClient.h"
 #include "GameLogic/GameLogic.h"  ///< @todo for demo, remove
@@ -314,6 +315,15 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 		sprintf(testString,"\n%d: %s (%X,%X)", msgCount++,messageToString(message), wParam, lParam);
 		OutputDebugString(testString);
 #endif
+
+		// ZHO -background: a test script asks for a screenshot (mod/test/zh.ps1 shot). The window is off-screen,
+		// so it is read from the back buffer like F12 does: <user data>Screenshotssshot_<time>.png.
+		if (message == WM_APP + 0x5A0 && TheGlobalData && TheGlobalData->m_background)
+		{
+			if (TheDisplay)
+				TheDisplay->takeScreenShot(SCREENSHOT_PNG);
+			return TheDisplay ? 1 : 0;
+		}
 
 		// handle all window messages
 		switch( message )

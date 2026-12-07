@@ -97,6 +97,20 @@ public static class ZhDesk {
             return sb.ToString(); });
     }
 
+    [DllImport("user32")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
+
+    // -background games read their back buffer on request (engine WinMain: WM_APP + 0x5A0) and write
+    // sshot_<time>.png to Screenshots in their user data folder; true when the game said yes
+    public static bool AskShot(string desk, int[] pids) {
+        return OnDesk(desk, d => {
+            IntPtr w = IntPtr.Zero; int best = 0;
+            foreach (var h in Tops(d, pids)) { RECT r; GetWindowRect(h, out r); int a = (r.R - r.L) * (r.B - r.T); if (a > best) { best = a; w = h; } }
+            if (w == IntPtr.Zero) throw new Exception("no game window");
+            IntPtr res;
+            return SendMessageTimeoutW(w, 0x8000 + 0x5A0, IntPtr.Zero, IntPtr.Zero, 0x0002, 10000, out res) != IntPtr.Zero && res.ToInt64() == 1;   // SMTO_ABORTIFHUNG
+        });
+    }
+
     public static void Shot(string desk, int[] pids, string file) {
         OnDesk(desk, d => {
             IntPtr w = IntPtr.Zero; int best = 0;
@@ -144,7 +158,22 @@ switch ($Cmd) {
     }
     'shot' {
         if (-not $Out) { throw '-Out file.png' }
-        [ZhDesk]::Shot($Desk, @(Get-TestProcs | ForEach-Object { [int]$_.ProcessId }), [IO.Path]::GetFullPath($Out)); "saved $Out"
+        $pids = @(Get-TestProcs | ForEach-Object { [int]$_.ProcessId })
+        $t0 = Get-Date
+        if ([ZhDesk]::AskShot($Desk, $pids)) {
+            # the game encodes the PNG on a thread: wait until it is there and can be opened
+            $deadline = (Get-Date).AddSeconds(20); $file = $null
+            while (-not $file -and (Get-Date) -lt $deadline) {
+                Start-Sleep -Milliseconds 250
+                $new = Get-ChildItem (Join-Path $Saves 'Screenshots') -Filter 'sshot_*.png' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $t0.AddSeconds(-1) } | Sort-Object LastWriteTime | Select-Object -Last 1
+                if ($new) { try { [IO.File]::Open($new.FullName, 'Open', 'Read', 'None').Close(); $file = $new } catch {} }
+            }
+            if (-not $file) { throw 'the game took no screenshot (still loading?)' }
+            Move-Item $file.FullName ([IO.Path]::GetFullPath($Out)) -Force
+            "saved $Out (from the game's back buffer)"
+        } else {
+            [ZhDesk]::Shot($Desk, $pids, [IO.Path]::GetFullPath($Out)); "saved $Out (PrintWindow)"
+        }
     }
     'stop' {
         $p = @(Get-TestProcs)
