@@ -28,6 +28,7 @@
 #include "Common/GameState.h"
 #include "Common/Registry.h"
 #include "GameNetwork/LANAPI.h"
+#include "GameNetwork/NetTest.h"
 #include "GameNetwork/networkutil.h"
 #include "Common/GlobalData.h"
 #include "Common/RandomValue.h"
@@ -98,7 +99,7 @@ void LANAPI::init()
 	m_gameStartTime = 0;
 	m_gameStartSeconds = 0;
 	m_transport->reset();
-	m_transport->init(m_localIP, lobbyPort);
+	m_transport->init(m_localIP, lobbyPort, NETSOCKET_LOBBY);
 	m_transport->allowBroadcasts(true);
 
 	m_pendingAction = ACT_NONE;
@@ -920,6 +921,7 @@ void LANAPI::RequestGameCreate( UnicodeString gameName, Bool isDirectConnect )
 	LANPreferences pref;
 
 	AsciiString mapName = pref.getPreferredMap();
+	mapName = NetTest_PickMap(mapName); // ZHO: unattended network test needs room for all its players
 
 	myGame->setMap(mapName);
 	myGame->setIsDirectConnect(isDirectConnect);
@@ -1274,7 +1276,7 @@ Bool LANAPI::SetLocalIP( UnsignedInt localIP )
 	m_localIP = localIP;
 
 	m_transport->reset();
-	retval = m_transport->init(m_localIP, lobbyPort);
+	retval = m_transport->init(m_localIP, lobbyPort, NETSOCKET_LOBBY);
 	m_transport->allowBroadcasts(true);
 
 	return retval;

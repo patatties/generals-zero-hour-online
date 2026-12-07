@@ -111,6 +111,8 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/DesyncReport.h"
+#include "GameNetwork/NetTest.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 
 #include "Lib/Profile.h"
@@ -235,6 +237,7 @@ GameLogic::GameLogic()
 	}
 
 	m_shouldValidateCRCs = FALSE;
+	m_outOfSyncSlots.clear();
 
 	m_startNewGame = FALSE;
 
@@ -406,6 +409,7 @@ void GameLogic::init()
 void GameLogic::reset()
 {
 	m_thingTemplateBuildableOverrides.clear();
+	m_outOfSyncSlots.clear();
 	m_controlBarOverrides.clear();
 
 	m_pauseFrame = 0;
@@ -2632,13 +2636,26 @@ void GameLogic::processCommandList( CommandList *list )
 	if (m_shouldValidateCRCs && !TheNetwork->sawCRCMismatch())
 	{
 		Bool sawCRCMismatch = FALSE;
+		Bool missingCRCs = FALSE;
 		Int numPlayers = 0;
 		DEBUG_ASSERTCRASH(TheNetwork, ("No Network!"));
 		if (TheNetwork)
 		{
+			// Mod: players already found out of sync are on their way out; ignore their CRCs.
+			if (!m_outOfSyncSlots.empty())
+			{
+				for (CachedCRCMap::iterator it = m_cachedCRCs.begin(); it != m_cachedCRCs.end(); )
+				{
+					if (m_outOfSyncSlots.count(ThePlayerList->getSlotIndex(it->first)) > 0)
+						it = m_cachedCRCs.erase(it);
+					else
+						++it;
+				}
+			}
+
 			for (Int i=0; i<MAX_SLOTS; ++i)
 			{
-				if (TheNetwork->isPlayerConnected(i))
+				if (TheNetwork->isPlayerConnected(i) && m_outOfSyncSlots.count(i) == 0)
 					++numPlayers;
 			}
 
@@ -2646,6 +2663,7 @@ void GameLogic::processCommandList( CommandList *list )
 			{
 				DEBUG_CRASH(("Not enough CRCs!"));
 				sawCRCMismatch = TRUE;
+				missingCRCs = TRUE;
 			}
 			else
 			{
@@ -2689,13 +2707,62 @@ void GameLogic::processCommandList( CommandList *list )
 					player?player->getPlayerDisplayName().str():L"<NONE>", crcIt->second));
 			}
 #endif // DEBUG_LOGGING
-			TheNetwork->setSawCRCMismatch();
+
+			// Mod: work out which game state is the odd one out.
+			CachedCRCMap connectedCRCs;
+			for (CachedCRCMap::const_iterator crcIt = m_cachedCRCs.begin(); crcIt != m_cachedCRCs.end(); ++crcIt)
+			{
+				const Int slotIndex = ThePlayerList->getSlotIndex(crcIt->first);
+				if (slotIndex >= 0 && !TheNetwork->isPlayerConnected(slotIndex))
+					continue;
+				connectedCRCs[crcIt->first] = crcIt->second;
+			}
+			const DesyncAnalysis analysis = DesyncReport_Analyze(connectedCRCs);
+
+			Player *localPlayer = ThePlayerList->getLocalPlayer();
+			CachedCRCMap::const_iterator localIt = localPlayer ? connectedCRCs.find(localPlayer->getPlayerIndex()) : connectedCRCs.end();
+			const Bool localInMajority = analysis.hasStrictMajority && localIt != connectedCRCs.end() && localIt->second == analysis.majorityCRC;
+
+			// Mod: when a strict majority (including us) agrees, only the players that differ drop out.
+			// Every client sees the same CRCs on the same frame, so the majority all reach this branch
+			// together and keep playing; the odd clients take the normal mismatch path below, show the
+			// mismatch window and leave the game through the regular quit, which the others see as a
+			// player leaving. The decision only affects CRC checking and UI, never the simulation.
+			const Bool dropOddPlayers = !missingCRCs && localInMajority;
+
+			for (CachedCRCMap::const_iterator crcIt = connectedCRCs.begin(); analysis.hasStrictMajority && crcIt != connectedCRCs.end(); ++crcIt)
+			{
+				if (crcIt->second == analysis.majorityCRC)
+					continue;
+				if (dropOddPlayers)
+					m_outOfSyncSlots.insert(ThePlayerList->getSlotIndex(crcIt->first));
+				Player *player = ThePlayerList->getNthPlayer(crcIt->first);
+				UnicodeString line(L"Out of sync: ");
+				line.concat(player ? player->getPlayerDisplayName() : UnicodeString(L"?"));
+				if (dropOddPlayers)
+					line.concat(L" (leaves the game, the match goes on)");
+				TheInGameUI->messageNoFormat(line);
+			}
+
+			if (!dropOddPlayers)
+			{
+				TheNetwork->setSawCRCMismatch();
+			}
+
+			const AsciiString reportPath = DesyncReport_Write(m_frame, connectedCRCs);
+			if (reportPath.isNotEmpty())
+			{
+				UnicodeString line(L"Desync report: ");
+				UnicodeString path;
+				path.translate(reportPath);
+				line.concat(path);
+				TheInGameUI->messageNoFormat(line);
+			}
 		}
 	}
 
 }
 
-// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 Bool GameLogic::isIntroMoviePlaying()
 {
@@ -3785,7 +3852,8 @@ void GameLogic::update()
 		const bool isPlayback = TheRecorder && TheRecorder->isPlaybackMode();
 		const GameMessage::Type msgType = isPlayback ? GameMessage::MSG_LOGIC_CRC_PLAYBACK : GameMessage::MSG_LOGIC_CRC;
 		GameMessage *msg = newInstance(GameMessage)(msgType);
-		msg->appendIntegerArgument(m_CRC);
+		// ZHO: -netTestDesyncFrame reports a wrong CRC from that frame on, to test mismatch handling.
+		msg->appendIntegerArgument(isPlayback ? m_CRC : NetTest_ReportedCRC(m_CRC, m_frame));
 
 		// TheSuperHackers @info helmutbuhler 13/04/2025
 		// During replay simulation, we bypass TheMessageStream and instead put the CRC message
@@ -3948,6 +4016,8 @@ void GameLogic::update()
 	if (!m_startNewGame)
 	{
 		m_frame++;
+		if (TheNetwork && NetTest_IsActive())
+			NetTest_OnLogicFrame(m_frame);
 		m_hasUpdated = TRUE;
 	}
 }
