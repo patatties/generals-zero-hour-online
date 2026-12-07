@@ -862,7 +862,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		slot->setColor( pref.getPreferredColor() );
 		slot->setPlayerTemplate( pref.getPreferredFaction() );
 		slot->setNATBehavior(FirewallHelperClass::FIREWALL_TYPE_SIMPLE);
-		AsciiString mapName = pref.getPreferredMap();
+		AsciiString mapName = NetTest_PickMap(pref.getPreferredMap()); // ZHO: test needs room for all players
 		const MapMetaData *mapData = TheMapCache->findMap(mapName);
 		if (mapData != nullptr)
 		{
