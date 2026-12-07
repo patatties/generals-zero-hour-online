@@ -29,6 +29,10 @@
   fingerprint (`crc_trace`) to prove two builds simulate a replay identically. `mod/build.ps1 -BuildName`
   gives parallel worktrees their own build folder.
 - Map downloads by the game (Peter's choice): update paks never carry map files. They carry `BundledMaps\maps.sources` (URLs + sha256 + map lists). When its mapset is newer than the installed one, a background thread downloads the missing maps from their original sources (WinINet, system proxy, 2 attempts per URL, sha256 checked; zip via zlib, 7z via LZMA SDK 26.06 (public domain), rar via Windows' own tar.exe). It installs them without overwriting anything and writes the version only when complete; otherwise it retries next start, with no error in the game. `ZHO_NO_MAP_DOWNLOAD=1` switches it off. Art is not downloaded (the engine reads art only from the game folder or pak). InstallBundledMaps now only installs newer mapsets.
+- Steam (user go-ahead): Online in the main menu plays over Steam in the LAN screens. One shared Steam
+  lobby (the room) acts as the network; the LAN game list is the lobby browser; friends join through
+  Steam rich presence. Players are addressed by their Steam account id (`docs/steam.md`). Steam app id
+  480 by default, set in `Steam.ini`.
 - Netcode: one transport interface for LAN, Steam and other backends (`NetSocket`, see `docs/netcode.md`).
   `Transport` keeps its queues, CRC, statistics and debug simulation; only the datagram I/O moved behind
   `NetSocket`. Addressing stays IPv4 + port; non-IP backends (Steam) map peers onto virtual IPv4 addresses.

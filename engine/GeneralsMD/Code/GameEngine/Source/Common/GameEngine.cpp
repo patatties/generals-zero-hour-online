@@ -103,6 +103,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GUICallbacks.h"
 
+#include "GameNetwork/Steam/SteamService.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/GameSpy/GameResultsThread.h"
@@ -271,6 +272,9 @@ GameEngine::~GameEngine()
 	TheSubsystemList->shutdownAll();
 	delete TheSubsystemList;
 	TheSubsystemList = nullptr;
+
+	delete TheSteam;
+	TheSteam = nullptr;
 
 	delete TheSkirmishGameInfo;
 	TheSkirmishGameInfo = nullptr;
@@ -757,6 +761,9 @@ void GameEngine::init()
 	resetSubsystems();
 
 	HideControlBar();
+
+	// Mod: Steam for internet play. Without Steam (not running, -nosteam, headless) the game runs as before.
+	GetSteamService()->init();
 }
 
 /** -----------------------------------------------------------------------------------------------
@@ -900,6 +907,11 @@ void GameEngine::update()
 			if (TheNetwork != nullptr)
 			{
 				TheNetwork->UPDATE();
+			}
+
+			if (TheSteam != nullptr)
+			{
+				TheSteam->update();
 			}
 		}
 
