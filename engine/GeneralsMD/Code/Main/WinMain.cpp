@@ -54,6 +54,8 @@
 #include "Common/Registry.h"
 #include "Common/Team.h"
 #include "GameClient/ClientInstance.h"
+#include "GameClient/Display.h"
+#include "Win32Device/Common/ZhoPak.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameClient.h"
 #include "GameLogic/GameLogic.h"  ///< @todo for demo, remove
@@ -62,6 +64,7 @@
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "Win32Device/Common/Win32GameEngine.h"
 #include "Common/version.h"
+#include "Lib/ZhoLog.h"
 #include "BuildVersion.h"
 #include "GeneratedVersion.h"
 #include "resource.h"
@@ -314,6 +317,51 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 		sprintf(testString,"\n%d: %s (%X,%X)", msgCount++,messageToString(message), wParam, lParam);
 		OutputDebugString(testString);
 #endif
+
+		// GZHO @feature Release log: the window's state changes (a game that minimizes itself or loses focus
+		// at start leaves a trace); every other message too on the detailed level, mouse and paint excepted.
+		if (ZhoLogLevel() >= ZHO_LOG_NORMAL)
+		{
+			const char *name = nullptr;
+			switch (message)
+			{
+				case WM_ACTIVATEAPP: name = "WM_ACTIVATEAPP"; break;
+				case WM_ACTIVATE: name = "WM_ACTIVATE"; break;
+				case WM_SIZE: name = "WM_SIZE"; break;
+				case WM_SETFOCUS: name = "WM_SETFOCUS"; break;
+				case WM_KILLFOCUS: name = "WM_KILLFOCUS"; break;
+				case WM_SHOWWINDOW: name = "WM_SHOWWINDOW"; break;
+				case WM_DISPLAYCHANGE: name = "WM_DISPLAYCHANGE"; break;
+				case WM_CLOSE: name = "WM_CLOSE"; break;
+				case WM_QUERYENDSESSION: name = "WM_QUERYENDSESSION"; break;
+				case WM_DESTROY: name = "WM_DESTROY"; break;
+				case WM_SYSCOMMAND: name = "WM_SYSCOMMAND"; break;
+				case WM_POWERBROADCAST: name = "WM_POWERBROADCAST"; break;
+				case WM_DEVICECHANGE: name = "WM_DEVICECHANGE"; break;
+			}
+			if (name)
+			{
+				HWND fg = GetForegroundWindow();
+				ZhoLogWrite("wnd %p %s w=%#lx l=%#lx (foreground %s, iconic %d)", (void *)hWnd, name,
+					(unsigned long)wParam, (unsigned long)lParam, fg == hWnd ? "this window" : (fg ? "another window" : "none"),
+					IsIconic(hWnd) ? 1 : 0);
+			}
+			else if (ZhoLogLevel() >= ZHO_LOG_DETAIL && message != WM_MOUSEMOVE && message != WM_SETCURSOR
+				&& message != WM_NCHITTEST && message != WM_PAINT && message != WM_TIMER && message != WM_NCMOUSEMOVE
+				&& message != WM_INPUT && message != WM_MOUSEWHEEL)
+			{
+				ZhoLogWrite("wnd %p msg %#x w=%#lx l=%#lx", (void *)hWnd, message, (unsigned long)wParam, (unsigned long)lParam);
+			}
+		}
+
+		// ZHO -background: a test script asks for a screenshot (mod/test/zh.ps1 shot). The window is off-screen,
+		// so it is read from the back buffer like F12 does: Screenshots/sshot_<time>.png in the user data folder.
+		if (message == WM_APP + 0x5A0 && TheGlobalData && TheGlobalData->m_background)
+		{
+			if (TheDisplay)
+				TheDisplay->takeScreenShot(SCREENSHOT_PNG);
+			return TheDisplay ? 1 : 0;
+		}
 
 		// handle all window messages
 		switch( message )
@@ -728,6 +776,33 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 
 	gInitializing = true;
 
+	// ZHO -background: a test run next to the user's work. The window lives off-screen (right of all monitors),
+	// has no taskbar button and is shown without ever being activated, so it never comes to the front and
+	// never takes focus, mouse or keyboard. D3D renders into it as usual (screenshots: mod/test/zh.ps1 shot).
+	if (TheGlobalData->m_background)
+	{
+		const int x = GetSystemMetrics( SM_XVIRTUALSCREEN ) + GetSystemMetrics( SM_CXVIRTUALSCREEN ) + 64;
+		const int y = GetSystemMetrics( SM_YVIRTUALSCREEN );
+		HWND bgWnd = CreateWindowEx( WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+															TEXT("Game Window"),
+															TEXT("Command and Conquer Generals"),
+															windowStyle & ~WS_VISIBLE,
+															x, y,
+															rect.right-rect.left,
+															rect.bottom-rect.top,
+															nullptr,
+															nullptr,
+															hInstance,
+															nullptr );
+		if (bgWnd == nullptr)
+			return false;
+		ShowWindow( bgWnd, SW_SHOWNOACTIVATE );
+		UpdateWindow( bgWnd );
+		ApplicationHWnd = bgWnd;
+		gInitializing = false;
+		return true;
+	}
+
   HWND hWnd = CreateWindow( TEXT("Game Window"),
                             TEXT("Command and Conquer Generals"),
                             windowStyle,
@@ -758,6 +833,30 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 	ShowWindow( hWnd, nCmdShow );
 	UpdateWindow( hWnd );
 
+	// Zero Hour Online: the game is started by the launcher in generals.exe, not by the user, and Windows may then
+	// refuse it the foreground. The window would start inactive and the game takes that for alt-tab: it minimizes
+	// and pauses (EA logo cut off, only the blue load screen). Joining the input of the window in front lets it
+	// take the foreground anyway.
+	if (GetForegroundWindow() != hWnd)
+	{
+		HWND front = GetForegroundWindow();
+		DWORD frontThread = front ? GetWindowThreadProcessId( front, nullptr ) : 0;
+		DWORD ourThread = GetCurrentThreadId();
+		BOOL attached = frontThread && frontThread != ourThread && AttachThreadInput( ourThread, frontThread, TRUE );
+		if (IsIconic( hWnd ))
+			ShowWindow( hWnd, SW_RESTORE );
+		BringWindowToTop( hWnd );
+		SetForegroundWindow( hWnd );
+		SetFocus( hWnd );
+		if (attached)
+			AttachThreadInput( ourThread, frontThread, FALSE );
+		ZhoPak::log("window: started inactive, took the foreground: %s", GetForegroundWindow() == hWnd ? "yes" : "no");
+	}
+	else
+	{
+		ZhoPak::log("window: started in front");
+	}
+
 	// save our application window handle for future use
 	ApplicationHWnd = hWnd;
 	gInitializing = false;
@@ -777,6 +876,8 @@ static CriticalSection critSec1, critSec2, critSec3, critSec4;
 //=============================================================================
 static LONG WINAPI UnHandledExceptionFilter( struct _EXCEPTION_POINTERS* e_info )
 {
+	ZHO_LOG(ZHO_LOG_NORMAL, ("CRASH: exception %#lx at %p", (unsigned long)e_info->ExceptionRecord->ExceptionCode,
+		e_info->ExceptionRecord->ExceptionAddress));
 	DumpExceptionInfo( e_info->ExceptionRecord->ExceptionCode, e_info );
 #ifdef RTS_ENABLE_CRASHDUMP
 	if (TheMiniDumper && TheMiniDumper->IsInitialized())
@@ -823,6 +924,16 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		initMemoryManager();
 
 		CommandLine::parseCommandLineForStartup();
+
+		{
+			char ver[32] = "?";
+			GetEnvironmentVariableA("ZHO_VERSION", ver, sizeof(ver));
+			ZHO_LOG(ZHO_LOG_NORMAL, ("start: Zero Hour Online %s, command line \"%s\", windowed %d, headless %d, background %d",
+				ver, lpCmdLine ? lpCmdLine : "", TheGlobalData->m_windowed ? 1 : 0, TheGlobalData->m_headless ? 1 : 0,
+				TheGlobalData->m_background ? 1 : 0));
+			ZHO_LOG(ZHO_LOG_NORMAL, ("start: screen %dx%d, %d monitor(s), show %d", GetSystemMetrics(SM_CXSCREEN),
+				GetSystemMetrics(SM_CYSCREEN), GetSystemMetrics(SM_CMONITORS), nCmdShow));
+		}
 
 
 		#ifdef RTS_DEBUG
@@ -899,7 +1010,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		if (!rts::ClientInstance::initialize())
 		{
 			HWND ccwindow = FindWindow(rts::ClientInstance::getFirstInstanceName(), nullptr);
-			if (ccwindow)
+			if (ccwindow && !TheGlobalData->m_background)
 			{
 				SetForegroundWindow(ccwindow);
 				ShowWindow(ccwindow, SW_RESTORE);
@@ -916,7 +1027,9 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		DEBUG_LOG(("CRC message is %d", GameMessage::MSG_LOGIC_CRC));
 
 		// run the game main loop
+		ZHO_LOG(ZHO_LOG_NORMAL, ("start: window ready, entering GameMain"));
 		exitcode = GameMain();
+		ZHO_LOG(ZHO_LOG_NORMAL, ("exit: GameMain returned %d", exitcode));
 
 		delete TheVersion;
 		TheVersion = nullptr;

@@ -25,6 +25,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "GameNetwork/NetTest.h"
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CommandLine.h"
 #include "Common/CRCDebug.h"
@@ -35,6 +36,7 @@
 #include "GameClient/TerrainVisual.h" // for TERRAIN_LOD_MIN definition
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "GameNetwork/Steam/SteamService.h"
 
 
 
@@ -420,6 +422,27 @@ Int parseHeadless(char *args[], int num)
 	// including during shutdown after TheGlobalData has been destroyed.
 	extern bool DX8Wrapper_IsWindowed;
 	DX8Wrapper_IsWindowed = false;
+
+	return 1;
+}
+
+// ZHO -background: unattended test runs next to the user's own work. The game window is created off-screen,
+// without a taskbar button, and never comes to the front or takes focus, mouse or keyboard (WinMain,
+// dx8wrapper, Mouse). No sound, no crash dialogs (Debug.cpp: logs only), and any number of instances may run
+// at once, also next to a normal game.
+Int parseBackground(char *args[], int num)
+{
+	TheWritableGlobalData->m_background = TRUE;
+	TheWritableGlobalData->m_windowed = TRUE;	// fullscreen would take over the display
+	TheWritableGlobalData->m_playIntro = FALSE;
+	TheWritableGlobalData->m_playSizzle = FALSE;
+	parseNoAudio(args, num);	// and again after GameData.ini, see GameEngine::init
+
+	extern bool DX8Wrapper_BackgroundWindow;
+	DX8Wrapper_BackgroundWindow = true;
+
+	rts::ClientInstance::setMultiInstance(TRUE);
+	rts::ClientInstance::skipPrimaryInstance();	// leaves the first instance to a normal game
 
 	return 1;
 }
@@ -819,6 +842,24 @@ Int parseSync(char *args[], int)
 	return 1;
 }
 
+// Mod: Steam. -nosteam runs without Steam; -steamJoin <account id> joins that host's game
+// (the connect string a Steam "Join game" passes).
+Int parseNoSteam(char *args[], int)
+{
+	GetSteamService()->setDisabled();
+	return 1;
+}
+
+Int parseSteamJoin(char *args[], int num)
+{
+	if (num > 1)
+	{
+		GetSteamService()->setPendingJoin((UnsignedInt)strtoul(args[1], nullptr, 10));
+		return 2;
+	}
+	return 1;
+}
+
 Int parseNoShellMap(char *args[], int)
 {
 	TheWritableGlobalData->m_shellMapOn = FALSE;
@@ -1178,6 +1219,19 @@ static CommandLineParam paramsForStartup[] =
 	// This runs the game without a window, graphics, input and audio. You can combine this with -replay
 	{ "-headless", parseHeadless },
 
+	// ZHO: unattended test runs (never takes focus, no audio, several instances at once). See parseBackground.
+	{ "-background", parseBackground },
+
+	// ZHO: unattended LAN match for network tests, see GameNetwork/NetTest.h and mod\test\lan-test.ps1.
+	{ "-netTest", NetTest_ParseRole },
+	{ "-netTestJoin", NetTest_ParseJoin },
+	{ "-netTestPlayers", NetTest_ParsePlayers },
+	{ "-netTestSeconds", NetTest_ParseSeconds },
+	{ "-netTestDesyncFrame", NetTest_ParseDesyncFrame },
+	{ "-netTestLoss", NetTest_ParseLoss },
+	{ "-netTestIP", NetTest_ParseIP },
+	{ "-netTestName", NetTest_ParseName },
+
 	// TheSuperHackers @feature helmutbuhler 13/04/2025
 	// Play back a replay. Pass the filename including .rep afterwards.
 	// You can pass this multiple times to play back multiple replays.
@@ -1200,6 +1254,8 @@ static CommandLineParam paramsForStartup[] =
 // These Params are parsed during Engine Init before INI data is loaded
 static CommandLineParam paramsForEngineInit[] =
 {
+	{ "-nosteam", parseNoSteam },
+	{ "-steamJoin", parseSteamJoin },
 	{ "-nologo", parseNoLogo }, // TheSuperHackers @tweak Is now available in Release builds.
 	{ "-noshellmap", parseNoShellMap },
 	{ "-noShellAnim", parseNoWindowAnimation }, // TheSuperHackers @tweak Is now available in Release builds.

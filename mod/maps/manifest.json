@@ -1,0 +1,286 @@
+﻿{
+    "mapsetVersion":  "2026.12.2",
+    "description":  "Custom Zero Hour maps bundled in the one-file generals.exe: GenPatcher map packs (packs) plus competitive maps from tournament map packs (mapSources). Map files are never stored in this repository; mod/maps/fetch-maps.ps1 downloads them.",
+    "installNameRule":  "Maps are listed under their pack folder names. fetch-maps.ps1 turns every \u0027.\u0027 in a map folder name, and in the files named after it, into \u0027_\u0027, because the engine skips folders whose name contains a dot. The current mapset has none.",
+    "source":  {
+                   "name":  "GenPatcher Community Map Pack",
+                   "by":  "Legionnaire (legi.cc) and the map makers",
+                   "genpatcherVersion":  "2.15",
+                   "packList":  "https://legi.cc/gp2/dl.dat",
+                   "archiveFormat":  "7z",
+                   "gameFolder":  "ZH/Maps"
+               },
+    "packs":  [
+                  {
+                      "id":  "mskr",
+                      "name":  "Skirmish \u0026 multiplayer",
+                      "enabled":  true,
+                      "url":  "https://legi.cc/gp2/f/mskr.dat",
+                      "mirrors":  [
+                                      "https://drive.google.com/uc?export=download\u0026id=1oBcs3_8-bnETPZ57q_JcXePMv2noCJWB"
+                                  ],
+                      "size":  26490762,
+                      "sha256":  "5fee8ea23703a6ba7c10b7cb341a376b75b5fafc9e43a96d0d34526a68a43007",
+                      "include":  [
+                                      "*"
+                                  ],
+                      "mapsInPack":  67,
+                      "maps":  [
+                                   "(3 Letter names required)",
+                                   "1v1v1v1v1 Small v2",
+                                   "Allstars v3",
+                                   "Ancient Keep Bal [WBC2021]",
+                                   "Archaeological Island v4",
+                                   "Armored Frenzy v1",
+                                   "At Doom\u0027s Gate [WBC2023]",
+                                   "Beijing Uprise v4",
+                                   "Bloodrock DZ",
+                                   "Chunk Island [WBC2023]",
+                                   "City Under Fire v2",
+                                   "Coastal Shock [WBC2023]",
+                                   "Conflict in the Mediterranean [WBC2021]",
+                                   "Coral Islands [WBC2020]",
+                                   "Defcon 51",
+                                   "Defcon 51 Winter",
+                                   "Desert Gauntlet v2",
+                                   "Dragon Canyon",
+                                   "Echo Isle [WBC2023]",
+                                   "Fergi\u0027s Revenge v2",
+                                   "Fertile Lowlands v2",
+                                   "Flower Oases",
+                                   "Forest of Camelot ZH v4",
+                                   "Forgotten Junk Yard v3",
+                                   "Forgotten Valley [WBC2022]",
+                                   "Frontier Rails v2 [WBC2022]",
+                                   "Frozen Vanguard v2",
+                                   "GenTools secret Lab A",
+                                   "Glacier 6 [WBC2023]",
+                                   "Greek Shores v2",
+                                   "Green Goon [WBC2022]",
+                                   "Han Dynasty v3",
+                                   "Highland Offensive v1 [scotmap]",
+                                   "Highland Rift v1 [scotmap]",
+                                   "Hummer Training Control Map by time2kill v4",
+                                   "Instant-Shock Arena v2",
+                                   "Last Lagoon v1 [scotmap]",
+                                   "Lone Eagle [No Rush 10 Min]",
+                                   "MiddleMan-Friendly",
+                                   "Mt Pinatubo [WBC2022]",
+                                   "Naval Base Mabuhay [WBC2022]",
+                                   "Naval Port Reyes v4 [WBC2020]",
+                                   "Pagasa Fortress [WBC2023]",
+                                   "Purple Hearts [WBC2021]",
+                                   "Radiation Ultima [WBC2021]",
+                                   "Rain Forests v1",
+                                   "Rebirth Valley v1",
+                                   "Sand Islands v5",
+                                   "Storming Harvest v2 [WBC2021]",
+                                   "Swamp Assault v3 [WBC2021]",
+                                   "Sylt v5",
+                                   "Taal Lake [WBC2023]",
+                                   "Taiga Terror",
+                                   "Thy Kingdom Lagoon [WBC2022]",
+                                   "Tournament Spaceship [WBC2022]",
+                                   "Train Wreckage",
+                                   "Trinity Island X",
+                                   "Twenty4Seven [WBC2021]",
+                                   "Twilight Flame Edit",
+                                   "Twilight Flame Half v2",
+                                   "Twilight Flame Revealed",
+                                   "Volcanic Rush v5 KT",
+                                   "Volcano Revenge v2",
+                                   "Volcano Rush v3 [WBC2020]",
+                                   "Wells of Chaos v4",
+                                   "Wheel of Death v5",
+                                   "Wings of Fury"
+                               ]
+                  },
+                  {
+                      "id":  "maod",
+                      "name":  "AOD \u0026 comp-stomp",
+                      "enabled":  true,
+                      "url":  "https://legi.cc/gp2/f/maod.dat",
+                      "mirrors":  [
+                                      "https://drive.google.com/uc?export=download\u0026id=1tx3TV688jXDNlwg464QdnuWr3ywjCO6H"
+                                  ],
+                      "size":  2612744,
+                      "sha256":  "17d12b926d7163fc649de716474c370d06436a427e3b89ed6e6efc028e01b3d8",
+                      "include":  [
+                                      "*"
+                                  ],
+                      "mapsInPack":  36,
+                      "maps":  [
+                                   "[AOD] Air Wave 2013 (China AI) (Pro Players) [pashacnc com]",
+                                   "[AOD] Charge 2010 Final [pashacnc com]",
+                                   "[AOD] Circle 4p by Vocux",
+                                   "[AOD] City 4p (China AI) by Vocux [pashacnc com]",
+                                   "[AOD] Crossfire (USA AI) v2",
+                                   "[AOD] Cute v9 by I^Love^Mixery",
+                                   "[AOD] Defend till the End Remastered",
+                                   "[AOD] Demilitarized Zone (China AI) by Twinsen [pashacnc com]",
+                                   "[AOD] Extreme Circle by Twinsen [pashacnc com]",
+                                   "[AOD] Extreme Spiral by Twinsen [pashacnc com]",
+                                   "[AOD] FIFA World Cup Terrorist Takedown v5",
+                                   "[AOD] Fort Blood by RDB v2 [pashacnc com]",
+                                   "[AOD] GC Laser General by I^Love^Mixery",
+                                   "[AOD] Green Lands by ONE [pashacnc com]",
+                                   "[AOD] Hardest AOD",
+                                   "[AOD] Mission Black Fork - GLA Out of Control v2",
+                                   "[AOD] No Money AOD",
+                                   "[AOD] No Name For This Map by ONE",
+                                   "[AOD] Pasha Challenges You (4P) v2 [pashacnc com]",
+                                   "[AOD] Pasha Fire Circle [No Laser, EMP] (AI USA) Final V02 [pashacnc com]",
+                                   "[AOD] Pasha\u0027s Back to Back Defense v1 [pashacnc com]",
+                                   "[AOD] Pasha\u0027s Pentagram v3 [pashacnc com]",
+                                   "[AOD] Pasha\u0027s R\u0026D Zone v2 [pashacnc com]",
+                                   "[AOD] Pentagram by Nemes1s \u0026 wWw (air-v2) [pashacnc com]",
+                                   "[AOD] Super V by RDB v2 [pashacnc com]",
+                                   "[AOD] Swarm by wWw [pashacnc com]",
+                                   "[AOD] The Moment of Truth by Kingnino",
+                                   "[AOD] The Persian Gulf by Rebel [pashacnc com]",
+                                   "[AOD] Time Machine 2021 by wWw [pashacnc com]",
+                                   "[AOD] Time or Die (AI GLA slot 8)",
+                                   "[AOD] Triangle Base v2 [pashacnc com]",
+                                   "[AOD] Trinity by Evanz1987 fixed by Pasha v2 [pashacnc com]",
+                                   "[AOD] U Turn [pashacnc com]",
+                                   "[AOD] Ultimate Overlord by Twinsen v3 [pashacnc com]",
+                                   "[AOD] Versus AOD v077",
+                                   "[Compstomp] 4vs4 Massacre ZH"
+                               ]
+                  },
+                  {
+                      "id":  "mscr",
+                      "name":  "Mod \u0026 no-money",
+                      "enabled":  true,
+                      "url":  "https://legi.cc/gp2/f/mscr.dat",
+                      "mirrors":  [
+                                      "https://drive.google.com/uc?export=download\u0026id=1h5t2GGr1vcI9g2YaeNm4Gl6LFg1_JdLz"
+                                  ],
+                      "size":  7428125,
+                      "sha256":  "442dd813d38a4182221cc06426519ca515b2684becab84698e85d23dd74a24d8",
+                      "include":  [
+                                      "[[]NoMoney] !1v1 cXn",
+                                      "[[]NoMoney] !2v2 cXn",
+                                      "[[]NoMoney] !3v3 cXn",
+                                      "[[]Mod] Casino - Islands Of Fortune v6"
+                                  ],
+                      "mapsInPack":  47,
+                      "maps":  [
+                                   "[NoMoney] !1v1 cXn",
+                                   "[NoMoney] !2v2 cXn",
+                                   "[NoMoney] !3v3 cXn",
+                                   "[Mod] Casino - Islands Of Fortune v6"
+                               ]
+                  },
+                  {
+                      "id":  "mmis",
+                      "name":  "SP/MP co-op missions",
+                      "enabled":  false,
+                      "url":  "https://legi.cc/gp2/f/mmis.dat",
+                      "mirrors":  [
+                                      "https://drive.google.com/uc?export=download\u0026id=1C1IN3m9M_g31xhXSKIBytDGjQ-wfGjh6"
+                                  ],
+                      "size":  6393037,
+                      "sha256":  "24847c6e276db601e43a0fca7f114161a414cd48ff5e9bef0c4d056160ae8ce0",
+                      "include":  [
+
+                                  ],
+                      "mapsInPack":  13,
+                      "maps":  [
+
+                               ]
+                  }
+              ],
+    "mapSources":  [
+                       {
+                           "id":  "gr-ws2026",
+                           "name":  "GameReplays: World Series 2026 map pack (WS2026_Maps.zip)",
+                           "enabled":  true,
+                           "url":  "https://www.gamereplays.org/community/index.php?act=Attach\u0026type=post\u0026id=906698",
+                           "mirrors":  [
+
+                                       ],
+                           "sourcePage":  "https://www.gamereplays.org/community/index.php?showtopic=1084531",
+                           "archive":  "zip",
+                           "size":  3304456,
+                           "sha256":  "b3c15fc5ab25e3ff0784ee2d4dc90c9a98b6bb15c3e60941c0942a4fa6638da1",
+                           "maps":  [
+                                        {
+                                            "map":  "Arabia v2",
+                                            "mapFile":  "Arabia v2\\Arabia v2.map",
+                                            "author":  "-RaDaR^"
+                                        },
+                                        {
+                                            "map":  "Koujou Okawa v3",
+                                            "mapFile":  "Koujou Okawa v3\\Koujou Okawa v3.map",
+                                            "author":  "NoMerciBKK"
+                                        },
+                                        {
+                                            "map":  "Oxygen 1",
+                                            "mapFile":  "Oxygen 1\\Oxygen 1.map",
+                                            "author":  "Adriane (Deathscythe)"
+                                        },
+                                        {
+                                            "map":  "Tremble v2",
+                                            "mapFile":  "Tremble v2\\Tremble v2.map",
+                                            "author":  "-RaDaR^"
+                                        }
+                                    ]
+                       },
+                       {
+                           "id":  "gr-ws2025",
+                           "name":  "GameReplays: World Series 2025 map pack (World_Series_2025_MapPack.rar)",
+                           "enabled":  true,
+                           "url":  "https://www.gamereplays.org/community/index.php?act=Attach\u0026type=post\u0026id=902409",
+                           "mirrors":  [
+
+                                       ],
+                           "sourcePage":  "https://worldserieszh.com/",
+                           "archive":  "rar",
+                           "size":  2956223,
+                           "sha256":  "25bcd98883029fadb96a57685fc7656533f5d88586c7130063372e6fecc59109",
+                           "maps":  [
+                                        {
+                                            "map":  "Battle Plan ZH v3",
+                                            "mapFile":  "Battle Plan ZH v3\\Battle Plan ZH v3.map",
+                                            "author":  "unknown"
+                                        },
+                                        {
+                                            "map":  "Shivas Paradise v4",
+                                            "mapFile":  "Shivas Paradise v4\\Shivas Paradise v4.map",
+                                            "author":  "NoMerciBKK, -RaDaR^ \u0026 n0ttws"
+                                        },
+                                        {
+                                            "map":  "Thermopylae v5",
+                                            "mapFile":  "Thermopylae v5\\Thermopylae v5.map",
+                                            "author":  "TimberOwl"
+                                        },
+                                        {
+                                            "map":  "Tiny Tactics ZH v2",
+                                            "mapFile":  "Tiny Tactics ZH v2\\Tiny Tactics ZH v2.map",
+                                            "author":  "NoMerciBKK"
+                                        }
+                                    ]
+                       },
+                       {
+                           "id":  "gr-canyonfrost",
+                           "name":  "GameReplays: Canyon_Frost_ZH_v1.zip (World Series 2021 download)",
+                           "enabled":  true,
+                           "url":  "https://www.gamereplays.org/community/index.php?act=Attach\u0026type=post\u0026id=861867",
+                           "mirrors":  [
+
+                                       ],
+                           "sourcePage":  "https://www.gamereplays.org/cnczerohour/portals.php?show=page\u0026name=ws-2021-faq",
+                           "archive":  "zip",
+                           "size":  280814,
+                           "sha256":  "9616fba9f4060f8997ab5610fbfc5dc8939d729460b36473b387c2cd9f134e9d",
+                           "maps":  [
+                                        {
+                                            "map":  "Canyon Frost ZH v1",
+                                            "mapFile":  "Canyon Frost ZH v1\\canyon frost zh v1.map",
+                                            "author":  "Mp3 (a revision of Canyon of the Dead)"
+                                        }
+                                    ]
+                       }
+                   ]
+}

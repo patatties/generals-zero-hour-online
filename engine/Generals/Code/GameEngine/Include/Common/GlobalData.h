@@ -122,6 +122,7 @@ public:
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
 	// Run game without graphics, input or audio.
 	Bool m_headless;
+	Bool m_background; // ZHO -background: test mode that never takes focus, has no audio and runs next to other instances
 
 	Bool m_windowed;
 	Int m_xResolution;

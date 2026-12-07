@@ -28,6 +28,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Image.h"
+#include "Lib/ZhoLog.h"
 
 
 Intro::DisplayEntity::~DisplayEntity()
@@ -77,6 +78,8 @@ void Intro::update()
 	if (!TheDisplay->isMoviePlaying() && m_waitUntilMs < timeGetTime())
 	{
 		enterNextState();
+		// GZHO @feature Release log: which intro step runs (a hang in the EA logo shows here)
+		ZHO_LOG(ZHO_LOG_NORMAL, ("intro: state %d (1 EA logo, 2-3 TSH, 4-5 sizzle, 6 done)", (int)m_currentState));
 
 		switch (m_currentState)
 		{

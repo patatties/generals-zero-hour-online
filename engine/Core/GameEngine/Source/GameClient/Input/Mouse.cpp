@@ -1071,6 +1071,10 @@ Bool Mouse::canCapture() const
 	if (m_captureBlockReasonBits != 0)
 		return false;
 
+	// ZHO -background: never confine the user's cursor
+	if (TheGlobalData && TheGlobalData->m_background)
+		return false;
+
 	DEBUG_ASSERTCRASH(TheDisplay != nullptr, ("The Display is null"));
 	const Bool inInteractiveGame = TheGameLogic && TheGameLogic->isInInteractiveGame();
 

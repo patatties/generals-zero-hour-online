@@ -53,6 +53,8 @@
 #include "Common/NameKeyGenerator.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Debug.h"
+#include "Common/BundledMaps.h"
+#include "Common/MapDownloads.h"
 #include "Common/GameState.h"
 #include "Common/GameStateMap.h"
 #include "Common/Science.h"
@@ -101,11 +103,13 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GUICallbacks.h"
 
+#include "GameNetwork/Steam/SteamService.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/GameSpy/GameResultsThread.h"
 
 #include "Common/version.h"
+#include "Lib/ZhoLog.h"
 
 
 //-------------------------------------------------------------------------------------------------
@@ -163,7 +167,11 @@ void initSubsystem(
 	const char* path2 = nullptr)
 {
 	sysref = sys;
+	// GZHO @feature Release log: which startup step the game is in, and how long each took
+	DWORD zhoStart = GetTickCount();
+	ZHO_LOG(ZHO_LOG_NORMAL, ("init: %s ...", name.str()));
 	TheSubsystemList->initSubsystem(sys, path1, path2, pXfer, name);
+	ZHO_LOG(ZHO_LOG_NORMAL, ("init: %s done in %lu ms", name.str(), GetTickCount() - zhoStart));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -252,6 +260,8 @@ GameEngine::~GameEngine()
 	//extern std::vector<std::string>	preloadTextureNamesGlobalHack;
 	//preloadTextureNamesGlobalHack.clear();
 
+	StopMapDownloads();
+
 	delete TheMapCache;
 	TheMapCache = nullptr;
 
@@ -267,6 +277,9 @@ GameEngine::~GameEngine()
 	TheSubsystemList->shutdownAll();
 	delete TheSubsystemList;
 	TheSubsystemList = nullptr;
+
+	delete TheSteam;
+	TheSteam = nullptr;
 
 	delete TheSkirmishGameInfo;
 	TheSkirmishGameInfo = nullptr;
@@ -455,6 +468,15 @@ void GameEngine::init()
 
 		// special-case: parse command-line parameters after loading global data
 		CommandLine::parseCommandLineForEngineInit();
+
+		// ZHO -background: no sound, whatever GameData.ini says
+		if (TheGlobalData->m_background)
+		{
+			TheWritableGlobalData->m_audioOn = false;
+			TheWritableGlobalData->m_speechOn = false;
+			TheWritableGlobalData->m_soundsOn = false;
+			TheWritableGlobalData->m_musicOn = false;
+		}
 
 		TheArchiveFileSystem->loadMods();
 
@@ -668,9 +690,16 @@ void GameEngine::init()
 		// load music dialog will still cause the game to quit.
 		// m_quitting = FALSE;
 
+		// Zero Hour Online: copy the custom maps bundled in generals.exe into the Maps folder in user data, before the map cache scans it
+		InstallBundledMaps("BundledMaps\\", TheGlobalData->getPath_UserData());
+
 		// initialize the MapCache
 		TheMapCache = MSGNEW("GameEngineSubsystem") MapCache;
 		TheMapCache->updateCache();
+
+		// Zero Hour Online: maps of a newer mapset (from an update pak) that this exe does not carry: fetched from their
+		// sources in the background; the map screens show them once they are there
+		StartMapDownloads("BundledMaps\\", TheGlobalData->getPath_UserData());
 
 
 	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
@@ -747,6 +776,9 @@ void GameEngine::init()
 	resetSubsystems();
 
 	HideControlBar();
+
+	// Mod: Steam for internet play. Without Steam (not running, -nosteam, headless) the game runs as before.
+	GetSteamService()->init();
 }
 
 /** -----------------------------------------------------------------------------------------------
@@ -891,6 +923,11 @@ void GameEngine::update()
 			{
 				TheNetwork->UPDATE();
 			}
+
+			if (TheSteam != nullptr)
+			{
+				TheSteam->update();
+			}
 		}
 
 		// TheSuperHackers @info Ignores frozen time because the script engine needs updating in the logic update regardless.
@@ -919,9 +956,28 @@ void GameEngine::execute()
 	DWORD startTime = timeGetTime() / 1000;
 #endif
 
+	// GZHO @feature Release log: a heartbeat, so a log of a game that hangs shows whether frames still run
+	DWORD zhoBeat = GetTickCount();
+	UnsignedInt zhoFrames = 0;
+	ZHO_LOG(ZHO_LOG_NORMAL, ("loop: main loop started"));
+
 	// pretty basic for now
 	while( !m_quitting )
 	{
+		++zhoFrames;
+		if (ZhoLogLevel() >= ZHO_LOG_NORMAL)
+		{
+			DWORD now = GetTickCount();
+			DWORD every = ZhoLogLevel() >= ZHO_LOG_DETAIL ? 5000 : 30000;
+			if (zhoFrames <= 3 || now - zhoBeat >= every)
+			{
+				if (zhoFrames > 3)
+					zhoBeat = now;
+				ZhoLogWrite("loop: frame %u, active %d, in game %d, shell %d, logic frame %u", zhoFrames, isActive() ? 1 : 0,
+					(TheGameLogic && TheGameLogic->isInGame()) ? 1 : 0, (TheGameLogic && TheGameLogic->isInShellGame()) ? 1 : 0,
+					TheGameLogic ? TheGameLogic->getFrame() : 0);
+			}
+		}
 
 		//if (TheGlobalData->m_vTune)
 		{
@@ -996,6 +1052,7 @@ void GameEngine::execute()
 #endif
 
 	}
+	ZHO_LOG(ZHO_LOG_NORMAL, ("loop: main loop ended after %u frames", zhoFrames));
 }
 
 /** -----------------------------------------------------------------------------------------------

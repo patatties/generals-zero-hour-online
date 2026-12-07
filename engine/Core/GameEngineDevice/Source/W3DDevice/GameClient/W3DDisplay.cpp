@@ -67,6 +67,7 @@ static void drawFramerateBar();
 
 #include "GameNetwork/NetworkInterface.h"
 #include "Common/ModelState.h"
+#include "Lib/ZhoLog.h"
 #include "Lib/BaseType.h"
 #include "W3DDevice/Common/W3DConvert.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
@@ -909,6 +910,9 @@ void W3DDisplay::init()
 				getBitDepth(),
 				getWindowed(),
 				true );
+			ZHO_LOG(ZHO_LOG_NORMAL, ("display: render device %dx%dx%d %s, attempt %d: %s", getWidth(), getHeight(),
+				getBitDepth(), getWindowed() ? "windowed" : "fullscreen", attempt + 1,
+				renderDeviceError == WW3D_ERROR_OK ? "ok" : "FAILED"));
 
 			// TheSuperHackers @info Update the MSAA mode that was set as some GPU's may not support certain levels
 			// Texture filtering must also be updated after render device initialization

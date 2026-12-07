@@ -17,12 +17,14 @@ set(CORE_LIBRARIES_SRC
     Include/Lib/Region3D.h
     Include/Lib/RGBColor.h
     Include/Lib/trig.h
+    Include/Lib/ZhoLog.h
     Include/Precompiled/BaseAlgorithm.h
     Include/Precompiled/BaseMacros.h
     Include/Precompiled/BasePragmas.h
     Include/Precompiled/BasePrecomp.h
     Include/Precompiled/BaseTypes.h
     Trig.cpp
+    ZhoLog.cpp
 )
 
 add_library(core_libraries STATIC)
