@@ -31,6 +31,7 @@
 
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
+#include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/LANAPI.h"
@@ -50,6 +51,7 @@ namespace
 	Int s_lobbyTicks = 0;
 	UnsignedInt s_lastJoinTry = 0;
 	Bool s_created = FALSE;
+	Bool s_startRequested = FALSE;
 	UnsignedInt s_lastAcceptTry = 0;
 	Bool s_resultWritten = FALSE;
 
@@ -183,7 +185,37 @@ Bool NetTest_LanGameOptionsUpdate()
 				++accepted;
 		}
 	}
-	return humans >= TheNetTest.players && accepted == humans;
+	// Start once: StartPressed() begins the start countdown, and pressing it again restarts it.
+	if (!s_startRequested && humans >= TheNetTest.players && accepted == humans)
+	{
+		s_startRequested = TRUE;
+		return TRUE;
+	}
+	return FALSE;
+}
+
+AsciiString NetTest_PickMap( const AsciiString &preferred )
+{
+	if (!NetTest_IsActive() || !TheMapCache)
+		return preferred;
+	const MapMetaData *current = TheMapCache->findMap(preferred);
+	if (current && current->m_numPlayers >= TheNetTest.players)
+		return preferred;
+
+	AsciiString best = preferred;
+	Int bestSlots = 0;
+	for (MapCache::const_iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
+	{
+		const MapMetaData &md = it->second;
+		if (!md.m_isMultiplayer || !md.m_isOfficial || md.m_numPlayers < TheNetTest.players)
+			continue;
+		if (bestSlots == 0 || md.m_numPlayers < bestSlots)
+		{
+			bestSlots = md.m_numPlayers;
+			best = it->first;
+		}
+	}
+	return best;
 }
 
 void NetTest_OnLogicFrame( UnsignedInt frame )

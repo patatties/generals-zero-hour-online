@@ -44,6 +44,7 @@
 #pragma once
 
 #include "Lib/BaseType.h"
+#include "Common/AsciiString.h"
 
 enum NetTestRole CPP_11(: Int)
 {
@@ -75,6 +76,10 @@ void NetTest_MainMenuUpdate();
 void NetTest_LanLobbyUpdate();
 /// LAN game options: joiners accept; returns true when the host should press Start now.
 Bool NetTest_LanGameOptionsUpdate();
+
+/// Host: the map to create the game on. Keeps the preferred map when it has room for -netTestPlayers,
+/// else picks the official multiplayer map with the fewest slots that still fits everyone.
+AsciiString NetTest_PickMap( const AsciiString &preferred );
 
 /// Every logic frame of a network game. Writes the result and quits when the time is up.
 void NetTest_OnLogicFrame( UnsignedInt frame );

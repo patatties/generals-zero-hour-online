@@ -28,6 +28,7 @@
 #include "Common/GameState.h"
 #include "Common/Registry.h"
 #include "GameNetwork/LANAPI.h"
+#include "GameNetwork/NetTest.h"
 #include "GameNetwork/networkutil.h"
 #include "Common/GlobalData.h"
 #include "Common/RandomValue.h"
@@ -920,6 +921,7 @@ void LANAPI::RequestGameCreate( UnicodeString gameName, Bool isDirectConnect )
 	LANPreferences pref;
 
 	AsciiString mapName = pref.getPreferredMap();
+	mapName = NetTest_PickMap(mapName); // ZHO: unattended network test needs room for all its players
 
 	myGame->setMap(mapName);
 	myGame->setIsDirectConnect(isDirectConnect);
