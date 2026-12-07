@@ -33,7 +33,7 @@ function Build-ZhoTools([string]$Repo, [string]$Version, [string]$OutDir) {
         Import-MsvcEnv
         Push-Location $OutDir
         try {
-            cl /nologo /O2 /W3 /MT "/DZHO_VERSION_RAW=$Version" /D_CRT_SECURE_NO_WARNINGS $launcherSrc /Fe:$launcher /link /SUBSYSTEM:WINDOWS winhttp.lib bcrypt.lib user32.lib shell32.lib advapi32.lib
+            cl /nologo /O2 /W3 /MT "/DZHO_VERSION_RAW=$Version" /D_CRT_SECURE_NO_WARNINGS $launcherSrc /Fe:$launcher /link /SUBSYSTEM:WINDOWS winhttp.lib bcrypt.lib user32.lib gdi32.lib shell32.lib advapi32.lib
             if ($LASTEXITCODE) { throw 'launcher build failed' }
             cl /nologo /O2 /W3 /MT /D_CRT_SECURE_NO_WARNINGS $packSrc /Fe:$zhopack
             if ($LASTEXITCODE) { throw 'zhopack build failed' }

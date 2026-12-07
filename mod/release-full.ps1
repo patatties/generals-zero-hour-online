@@ -7,13 +7,14 @@
 #      patatties/generals-zero-hour-online. Every generals.exe out there updates itself from it at its next
 #      start (mod/launcher/launcher.c). Raise mod\VERSION for every release that should reach players.
 #
-#   .\mod\release-full.ps1 [-NoBuild] [-Publish] [-Dest <folder>]
+#   .\mod\release-full.ps1 [-NoBuild [-GameDir <build>\GeneralsMD\Release]] [-Publish] [-Dest <folder>]
 # Only the coordinator (or the release thread it names) runs this with -Publish; other threads report
 # "ready for release".
 param(
     [switch]$NoBuild,
     [switch]$Publish,
-    [string]$Dest = 'W:\Command and Conquer Generals ZH'
+    [string]$Dest = 'W:\Command and Conquer Generals ZH',
+    [string]$GameDir = ''   # with -NoBuild: an engine build elsewhere (default %USERPROFILE%\GeneralsBuild\win32)
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -33,7 +34,8 @@ if ($Publish) {
 $fetch = Join-Path $PSScriptRoot 'maps\fetch-maps.ps1'
 if (Test-Path $fetch) { & $fetch }
 if (-not $NoBuild) { & (Join-Path $PSScriptRoot 'build.ps1') }
-& (Join-Path $PSScriptRoot 'pack.ps1') -Out $dist
+if ($GameDir) { & (Join-Path $PSScriptRoot 'pack.ps1') -Out $dist -GameDir $GameDir }
+else { & (Join-Path $PSScriptRoot 'pack.ps1') -Out $dist }
 $exe = Join-Path $dist 'generals.exe'
 $upd = Join-Path $dist "zh-online-$version.pak"
 
