@@ -20,12 +20,23 @@ function Build-ZhoTools([string]$Repo, [string]$Version, [string]$OutDir) {
     $launcher = Join-Path $OutDir 'launcher.exe'
     $zhopack = Join-Path $OutDir 'zhopack.exe'
 
+    # generals.exe's icon (Explorer, taskbar, the start window: prelaunch.c loads icon 1): Zero Hour's own, from
+    # EA's GPL source release in the engine subtree
+    $icon = Join-Path $Repo 'engine\Core\Tools\Launcher\GeneralsZH.ico'
+    $rc = Join-Path $OutDir 'launcher.rc'
+    Set-Content -LiteralPath $rc -Encoding Ascii -Value ('1 ICON "' + $icon.Replace('\', '\\') + '"')
+    $res = Join-Path $OutDir 'launcher.res'
+
     $gcc = $null
     if ($env:LLVM_MINGW) { $gcc = Join-Path $env:LLVM_MINGW 'bin\x86_64-w64-mingw32-gcc.exe' }
     elseif (Get-Command x86_64-w64-mingw32-gcc -ErrorAction SilentlyContinue) { $gcc = 'x86_64-w64-mingw32-gcc' }
     $ErrorActionPreference = 'Continue'
     if ($gcc) {
-        & $gcc -O2 -Wall -s -mwindows "-DZHO_VERSION_RAW=$Version" -o $launcher $launcherSrc -lwinhttp -lbcrypt -lole32 -lshell32
+        $windres = if ($env:LLVM_MINGW) { Join-Path $env:LLVM_MINGW 'bin\x86_64-w64-mingw32-windres.exe' } else { 'x86_64-w64-mingw32-windres' }
+        $resObj = Join-Path $OutDir 'launcher-res.o'
+        & $windres $rc -O coff -o $resObj
+        if ($LASTEXITCODE) { throw 'launcher icon (windres) failed' }
+        & $gcc -O2 -Wall -s -mwindows "-DZHO_VERSION_RAW=$Version" -o $launcher $launcherSrc $resObj -lwinhttp -lbcrypt -lole32 -lshell32
         if ($LASTEXITCODE) { throw 'launcher build failed' }
         & $gcc -O2 -Wall -s -o $zhopack $packSrc -lbcrypt
         if ($LASTEXITCODE) { throw 'zhopack build failed' }
@@ -33,7 +44,9 @@ function Build-ZhoTools([string]$Repo, [string]$Version, [string]$OutDir) {
         Import-MsvcEnv
         Push-Location $OutDir
         try {
-            cl /nologo /O2 /W3 /MT "/DZHO_VERSION_RAW=$Version" /D_CRT_SECURE_NO_WARNINGS $launcherSrc /Fe:$launcher /link /SUBSYSTEM:WINDOWS winhttp.lib bcrypt.lib user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib
+            rc /nologo /fo $res $rc
+            if ($LASTEXITCODE) { throw 'launcher icon (rc) failed' }
+            cl /nologo /O2 /W3 /MT "/DZHO_VERSION_RAW=$Version" /D_CRT_SECURE_NO_WARNINGS $launcherSrc /Fe:$launcher /link /SUBSYSTEM:WINDOWS $res winhttp.lib bcrypt.lib user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib
             if ($LASTEXITCODE) { throw 'launcher build failed' }
             cl /nologo /O2 /W3 /MT /D_CRT_SECURE_NO_WARNINGS $packSrc /Fe:$zhopack
             if ($LASTEXITCODE) { throw 'zhopack build failed' }
