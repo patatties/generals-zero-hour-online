@@ -40,6 +40,25 @@ LANAPI (lobby)             ConnectionManager (lockstep game)
   and each further retry of the same command doubles its wait (up to 16x, still capped at 2 s).
 - Send grouping (`Network::processRunAheadCommand`): the original waited `(runAhead / 2)` logic frames between
   sends (up to ~166 ms). Now it sends every half logic frame (~16 ms at 30 Hz).
+
+## Join check
+
+`LANAPIhandlers.cpp` compares the joiner's exe CRC and INI CRC with the host's and refuses the join on a
+difference. Upstream had this compiled out for Zero Hour (`#if !RTS_ZEROHOUR`); it is on again, so players with
+different mod builds cannot start a match that would desync later.
+
+## Out of sync (desync)
+
+Every 100 logic frames all players compare a CRC of the game state.
+- `GameNetwork/DesyncReport.h`: `DesyncReport_Analyze` finds the CRC that a strict majority of the connected
+  players share. `DesyncReport_Write` writes `<user data>\Desync\Desync-YYYYMMDD-HHMMSS.txt` (frame, every
+  player's CRC, the majority), and the chat shows "Out of sync: <name>" and the report path.
+- When a strict majority agrees and the local player is in it, only the odd players are dropped
+  ("leaves the game, the match goes on"); their CRCs are no longer counted (`GameLogic::m_outOfSyncSlots`).
+  An odd player sees the mismatch itself and leaves through the normal end-game path.
+- Without a strict majority (for example 1 against 1) the original behaviour stays: the match ends for everyone.
+- Reconnect and resync of a dropped player are not built.
+
 ## Automated LAN test
 
 `mod\test\lan-test.ps1` runs a LAN match on one PC without the user noticing: a host and joiners as
