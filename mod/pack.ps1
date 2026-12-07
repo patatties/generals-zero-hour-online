@@ -98,6 +98,9 @@ Get-ChildItem $SteamDir -Filter *.big -File | Sort-Object Name | ForEach-Object 
     else { Write-Warning "not Zero Hour's own, left out: $($_.Name)" }
 }
 foreach ($f in 'langdata.dat') { if (Test-Path (Join-Path $SteamDir $f)) { Add-File $dataFlags (Join-Path $SteamDir $f) $f } }
+# Windows loads the mouse cursors itself (LoadCursorFromFile on data\cursors\*.ani, relative to the run folder)
+# and cannot read them from the pak: they go to disk, or the game has no mouse cursor at all.
+Add-Tree $F_EXTRACT (Join-Path $SteamDir 'Data\Cursors') 'Data\Cursors\'
 Add-Tree $dataFlags (Join-Path $SteamDir 'Data') 'Data\'
 # the original Generals' archives, which Zero Hour needs too, where Steam has them (the engine's recursive *.big search)
 Get-ChildItem (Join-Path $SteamDir 'ZH_Generals') -Filter *.big -File | Sort-Object Name | ForEach-Object { Add-File $dataFlags $_.FullName ('ZH_Generals\' + $_.Name) }
