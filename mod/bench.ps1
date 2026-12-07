@@ -30,10 +30,12 @@ foreach ($rep in $Replays) {
     $repPath = (Resolve-Path $rep).Path
     for ($run = 1; $run -le $Runs; $run++) {
         $log = Join-Path $outDir ("{0}_{1}_{2}.log" -f $Label, [IO.Path]::GetFileNameWithoutExtension($repPath), $run)
-        $argList = @('-headless', '-replay', "`"$repPath`"", '-setCwd', "`"$GameDir`"")
+        $argList = @('-headless', '-noaudio', '-replay', "`"$repPath`"", '-setCwd', "`"$GameDir`"")
         if ($IgnoreSyncErrors) { $argList += '-ignoreReplaySyncErrors' }
         Write-Host "[$Label] $repPath (run $run/$Runs)"
-        $p = Start-Process -FilePath $Exe -ArgumentList $argList -NoNewWindow -PassThru `
+        # Hidden window on the normal desktop (SW_HIDE), never focused: -headless crashes on an invisible
+        # desktop (see mod/test/zh.ps1), and -NoNewWindow could still show the game window.
+        $p = Start-Process -FilePath $Exe -ArgumentList $argList -WindowStyle Hidden -PassThru `
                 -RedirectStandardOutput $log -RedirectStandardError "$log.err"
         try { $p.PriorityClass = 'BelowNormal' } catch { }
         $p.WaitForExit()
