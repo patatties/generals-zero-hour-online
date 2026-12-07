@@ -410,6 +410,7 @@ public:
 	void setInstanceScale(Real value) { m_instanceScale = value;}	///< set scale that will be applied to instance matrix before rendering.
 
 	const Matrix3D *getTransformMatrix() const;	///< return the world transform
+	void addRenderInterpolationOffset(Coord3D& pos) const; ///< GZHO Moves a logic position to where the drawable was drawn, for UI drawn over it.
 
 	void draw();													///< render the drawable to the given view
 	void updateDrawable(Real timeScale);														///< update the drawable
@@ -621,8 +622,9 @@ protected:
 		Matrix3D m_prevMtx;					///< Logic transform of the previous logic frame.
 		Matrix3D m_currMtx;					///< Logic transform of the current logic frame.
 		UnsignedInt m_syncTime;			///< WW3D sync time of m_currMtx.
+		Coord3D m_drawOffset;				///< Drawn position minus logic position in the last draw.
 
-		RenderInterpInfo() : m_prevMtx(true), m_currMtx(true), m_syncTime(~0u) { }
+		RenderInterpInfo() : m_prevMtx(true), m_currMtx(true), m_syncTime(~0u) { m_drawOffset.zero(); }
 	};
 
 	void applyRenderInterpolation(Matrix3D* mtx);

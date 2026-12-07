@@ -30,7 +30,7 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 - [x] High fps: render rate decoupled from game speed, units/turrets interpolated between logic frames (branch `feat/render-60fps`)
 - [x] Hor+ field of view for widescreen (capped at 16:9 by default)
 - [ ] Test the high-fps build in a real match on the notebook (smoothness, no desync between two mod exe's)
-- [ ] Interpolate health bars, selection circles and other UI drawn at the logic position
+- [x] Interpolate health bars, ammo/container pips and captions with the drawn position (selection decals still to check)
 - [ ] UI: uniform scaling with left/center/right anchors for menus and control bar (no more stretching on 16:9/21:9), UI scale option
 - [ ] Options menu: max render fps, borderless/vsync; ship DXVK as optional d3d8.dll
 - [ ] Higher resolution control bar textures

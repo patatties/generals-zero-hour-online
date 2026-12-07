@@ -1433,6 +1433,7 @@ void Drawable::applyRenderInterpolation(Matrix3D* mtx)
 
 	// Keep the newest logic transform, also when the logic moves the object outside of a logic update.
 	info.m_currMtx = *mtx;
+	info.m_drawOffset.zero();
 
 	const Real t = TheFramePacer->getLogicFramePhase();
 	if (t >= 1.0f)
@@ -1448,6 +1449,22 @@ void Drawable::applyRenderInterpolation(Matrix3D* mtx)
 	}
 
 	Matrix3D::Lerp(info.m_prevMtx, info.m_currMtx, max(0.0f, t), *mtx);
+
+	const Vector3 drawn = mtx->Get_Translation();
+	const Vector3 logic = info.m_currMtx.Get_Translation();
+	info.m_drawOffset.set(drawn.X - logic.X, drawn.Y - logic.Y, drawn.Z - logic.Z);
+}
+
+//-------------------------------------------------------------------------------------------------
+void Drawable::addRenderInterpolationOffset(Coord3D& pos) const
+{
+	// Only valid when this drawable was drawn in the current render update of this logic frame.
+	if (m_renderInterp == nullptr || m_renderInterp->m_syncTime != WW3D::Get_Sync_Time())
+		return;
+
+	pos.x += m_renderInterp->m_drawOffset.x;
+	pos.y += m_renderInterp->m_drawOffset.y;
+	pos.z += m_renderInterp->m_drawOffset.z;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2724,6 +2741,7 @@ static Bool computeHealthRegion( const Drawable *draw, IRegion2D& region )
 
 	Coord3D p;
 	obj->getHealthBoxPosition(p);
+	draw->addRenderInterpolationOffset(p); // GZHO
 	ICoord2D screenCenter;
 	if( !TheTacticalView->worldToScreen( &p, &screenCenter ) )
 		return FALSE;
@@ -2944,6 +2962,7 @@ void Drawable::drawAmmo( const IRegion2D *healthBarRegion )
 	pos.x += TheGlobalData->m_ammoPipWorldOffset.x;
 	pos.y += TheGlobalData->m_ammoPipWorldOffset.y;
 	pos.z += TheGlobalData->m_ammoPipWorldOffset.z + obj->getGeometryInfo().getMaxHeightAbovePosition();
+	addRenderInterpolationOffset(pos); // GZHO
 	if( !TheTacticalView->worldToScreen( &pos, &screenCenter ) )
 		return;
 
@@ -3011,6 +3030,7 @@ void Drawable::drawContained( const IRegion2D *healthBarRegion )
 	pos.x += TheGlobalData->m_containerPipWorldOffset.x;
 	pos.y += TheGlobalData->m_containerPipWorldOffset.y;
 	pos.z += TheGlobalData->m_containerPipWorldOffset.z + obj->getGeometryInfo().getMaxHeightAbovePosition();
+	addRenderInterpolationOffset(pos); // GZHO
 	if( !TheTacticalView->worldToScreen( &pos, &screenCenter ) )
 		return;
 
@@ -3192,6 +3212,7 @@ void Drawable::drawUIText()
 		Coord3D p;
 		ICoord2D screenCenter;
 		obj->getHealthBoxPosition(p);
+		addRenderInterpolationOffset(p); // GZHO
 		if( ! TheTacticalView->worldToScreen( &p, &screenCenter ) )
 			return;
 
@@ -3725,6 +3746,7 @@ void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 	ICoord2D screen;
 	Coord3D pos;
 	getDrawableGeometryInfo().getCenterPosition(*getPosition(), pos);
+	addRenderInterpolationOffset(pos); // GZHO
 
 	// convert drawable center position to screen coords
 	TheTacticalView->worldToScreen( &pos, &screen );
@@ -3752,6 +3774,7 @@ void Drawable::drawCaption( const IRegion2D *healthBarRegion )
 	ICoord2D screen;
 	Coord3D pos;
 	getDrawableGeometryInfo().getCenterPosition(*getPosition(), pos);
+	addRenderInterpolationOffset(pos); // GZHO
 
 	// convert drawable center position to screen coords
 	TheTacticalView->worldToScreen( &pos, &screen );
@@ -3814,6 +3837,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	Coord3D p;
 	ICoord2D screenCenter;
 	obj->getHealthBoxPosition(p);
+	addRenderInterpolationOffset(p); // GZHO
 	if( !TheTacticalView->worldToScreen( &p, &screenCenter ) )
 		return;
 
