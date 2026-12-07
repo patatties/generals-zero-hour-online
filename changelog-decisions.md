@@ -1,7 +1,20 @@
 # Changelog and decisions
 
 ## 2026-12-07
-- End result (user): Generals Zero Hour packed together into one .exe, delivered to
+- Release pipeline (thread "release-pipeline"): `generals.exe` = launcher (`mod/launcher/launcher.c`, built with
+  llvm-mingw or MSVC by `mod/tools.ps1`) + the whole game appended as a zho pak (`mod/pak/zhopak.h`,
+  `mod/pak/zhopack.c`). Only programs are written to a run folder; the engine reads all data straight from the
+  exe (`ZhoPak.cpp` in Win32LocalFileSystem; Bink movies are written out on demand). Packing 2.7 GB takes ~1 min.
+- User (2026-12-07): the exe writes NOTHING outside `Documents\My Games\Command and Conquer Generals Zero Hour\`
+  (options, custom maps, replays, run folder, updates) and keeps debug logs there (`launcher.log`, `zho-files.log`).
+- Pack contents from the Steam install: all root `*.big`, `Data\`, `ZH_Generals\*.big` + `ZH_Generals\Data\`
+  (the engine finds the base Generals archives by its recursive *.big search, as with Steam's layout),
+  `MSS\`, `mss32.dll`, `binkw32.dll`, `Install_Final.bmp`, `langdata.dat`. Not packed: GenTool's `d3d8.dll`,
+  GenLauncher, `modded.exe`, Steam's `Generals.exe`/`Game.dat`, `steam_api.dll` (Steam thread adds it when needed).
+- Self-update: launcher checks the repo's releases (pre-releases too) for `zh-online-<version>.pak` (our files +
+  `zho-launcher.exe`), verifies GitHub's SHA-256 digest, keeps it in the profile's `update\`, runs it at once
+  (`ZHO_PAK_OVERLAY`) and rewrites `generals.exe` in the background while the game runs (tested: 20 s for 2.7 GB on
+  local disk). `mod/release-full.ps1 -Publish` publishes it; only the coordinator releases.- End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.
 - Auto-update (user): existing exe's and modded installs update themselves at launch. `CLAUDE.md`/`AGENTS.md` added with the user's rules.

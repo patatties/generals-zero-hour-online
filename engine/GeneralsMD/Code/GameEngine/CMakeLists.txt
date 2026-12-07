@@ -1152,3 +1152,11 @@ target_link_libraries(z_gameengine PUBLIC
 target_precompile_headers(z_gameengine PRIVATE
     [["Precompiled/BasePrecomp.h"]] # Must be first
 )
+# Zero Hour Online: the mod version (mod/VERSION), shown small in the main menu (MainMenu.cpp)
+set(ZHO_VERSION_FILE "${CMAKE_SOURCE_DIR}/../mod/VERSION")
+file(READ "${ZHO_VERSION_FILE}" ZHO_MOD_VERSION)
+string(STRIP "${ZHO_MOD_VERSION}" ZHO_MOD_VERSION)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ZHO_VERSION_FILE}")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/zho/ZhoVersion.h"
+    CONTENT "#pragma once\n#define ZHO_MOD_VERSION \"${ZHO_MOD_VERSION}\"\n")
+target_include_directories(z_gameengine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/zho")

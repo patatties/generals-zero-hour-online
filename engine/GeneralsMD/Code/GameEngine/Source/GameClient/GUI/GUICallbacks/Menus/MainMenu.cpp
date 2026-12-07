@@ -74,6 +74,8 @@
 
 #include "GameClient/InGameUI.h"
 
+#include "ZhoVersion.h"   // ZHO_MOD_VERSION, generated from mod/VERSION
+
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 
@@ -422,6 +424,38 @@ static void initLabelVersion()
 		else
 		{
 			labelVersion->winHide( TRUE );
+		}
+	}
+
+	// Zero Hour Online: the mod's version, small in the bottom-left corner (for troubleshooting and tests).
+	// The vanilla MainMenu.wnd has no label for it, so it is made here.
+	if (parentMainMenu)
+	{
+		Int width = 0, height = 0;
+		parentMainMenu->winGetSize( &width, &height );
+		WinInstanceData instData;
+		instData.init();
+		instData.m_style = GWS_STATIC_TEXT;
+		TextData textData;
+		memset( &textData, 0, sizeof(textData) );
+		GameFont *font = TheWindowManager->winFindFont( "Arial", 10, FALSE );
+		GameWindow *label = TheWindowManager->gogoGadgetStaticText( parentMainMenu,
+			WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT | WIN_STATUS_NO_FOCUS,
+			6, height - 18, 420, 16, &instData, &textData, font, TRUE );
+		if (label)
+		{
+			label->winSetEnabledTextColors( GameMakeColor( 190, 190, 190, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+			AsciiString text;
+			text.format( "Zero Hour Online %s", ZHO_MOD_VERSION );
+			if (TheVersion)
+			{
+				text.concat( " (" );
+				text.concat( TheVersion->getAsciiGitShortHash() );
+				text.concat( ")" );
+			}
+			UnicodeString utext;
+			utext.translate( text );
+			GadgetStaticTextSetText( label, utext );
 		}
 	}
 }

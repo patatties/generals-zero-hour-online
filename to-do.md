@@ -11,9 +11,11 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 ## Base
 - [ ] Exe finds the Steam install itself (registry/Steam library) and passes it as working dir; can live in any folder
 - [ ] Check the exe writes nothing to the Steam folder in normal play (only Documents)
-- [ ] Embed mod files in the exe (resource archive mounted by the file system); single-file exe incl. DLLs
-- [ ] Auto-update at launch for existing exe's and modded installs (GitHub releases)
-- [ ] Own name/version/icon for the exe; own user data folder or a subfolder, so vanilla settings stay vanilla
+- [x] One-file exe: launcher + zho pak, game reads data from the exe (ZhoPak.cpp); first test with the real engine build pending
+- [x] Auto-update at launch of generals.exe (public pre-release zh-online-<v>.pak, in-place rewrite)
+- [ ] Auto-update for a mod exe used in someone's own Steam folder (no pak): launcher mode without payload
+- [ ] Icon for generals.exe (own GPL-free icon; EA's icon may only go into the local full exe)
+- [x] Version in the main menu (mod/VERSION); own user data folder Documents\My Games\Command and Conquer Generals Zero Hour
 - [ ] Test helper `mod/test`: windowed, never takes focus/mouse/keyboard, 10% volume (rules from the other game projects)
 
 ## Stability

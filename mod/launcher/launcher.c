@@ -1,0 +1,790 @@
+/* generals.exe - Command & Conquer Generals: Zero Hour (with the Zero Hour Online mod) in one file.
+ *
+ * The game is appended to this exe as a zho pak (mod/pak/zhopak.h). The launcher writes only the programs
+ * (entries flagged ZHO_PAK_EXTRACT: generalszh.exe, DLLs, Miles plugins) to the run folder <profile>\run, starts
+ * generalszh.exe there and removes the folder when the game has exited. The game reads every other file
+ * (the .big archives, maps, movies, ...) straight from this exe (engine: Win32Device/Common/ZhoPak.cpp),
+ * told where by the environment (the original Generals' archives, which Zero Hour needs too, are in ZH_Generals\
+ * as in Steam's install; the engine finds them by its recursive *.big search):
+ *   ZHO_PAK          this exe
+ *   ZHO_PAK_OVERLAY  a newer mod version kept in the update folder (its files go over the exe's own)
+ *   ZHO_USERDATA     <profile> = Documents\My Games\Command and Conquer Generals Zero Hour\ (options, saves,
+ *                    replays, custom maps, logs)
+ * Nothing is written anywhere but <profile> (user's rule, 2026-12-07): no registry, no %TEMP%, no files next
+ * to the exe except the exe itself on a self-update (below). Logs: <profile>\launcher.log and the game's own.
+ * A pak packed with --extract-all (for a game exe that cannot read the pak yet) is written out completely,
+ * once, to <profile>\game instead, and kept there.
+ *
+ * Self-update (rule: exes kept in public repos update themselves at start): the launcher asks GitHub for
+ * the releases of the public repo patatties/generals-zero-hour-online (pre-releases included). A newer
+ * zh-online-<version>.pak there (our GPL files only, never EA's: mod/release-full.ps1 publishes it) is
+ * downloaded, checked (GitHub's SHA-256 digest, the pak's footer and version) and kept in <profile>\update. The newest kept version above our own is used at
+ * once (ZHO_PAK_OVERLAY, its programs over the run folder's), and while the game runs this exe is rewritten
+ * with it in the background (generals.exe.zho-new, swapped in by renaming; a running exe can be renamed), so
+ * a copy of generals.exe taken elsewhere is that version too. EA's files are copied as they are.
+ * GitHub gets 4 s to answer; offline the game starts as it is. Off: ZHO_NOUPDATE=1, a file "no-update" in the
+ * profile folder, or test mode (ZHO_TEST=1) unless ZHO_UPDATE_URL points at a test server.
+ */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <winhttp.h>
+#include <bcrypt.h>
+#include <shlobj.h>
+#include <tlhelp32.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include "../pak/zhopak.h"
+
+#define STR2(x) #x
+#define STR(x) STR2(x)
+#ifndef ZHO_VERSION_RAW
+#define ZHO_VERSION_RAW 0.0.0
+#endif
+#define LAUNCHER_VERSION STR(ZHO_VERSION_RAW)
+
+#define GAME_TITLE   "Zero Hour Online"
+#define PROFILE_LEAF "Command and Conquer Generals Zero Hour"
+#define GAME_EXE     "generalszh.exe"
+#define REPO_API     "https://api.github.com/repos/patatties/generals-zero-hour-online/releases?per_page=20"
+#define ASSET_PREFIX "zh-online-"
+#define MAX_UPDATE   (256u << 20)   /* an update pak is a few MB; refuse anything absurd */
+
+/* ------------------------------------------------------------------------------------------- basics */
+
+static char g_self[MAX_PATH], g_saves[MAX_PATH], g_run[MAX_PATH], g_upd_root[MAX_PATH];
+static FILE *g_log;
+
+static void logf_(const char *fmt, ...)
+{
+    if (!g_log) return;
+    SYSTEMTIME t; GetLocalTime(&t);
+    fprintf(g_log, "%02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
+    va_list ap; va_start(ap, fmt); vfprintf(g_log, fmt, ap); va_end(ap);
+    fputc('\n', g_log); fflush(g_log);
+}
+
+static void die(const char *fmt, ...)
+{
+    char msg[1024]; va_list ap; va_start(ap, fmt); vsnprintf(msg, sizeof msg, fmt, ap); va_end(ap);
+    logf_("error: %s", msg);
+    MessageBoxA(NULL, msg, GAME_TITLE, MB_ICONERROR | MB_OK);
+    ExitProcess(1);
+}
+
+static BOOL env_is(const char *name, const char *val)
+{
+    char v[16]; DWORD n = GetEnvironmentVariableA(name, v, sizeof v);
+    return n && n < sizeof v && !strcmp(v, val);
+}
+
+static BOOL file_exists(const char *p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
+
+static void mkdirs(const char *path)            /* creates the parent folders of path */
+{
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s", path);
+    for (char *s = p + 3; *s; s++) if (*s == '\\') { *s = 0; CreateDirectoryA(p, NULL); *s = '\\'; }
+}
+
+static void delete_tree(const char *dir)
+{
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\*", dir);
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", dir, fd.cFileName);
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) delete_tree(p);
+            else { SetFileAttributesA(p, FILE_ATTRIBUTE_NORMAL); DeleteFileA(p); }
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    RemoveDirectoryA(dir);
+}
+
+/* "1.2.10" > "1.2.9"; FALSE for anything that is not digits and dots */
+static BOOL version_ok(const char *v)
+{
+    if (!*v || *v == '.') return FALSE;
+    for (; *v; v++) if (!((*v >= '0' && *v <= '9') || *v == '.')) return FALSE;
+    return TRUE;
+}
+
+static int version_cmp(const char *a, const char *b)
+{
+    while (*a || *b) {
+        unsigned long x = strtoul(a, (char **)&a, 10), y = strtoul(b, (char **)&b, 10);
+        if (x != y) return x < y ? -1 : 1;
+        if (*a == '.') a++;
+        if (*b == '.') b++;
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------------------------------- paks */
+
+typedef struct pak {
+    HANDLE f;
+    char path[MAX_PATH];
+    uint64_t size;
+    zho_pak_footer ft;
+    zho_pak_entry *ent;
+    char **name;
+} pak;
+
+static BOOL pak_read(const pak *p, uint64_t off, void *buf, DWORD n)
+{
+    OVERLAPPED ov = { 0 }; ov.Offset = (DWORD)off; ov.OffsetHigh = (DWORD)(off >> 32);
+    DWORD got = 0;
+    return ReadFile(p->f, buf, n, &got, &ov) && got == n;
+}
+
+static void pak_close(pak *p)
+{
+    if (p->f && p->f != INVALID_HANDLE_VALUE) CloseHandle(p->f);
+    if (p->name) for (uint32_t i = 0; i < p->ft.count; i++) free(p->name[i]);
+    free(p->name); free(p->ent);
+    memset(p, 0, sizeof *p);
+}
+
+/* FALSE: not a (valid) pak; the reason is logged */
+static BOOL pak_open(pak *p, const char *path)
+{
+    memset(p, 0, sizeof *p);
+    snprintf(p->path, sizeof p->path, "%s", path);
+    p->f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (p->f == INVALID_HANDLE_VALUE) { logf_("pak: cannot open %s (error %lu)", path, GetLastError()); p->f = NULL; return FALSE; }
+    LARGE_INTEGER sz; GetFileSizeEx(p->f, &sz); p->size = (uint64_t)sz.QuadPart;
+    if (p->size < sizeof p->ft || !pak_read(p, p->size - sizeof p->ft, &p->ft, sizeof p->ft) || memcmp(p->ft.magic, ZHO_PAK_MAGIC, 8)) {
+        logf_("pak: %s has no zho pak", path); pak_close(p); return FALSE;
+    }
+    p->ft.version[sizeof p->ft.version - 1] = 0;
+    uint64_t table = (uint64_t)p->ft.count * sizeof *p->ent;
+    if (p->ft.count > 100000 || p->ft.entries + table + sizeof p->ft != p->size) { logf_("pak: %s: bad entry table", path); pak_close(p); return FALSE; }
+    p->ent = calloc(p->ft.count ? p->ft.count : 1, sizeof *p->ent);
+    p->name = calloc(p->ft.count ? p->ft.count : 1, sizeof *p->name);
+    if (!p->ent || !p->name || (p->ft.count && !pak_read(p, p->ft.entries, p->ent, (DWORD)table))) { logf_("pak: %s: cannot read the table", path); pak_close(p); return FALSE; }
+    for (uint32_t i = 0; i < p->ft.count; i++) {
+        zho_pak_entry *e = &p->ent[i];
+        if (e->name_len == 0 || e->name_len >= MAX_PATH || e->data_off + e->size > p->ft.entries || e->name_off + e->name_len > p->ft.entries) {
+            logf_("pak: %s: bad entry %u", path, i); pak_close(p); return FALSE;
+        }
+        p->name[i] = calloc(1, e->name_len + 1);
+        if (!p->name[i] || !pak_read(p, e->name_off, p->name[i], e->name_len)) { logf_("pak: %s: cannot read names", path); pak_close(p); return FALSE; }
+    }
+    return TRUE;
+}
+
+static int pak_find(const pak *p, const char *name)
+{
+    for (uint32_t i = 0; i < p->ft.count; i++) if (!_stricmp(p->name[i], name)) return (int)i;
+    return -1;
+}
+
+/* copies entry i of p into file `to`; also used for the rewrite */
+#define COPYBUF (1u << 20)
+static BOOL copy_range(const pak *p, uint64_t off, uint64_t n, HANDLE out)
+{
+    static uint8_t *buf;
+    if (!buf && !(buf = malloc(COPYBUF))) return FALSE;
+    while (n) {
+        DWORD k = n > COPYBUF ? COPYBUF : (DWORD)n, w = 0;
+        if (!pak_read(p, off, buf, k) || !WriteFile(out, buf, k, &w, NULL) || w != k) return FALSE;
+        off += k; n -= k;
+    }
+    return TRUE;
+}
+
+static BOOL extract(const pak *p, uint32_t i, const char *to)
+{
+    mkdirs(to);
+    HANDLE f = CreateFileA(to, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return FALSE;
+    BOOL ok = copy_range(p, p->ent[i].data_off, p->ent[i].size, f);
+    CloseHandle(f);
+    if (!ok) DeleteFileA(to);
+    return ok;
+}
+
+static pak g_self_pak, g_upd_pak;   /* g_upd_pak.f == NULL: no update in use */
+
+/* --------------------------------------------------------------------------------- progress window */
+
+static HWND g_wnd;
+static void status_window(const char *fmt, ...)
+{
+    char text[160]; va_list ap; va_start(ap, fmt); vsnprintf(text, sizeof text, fmt, ap); va_end(ap);
+    if (!g_wnd) {
+        int w = 380, h = 70;
+        g_wnd = CreateWindowExA(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, "STATIC", text,
+                                WS_POPUP | WS_BORDER | SS_CENTER | SS_CENTERIMAGE,
+                                (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2, w, h,
+                                NULL, NULL, NULL, NULL);
+        if (!g_wnd) return;
+        SendMessageA(g_wnd, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), FALSE);
+        ShowWindow(g_wnd, SW_SHOWNOACTIVATE);
+    } else SetWindowTextA(g_wnd, text);
+    UpdateWindow(g_wnd);
+    MSG m; while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE)) DispatchMessageA(&m);
+}
+
+static void status_close(void) { if (g_wnd) { DestroyWindow(g_wnd); g_wnd = NULL; } }
+
+/* ------------------------------------------------------------------------------------------- http */
+
+static BOOL g_allow_http;   /* test servers (ZHO_UPDATE_URL in test mode) may be plain http */
+
+typedef struct { uint8_t *data; size_t len, cap; size_t limit; HANDLE file; BCRYPT_HASH_HANDLE hash; } sink;
+
+static BOOL sink_put(sink *s, const void *p, DWORD n)
+{
+    if (s->len + n > s->limit) return FALSE;
+    if (s->hash && BCryptHashData(s->hash, (PUCHAR)p, n, 0)) return FALSE;
+    if (s->file) {
+        DWORD w = 0;
+        if (!WriteFile(s->file, p, n, &w, NULL) || w != n) return FALSE;
+    } else {
+        if (s->len + n + 1 > s->cap) {
+            size_t c = s->cap ? s->cap * 2 : 65536;
+            while (c < s->len + n + 1) c *= 2;
+            uint8_t *d = realloc(s->data, c); if (!d) return FALSE;
+            s->data = d; s->cap = c;
+        }
+        memcpy(s->data + s->len, p, n);
+        s->data[s->len + n] = 0;
+    }
+    s->len += n;
+    return TRUE;
+}
+
+/* GET url into s; FALSE on any failure (logged). timeout_ms: for each of resolve/connect/send/receive */
+static BOOL http_get(const char *url, sink *s, int timeout_ms)
+{
+    wchar_t wurl[2048];
+    if (!MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 2048)) return FALSE;
+    URL_COMPONENTSW uc; memset(&uc, 0, sizeof uc); uc.dwStructSize = sizeof uc;
+    wchar_t host[256], path[1800];
+    uc.lpszHostName = host; uc.dwHostNameLength = 256; uc.lpszUrlPath = path; uc.dwUrlPathLength = 1800;
+    uc.dwSchemeLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) { logf_("http: bad url %s", url); return FALSE; }
+    BOOL https = uc.nScheme == INTERNET_SCHEME_HTTPS;
+    if (!https && !g_allow_http) { logf_("http: refusing plain http %s", url); return FALSE; }
+    HINTERNET ses = WinHttpOpen(L"zh-online-launcher/" STR(ZHO_VERSION_RAW), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) ses = WinHttpOpen(L"zh-online-launcher", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) return FALSE;
+    WinHttpSetTimeouts(ses, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
+    BOOL ok = FALSE;
+    HINTERNET con = WinHttpConnect(ses, host, uc.nPort, 0);
+    HINTERNET req = con ? WinHttpOpenRequest(con, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                             https ? WINHTTP_FLAG_SECURE : 0) : NULL;
+    if (req && WinHttpSendRequest(req, L"Accept: application/vnd.github+json, application/octet-stream\r\n", (DWORD)-1, NULL, 0, 0, 0)
+        && WinHttpReceiveResponse(req, NULL)) {
+        DWORD code = 0, cl = sizeof code;
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &cl, NULL);
+        if (code == 200) {
+            ok = TRUE;
+            uint8_t buf[16384];
+            for (;;) {
+                DWORD got = 0;
+                if (!WinHttpReadData(req, buf, sizeof buf, &got)) { ok = FALSE; break; }
+                if (!got) break;
+                if (!sink_put(s, buf, got)) { ok = FALSE; break; }
+            }
+        } else logf_("http: %s answered %lu", url, code);
+    } else logf_("http: %s failed (error %lu)", url, GetLastError());
+    if (req) WinHttpCloseHandle(req);
+    if (con) WinHttpCloseHandle(con);
+    WinHttpCloseHandle(ses);
+    return ok;
+}
+
+/* ------------------------------------------------------------------------------------- self-update */
+
+static char g_own_ver[32];                    /* the mod version inside this exe */
+static char g_upd_status[96] = "On";   /* "Off (...)" when the check is switched off */
+
+typedef struct { char version[32]; char url[1024]; char sha256[65]; } release_asset;
+
+/* the newest zh-online-<version>.pak in GitHub's release list that is above `above` */
+static BOOL pick_release(const char *json, const char *above, release_asset *best)
+{
+    BOOL found = FALSE;
+    static const char key[] = "\"browser_download_url\":";
+    const char *prev = json;
+    for (const char *k = strstr(json, key); k; prev = k, k = strstr(k + 1, key)) {
+        const char *q = strchr(k + sizeof key - 1, '"'); if (!q) break;
+        const char *e = strchr(q + 1, '"'); if (!e || e - q - 1 >= 1024) continue;
+        char url[1024]; memcpy(url, q + 1, e - q - 1); url[e - q - 1] = 0;
+        const char *leaf = strrchr(url, '/'); leaf = leaf ? leaf + 1 : url;
+        size_t pl = strlen(ASSET_PREFIX), ll = strlen(leaf);
+        if (ll <= pl + 4 || _strnicmp(leaf, ASSET_PREFIX, pl) || _stricmp(leaf + ll - 4, ".pak")) continue;
+        char ver[32]; size_t vl = ll - pl - 4; if (vl >= sizeof ver) continue;
+        memcpy(ver, leaf + pl, vl); ver[vl] = 0;
+        if (!version_ok(ver) || version_cmp(ver, above) <= 0) continue;
+        if (found && version_cmp(ver, best->version) <= 0) continue;
+        /* the asset's digest comes before its download url (GitHub's field order); not past the previous asset */
+        char sha[65] = "";
+        const char *d = NULL;
+        for (const char *t = strstr(prev, "\"digest\":"); t && t < k; t = strstr(t + 1, "\"digest\":")) d = t;
+        if (d) {
+            const char *h = strstr(d, "sha256:");
+            if (h && h < k && strspn(h + 7, "0123456789abcdef") >= 64) { memcpy(sha, h + 7, 64); sha[64] = 0; }
+        }
+        snprintf(best->version, sizeof best->version, "%s", ver);
+        snprintf(best->url, sizeof best->url, "%s", url);
+        snprintf(best->sha256, sizeof best->sha256, "%s", sha);
+        found = TRUE;
+    }
+    return found;
+}
+
+/* a kept update: <root>\<version>.pak. Returns the newest above `above` in `best` (path) and its version */
+static BOOL best_kept(const char *above, char best_path[MAX_PATH], char best_ver[32])
+{
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\*.pak", g_upd_root);
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    BOOL found = FALSE;
+    if (h == INVALID_HANDLE_VALUE) return FALSE;
+    do {
+        char v[32]; size_t n = strlen(fd.cFileName);
+        if (n <= 4 || n - 4 >= sizeof v) continue;
+        memcpy(v, fd.cFileName, n - 4); v[n - 4] = 0;
+        if (!version_ok(v) || version_cmp(v, above) <= 0 || (found && version_cmp(v, best_ver) <= 0)) continue;
+        snprintf(best_ver, 32, "%s", v);
+        snprintf(best_path, MAX_PATH, "%s\\%s", g_upd_root, fd.cFileName);
+        found = TRUE;
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return found;
+}
+
+/* kept versions that are not above our own and downloads that were cut off */
+static void clean_updates(void)
+{
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\*", g_upd_root);
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", g_upd_root, fd.cFileName);
+        size_t n = strlen(fd.cFileName);
+        if (n > 4 && !_stricmp(fd.cFileName + n - 4, ".tmp")) {
+            /* <version>.<pid>.tmp: only when that launcher is gone */
+            const char *dot = fd.cFileName + n - 4;
+            const char *s = dot; while (s > fd.cFileName && s[-1] != '.') s--;
+            DWORD pid = strtoul(s, NULL, 10);
+            HANDLE ph = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : NULL;
+            BOOL alive = ph && WaitForSingleObject(ph, 0) == WAIT_TIMEOUT;
+            if (ph) CloseHandle(ph);
+            if (!alive) DeleteFileA(p);
+        } else if (n > 4 && !_stricmp(fd.cFileName + n - 4, ".pak")) {
+            char v[32]; if (n - 4 >= sizeof v) continue;
+            memcpy(v, fd.cFileName, n - 4); v[n - 4] = 0;
+            if (version_ok(v) && version_cmp(v, g_own_ver) <= 0) DeleteFileA(p);
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+
+/* an update pak must be one: right version, our game exe inside, no EA files (only ZHO_PAK_MOD entries) */
+static BOOL update_pak_ok(const char *path, const char *version)
+{
+    pak p;
+    if (!pak_open(&p, path)) return FALSE;
+    BOOL ok = !strcmp(p.ft.version, version) && p.ft.stub_size == 0 && pak_find(&p, GAME_EXE) >= 0;
+    for (uint32_t i = 0; ok && i < p.ft.count; i++) if (!(p.ent[i].flags & ZHO_PAK_MOD)) ok = FALSE;
+    if (!ok) logf_("update: %s is not a valid zh-online %s pak", path, version);
+    pak_close(&p);
+    return ok;
+}
+
+static int g_fetch_result;   /* 0 nothing new, 1 got one, -1 failed, -2 no answer */
+static release_asset g_rel;
+static volatile LONG g_downloading;
+
+static DWORD WINAPI fetch_thread(void *arg)
+{
+    (void)arg;
+    char api[1024] = REPO_API;
+    if (g_allow_http) GetEnvironmentVariableA("ZHO_UPDATE_URL", api, sizeof api);
+    char have[32], kept_path[MAX_PATH];
+    if (!best_kept(g_own_ver, kept_path, have)) snprintf(have, sizeof have, "%s", g_own_ver);
+    sink s = { 0 }; s.limit = 8u << 20;
+    if (!http_get(api, &s, 4000)) { free(s.data); g_fetch_result = -2; return 0; }
+    BOOL newer = s.data && pick_release((const char *)s.data, have, &g_rel);
+    free(s.data);
+    if (!newer) { logf_("update: nothing newer than %s", have); g_fetch_result = 0; return 0; }
+    logf_("update: %s found (%s)", g_rel.version, g_rel.url);
+    InterlockedExchange(&g_downloading, 1);
+
+    char tmp[MAX_PATH], dst[MAX_PATH];
+    snprintf(tmp, sizeof tmp, "%s\\%s.%lu.tmp", g_upd_root, g_rel.version, GetCurrentProcessId());
+    snprintf(dst, sizeof dst, "%s\\%s.pak", g_upd_root, g_rel.version);
+    sink f = { 0 }; f.limit = MAX_UPDATE;
+    f.file = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f.file == INVALID_HANDLE_VALUE) { logf_("update: cannot write %s", tmp); g_fetch_result = -1; return 0; }
+    BCRYPT_ALG_HANDLE alg = NULL;
+    if (!BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0)) BCryptCreateHash(alg, &f.hash, NULL, 0, NULL, 0, 0);
+    BOOL ok = http_get(g_rel.url, &f, 20000);
+    CloseHandle(f.file);
+    uint8_t digest[32] = { 0 };
+    if (f.hash) { BCryptFinishHash(f.hash, digest, 32, 0); BCryptDestroyHash(f.hash); }
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    if (ok && g_rel.sha256[0]) {
+        char hex[65]; for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", digest[i]);
+        if (strcmp(hex, g_rel.sha256)) { logf_("update: SHA-256 mismatch (got %s, GitHub says %s)", hex, g_rel.sha256); ok = FALSE; }
+    } else if (ok) logf_("update: no digest from the server, checking the pak only");
+    if (ok) ok = update_pak_ok(tmp, g_rel.version);
+    if (ok && !MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING)) { logf_("update: cannot keep %s (error %lu)", dst, GetLastError()); ok = FALSE; }
+    if (!ok) DeleteFileA(tmp);
+    else logf_("update: kept %s", dst);
+    g_fetch_result = ok ? 1 : -1;
+    return 0;
+}
+
+static void self_update(void)
+{
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\no-update", g_saves);
+    BOOL test = env_is("ZHO_TEST", "1");
+    clean_updates();
+    if (env_is("ZHO_NOUPDATE", "1")) { snprintf(g_upd_status, sizeof g_upd_status, "Off (ZHO_NOUPDATE=1)"); }
+    else if (file_exists(p)) { snprintf(g_upd_status, sizeof g_upd_status, "Off (no-update file)"); }
+    else if (test && !GetEnvironmentVariableA("ZHO_UPDATE_URL", NULL, 0)) { snprintf(g_upd_status, sizeof g_upd_status, "Off (test mode)"); }
+    else {
+        g_allow_http = test;
+        HANDLE t = CreateThread(NULL, 0, fetch_thread, NULL, 0, NULL);
+        if (t) {
+            /* GitHub gets 4 s in all to answer; once a download runs, up to 90 s */
+            DWORD start = GetTickCount();
+            BOOL shown = FALSE;
+            for (;;) {
+                DWORD limit = g_downloading ? 90000 : 4000, spent = GetTickCount() - start;
+                if (spent >= limit) break;
+                if (g_downloading && !shown) { status_window("Updating " GAME_TITLE " to %s ...", g_rel.version); shown = TRUE; }
+                DWORD r = MsgWaitForMultipleObjects(1, &t, FALSE, 100, QS_ALLINPUT);
+                if (r == WAIT_OBJECT_0) break;
+                MSG m; while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE)) DispatchMessageA(&m);
+            }
+            if (WaitForSingleObject(t, 0) == WAIT_TIMEOUT) {
+                logf_("update: %s, starting without it", g_downloading ? "download still running after 90 s" : "no answer within 4 s");
+                g_fetch_result = g_downloading ? -1 : -2;
+                /* the thread goes on (a later start uses what it keeps); it ends with this process */
+            } else CloseHandle(t);
+            status_close();
+        }
+    }
+
+    char path[MAX_PATH], ver[32];
+    if (best_kept(g_own_ver, path, ver) && update_pak_ok(path, ver) && pak_open(&g_upd_pak, path)) {
+        snprintf(g_upd_status, sizeof g_upd_status, "On (updated to %s)", ver);
+        logf_("update: using %s (this exe has %s)", ver, g_own_ver);
+    } else if (!strncmp(g_upd_status, "Off", 3)) {
+    } else if (g_fetch_result == -2) snprintf(g_upd_status, sizeof g_upd_status, "On (no answer)");
+    else if (g_fetch_result == -1) snprintf(g_upd_status, sizeof g_upd_status, "On (update failed, see launcher.log)");
+    else snprintf(g_upd_status, sizeof g_upd_status, "On (up to date)");
+}
+
+/* ------------------------------------------------------------------------------------- the rewrite */
+
+/* Writes generals.exe.zho-new: the update's launcher (or ours), this exe's files with the update's over them
+ * (EA's files copied as they are), then swaps it in by renaming. Runs in a thread while the game plays. */
+static volatile LONG g_rewrite_done;
+static DWORD WINAPI rewrite_thread(void *arg)
+{
+    (void)arg;
+    SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);   /* low I/O priority */
+    pak *s = &g_self_pak, *u = &g_upd_pak;
+    char neu[MAX_PATH + 32], old[MAX_PATH + 32];
+    snprintf(neu, sizeof neu, "%s.zho-new", g_self);
+    snprintf(old, sizeof old, "%s.%lu.zho-old", g_self, GetCurrentProcessId());
+    HANDLE out = CreateFileA(neu, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (out == INVALID_HANDLE_VALUE) {
+        /* another launcher is writing it (several PCs on one share), or one was cut off: the next start cleans up */
+        logf_("rewrite: cannot create %s (error %lu)", neu, GetLastError());
+        InterlockedExchange(&g_rewrite_done, 1); return 0;
+    }
+    uint32_t nmax = s->ft.count + u->ft.count;
+    zho_pak_entry *ne = calloc(nmax ? nmax : 1, sizeof *ne);
+    const char **nn = calloc(nmax ? nmax : 1, sizeof *nn);
+    uint32_t n = 0;
+    uint64_t pos = 0;
+    BOOL ok = ne && nn;
+    #define PUT(p_, n_) do { DWORD w_ = 0; if (ok && !(WriteFile(out, (p_), (DWORD)(n_), &w_, NULL) && w_ == (DWORD)(n_))) ok = FALSE; pos += (n_); } while (0)
+    /* the launcher: the update's own, else ours */
+    int ul = -1;
+    for (uint32_t i = 0; i < u->ft.count; i++) if (u->ent[i].flags & ZHO_PAK_LAUNCHER) ul = (int)i;
+    if (ul >= 0) { ok = ok && copy_range(u, u->ent[ul].data_off, u->ent[ul].size, out); pos += u->ent[ul].size; }
+    else { ok = ok && copy_range(s, 0, s->ft.stub_size, out); pos += s->ft.stub_size; }
+    uint64_t stub = pos;
+    /* our files in our order, each replaced by the update's when it has one; mod files it dropped are dropped */
+    for (uint32_t i = 0; ok && i < s->ft.count; i++) {
+        int k = pak_find(u, s->name[i]);
+        if (k < 0 && (s->ent[i].flags & ZHO_PAK_MOD)) continue;
+        const pak *src = k >= 0 ? u : s;
+        const zho_pak_entry *e = k >= 0 ? &u->ent[k] : &s->ent[i];
+        ne[n] = *e; ne[n].data_off = pos; nn[n] = k >= 0 ? u->name[k] : s->name[i];
+        ok = copy_range(src, e->data_off, e->size, out); pos += e->size; n++;
+    }
+    /* the update's new files */
+    for (uint32_t k = 0; ok && k < u->ft.count; k++) {
+        if ((int)k == ul || pak_find(s, u->name[k]) >= 0) continue;
+        ne[n] = u->ent[k]; ne[n].data_off = pos; nn[n] = u->name[k];
+        ok = copy_range(u, u->ent[k].data_off, u->ent[k].size, out); pos += u->ent[k].size; n++;
+    }
+    for (uint32_t i = 0; ok && i < n; i++) { ne[i].name_off = pos; ne[i].name_len = (uint32_t)strlen(nn[i]); PUT(nn[i], ne[i].name_len); }
+    zho_pak_footer ft = s->ft;
+    ft.entries = pos; ft.count = n; ft.stub_size = stub;
+    memset(ft.version, 0, sizeof ft.version);
+    snprintf(ft.version, sizeof ft.version, "%s", u->ft.version);
+    if (ok && n) PUT(ne, (uint64_t)n * sizeof *ne);
+    if (ok) PUT(&ft, sizeof ft);
+    #undef PUT
+    if (ok && !FlushFileBuffers(out)) ok = FALSE;
+    CloseHandle(out);
+    free(ne); free(nn);
+    if (ok) {                                   /* read it back */
+        pak chk;
+        ok = pak_open(&chk, neu) && chk.ft.count == n && !strcmp(chk.ft.version, u->ft.version) && pak_find(&chk, GAME_EXE) >= 0;
+        pak_close(&chk);
+    }
+    if (!ok) { logf_("rewrite: writing %s failed (error %lu)", neu, GetLastError()); DeleteFileA(neu); }
+    else if (!MoveFileExA(g_self, old, 0)) { logf_("rewrite: cannot rename %s (error %lu)", g_self, GetLastError()); DeleteFileA(neu); }
+    else if (!MoveFileExA(neu, g_self, 0)) { logf_("rewrite: cannot put the new exe in place (error %lu)", GetLastError()); MoveFileExA(old, g_self, 0); DeleteFileA(neu); }
+    else { SetFileAttributesA(old, FILE_ATTRIBUTE_HIDDEN); logf_("rewrite: %s is now version %s", g_self, u->ft.version); }
+    InterlockedExchange(&g_rewrite_done, 1);
+    return 0;
+}
+
+/* generals.exe.<pid>.zho-old left by earlier rewrites, and cut-off .zho-new files */
+static void delete_old_exes(void)
+{
+    char dir[MAX_PATH]; snprintf(dir, sizeof dir, "%s", g_self);
+    char *slash = strrchr(dir, '\\'); if (!slash) return; *slash = 0;
+    char pat[MAX_PATH + 16]; snprintf(pat, sizeof pat, "%s.*.zho-old", g_self);
+    WIN32_FIND_DATAA fd; HANDLE f = FindFirstFileA(pat, &fd);
+    if (f != INVALID_HANDLE_VALUE) {
+        do {
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", dir, fd.cFileName);
+            SetFileAttributesA(p, FILE_ATTRIBUTE_NORMAL);
+            if (!DeleteFileA(p)) SetFileAttributesA(p, FILE_ATTRIBUTE_HIDDEN);   /* still running: later */
+        } while (FindNextFileA(f, &fd));
+        FindClose(f);
+    }
+    char neu[MAX_PATH + 16]; snprintf(neu, sizeof neu, "%s.zho-new", g_self);
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (GetFileAttributesExA(neu, GetFileExInfoStandard, &a)) {
+        /* another PC may be writing it right now: only remove one untouched for an hour */
+        FILETIME now; GetSystemTimeAsFileTime(&now);
+        ULARGE_INTEGER t0 = { { a.ftLastWriteTime.dwLowDateTime, a.ftLastWriteTime.dwHighDateTime } }, t1 = { { now.dwLowDateTime, now.dwHighDateTime } };
+        if (t1.QuadPart - t0.QuadPart > 36000000000ULL) DeleteFileA(neu);
+    }
+}
+
+/* ------------------------------------------------------------------------------------- run folder */
+
+static const char *g_runname = "run";
+
+/* a program still running from `dir`: such a folder must not be cleared and written again */
+static DWORD running_from(const char *dir)
+{
+    char want[MAX_PATH];
+    if (!GetLongPathNameA(dir, want, sizeof want)) snprintf(want, sizeof want, "%s", dir);
+    size_t n = strlen(want);
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32 pe; pe.dwSize = sizeof pe;
+    DWORD found = 0;
+    for (BOOL more = Process32First(snap, &pe); more && !found; more = Process32Next(snap, &pe)) {
+        if (pe.th32ProcessID == GetCurrentProcessId()) continue;
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+        if (!h) continue;
+        char img[MAX_PATH]; DWORD len = sizeof img;
+        if (QueryFullProcessImageNameA(h, 0, img, &len) && len > n && img[n] == '\\' && !_strnicmp(img, want, n)) found = pe.th32ProcessID;
+        CloseHandle(h);
+    }
+    CloseHandle(snap);
+    return found;
+}
+
+/* run folders of earlier sessions that were not cleaned up (crash, power loss) */
+static void clean_old_runs(const char *temp)
+{
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s%s-*", temp, g_runname);
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        const char *num = fd.cFileName + strlen(g_runname) + 1;   /* run-<pid> only (not run-test) */
+        if (!*num || strspn(num, "0123456789") != strlen(num)) continue;
+        DWORD pid = strtoul(num, NULL, 10);
+        HANDLE p = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : NULL;
+        if (p) { BOOL alive = WaitForSingleObject(p, 0) == WAIT_TIMEOUT; CloseHandle(p); if (alive) continue; }
+        char d[MAX_PATH]; snprintf(d, sizeof d, "%s%s", temp, fd.cFileName);
+        delete_tree(d);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+
+static char g_fill_file[MAX_PATH]; static DWORD g_fill_err;
+
+/* the file `name` comes from the update when it has it, else from this exe */
+static BOOL put_file(uint32_t i, const char *dir, BOOL all, uint64_t *done, uint64_t total)
+{
+    const pak *src = &g_self_pak; int k = (int)i;
+    if (g_upd_pak.f) {
+        int u = pak_find(&g_upd_pak, g_self_pak.name[i]);
+        if (u >= 0) { src = &g_upd_pak; k = u; }
+        else if (g_self_pak.ent[i].flags & ZHO_PAK_MOD) return TRUE;   /* the update dropped it */
+    }
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", dir, src->name[k]);
+    if (all && !(src->ent[k].flags & ZHO_PAK_MOD)) {
+        /* the persistent cache: EA's files are written once (same size: kept) */
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        if (GetFileAttributesExA(p, GetFileExInfoStandard, &a) && (((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow) == src->ent[k].size) {
+            *done += src->ent[k].size; return TRUE;
+        }
+    }
+    if (total > (64u << 20)) status_window("Preparing " GAME_TITLE " ... %d%%", (int)(*done * 100 / total));
+    if (!extract(src, (uint32_t)k, p)) { g_fill_err = GetLastError(); snprintf(g_fill_file, sizeof g_fill_file, "%s", p); return FALSE; }
+    *done += src->ent[k].size;
+    return TRUE;
+}
+
+static BOOL fill_run(const char *dir, BOOL all)
+{
+    if (!all) delete_tree(dir);                 /* leftovers of a session that crashed */
+    CreateDirectoryA(dir, NULL);
+    uint64_t total = 0, done = 0;
+    for (uint32_t i = 0; i < g_self_pak.ft.count; i++) if (all || (g_self_pak.ent[i].flags & ZHO_PAK_EXTRACT)) total += g_self_pak.ent[i].size;
+    for (uint32_t i = 0; i < g_self_pak.ft.count; i++) {
+        if (!all && !(g_self_pak.ent[i].flags & ZHO_PAK_EXTRACT)) {
+            /* data stays in the exe; only its folders exist, the game may look into them */
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", dir, g_self_pak.name[i]); mkdirs(p);
+            continue;
+        }
+        if (!put_file(i, dir, all, &done, total)) { status_close(); return FALSE; }
+    }
+    /* files new in the update */
+    for (uint32_t k = 0; g_upd_pak.f && k < g_upd_pak.ft.count; k++) {
+        if ((g_upd_pak.ent[k].flags & ZHO_PAK_LAUNCHER) || pak_find(&g_self_pak, g_upd_pak.name[k]) >= 0) continue;
+        if (!all && !(g_upd_pak.ent[k].flags & ZHO_PAK_EXTRACT)) continue;
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", dir, g_upd_pak.name[k]);
+        if (!extract(&g_upd_pak, k, p)) { g_fill_err = GetLastError(); snprintf(g_fill_file, sizeof g_fill_file, "%s", p); status_close(); return FALSE; }
+    }
+    status_close();
+    return TRUE;
+}
+
+/* ------------------------------------------------------------------------------------------- main */
+
+int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
+{
+    (void)inst; (void)prev; (void)show;
+    GetModuleFileNameA(NULL, g_self, sizeof g_self);
+
+    char docs[MAX_PATH];
+    if (SHGetFolderPathA(NULL, CSIDL_PERSONAL | CSIDL_FLAG_CREATE, NULL, 0, docs) != S_OK) die("Cannot find the Documents folder.");
+    snprintf(g_saves, sizeof g_saves, "%s\\My Games\\" PROFILE_LEAF, docs);
+    char given[MAX_PATH] = "";                  /* ZHO_SAVES: another profile folder (test runs) */
+    if (GetEnvironmentVariableA("ZHO_SAVES", given, sizeof given) && given[0]) snprintf(g_saves, sizeof g_saves, "%s", given);
+    size_t sl = strlen(g_saves); if (sl && g_saves[sl - 1] == '\\') g_saves[sl - 1] = 0;
+    char probe[MAX_PATH]; snprintf(probe, sizeof probe, "%s\\update\\x", g_saves); mkdirs(probe);
+    snprintf(g_upd_root, sizeof g_upd_root, "%s\\update", g_saves);
+    char logp[MAX_PATH]; snprintf(logp, sizeof logp, "%s\\launcher.log", g_saves);
+    g_log = fopen(logp, "w");
+
+    if (!pak_open(&g_self_pak, g_self)) die("%s is damaged: the game inside it cannot be read.", g_self);
+    snprintf(g_own_ver, sizeof g_own_ver, "%s", g_self_pak.ft.version[0] ? g_self_pak.ft.version : LAUNCHER_VERSION);
+    logf_("%s %s (launcher %s), %u files", g_self, g_own_ver, LAUNCHER_VERSION, g_self_pak.ft.count);
+    if (pak_find(&g_self_pak, GAME_EXE) < 0) die("%s is damaged: %s is missing.", g_self, GAME_EXE);
+
+    delete_old_exes();
+    self_update();
+
+    BOOL test = env_is("ZHO_TEST", "1");
+    BOOL all = (g_self_pak.ft.flags & ZHO_PAK_EXTRACT_ALL) != 0;
+    HANDLE held = INVALID_HANDLE_VALUE;
+    if (all) {
+        /* the game cannot read the pak: the whole game as files, kept (only changed files are written again) */
+        snprintf(g_run, sizeof g_run, "%s\\%s", g_saves, test ? "game-test" : "game");
+        mkdirs(g_run);
+        char lock[MAX_PATH]; snprintf(lock, sizeof lock, "%s.lock", g_run);
+        held = CreateFileA(lock, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        if (held == INVALID_HANDLE_VALUE || running_from(g_run)) die(GAME_TITLE " is running already.");
+        if (!fill_run(g_run, TRUE)) die("Cannot write %s (error %lu).", g_fill_file, g_fill_err);
+    } else {
+        char temp[MAX_PATH]; snprintf(temp, sizeof temp, "%s\\", g_saves);
+        if (test) g_runname = "run-test";   /* Windows keeps per-exe-path volume: tests stay apart */
+        clean_old_runs(temp);
+        /* always the same folder, so Windows Firewall remembers its permission for the game (it goes by path);
+         * a second game at the same time, or one still running from it, gets its own */
+        char lock[MAX_PATH]; snprintf(lock, sizeof lock, "%s%s.lock", temp, g_runname);
+        held = CreateFileA(lock, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        char fixed[MAX_PATH]; snprintf(fixed, sizeof fixed, "%s%s", temp, g_runname);
+        BOOL ok = FALSE;
+        if (held != INVALID_HANDLE_VALUE && !running_from(fixed)) { snprintf(g_run, sizeof g_run, "%s", fixed); ok = fill_run(g_run, FALSE); }
+        if (!ok) {
+            snprintf(g_run, sizeof g_run, "%s%s-%lu", temp, g_runname, GetCurrentProcessId());
+            if (!fill_run(g_run, FALSE)) { delete_tree(g_run); die("Cannot write %s (error %lu).", g_fill_file, g_fill_err); }
+        }
+    }
+
+    char ud[MAX_PATH]; snprintf(ud, sizeof ud, "%s\\", g_saves);
+    SetEnvironmentVariableA("ZHO_PAK", all ? NULL : g_self);
+    SetEnvironmentVariableA("ZHO_PAK_OVERLAY", (!all && g_upd_pak.f) ? g_upd_pak.path : NULL);
+    SetEnvironmentVariableA("ZHO_USERDATA", ud);
+    SetEnvironmentVariableA("ZHO_VERSION", g_upd_pak.f ? g_upd_pak.ft.version : g_own_ver);
+    SetEnvironmentVariableA("ZHO_UPDATE_STATUS", g_upd_status);
+
+    /* the rewrite needs the exe as it is now: it runs during the game, after the files are written */
+    HANDLE rw = NULL;
+    if (g_upd_pak.f && !env_is("ZHO_UPDATE_INPLACE", "0")) rw = CreateThread(NULL, 0, rewrite_thread, NULL, 0, NULL);
+
+    while (cmd && *cmd == ' ') cmd++;
+    char exe[MAX_PATH], line[MAX_PATH * 3];
+    snprintf(exe, sizeof exe, "%s\\" GAME_EXE, g_run);
+    snprintf(line, sizeof line, "\"%s\" %s", exe, cmd ? cmd : "");
+
+    /* the game is in a job: ending this launcher (it is "generals.exe" in Task Manager) ends the game too */
+    HANDLE job = CreateJobObjectA(NULL, NULL);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim; memset(&lim, 0, sizeof lim);
+    lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    BOOL use_job = job && SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof lim);
+
+    STARTUPINFOA si; GetStartupInfoA(&si);       /* keeps the show state the launcher was started with */
+    si.cb = sizeof si; si.lpReserved = NULL; si.lpDesktop = NULL; si.lpTitle = NULL; si.cbReserved2 = 0; si.lpReserved2 = NULL;
+    si.dwFlags &= STARTF_USESHOWWINDOW;
+    PROCESS_INFORMATION pi;
+    logf_("starting %s", line);
+    if (!CreateProcessA(exe, line, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, g_run, &si, &pi)) {
+        DWORD err = GetLastError();
+        if (!all) delete_tree(g_run);
+        die("Could not start the game (error %lu).", err);
+    }
+    if (use_job) AssignProcessToJobObject(job, pi.hProcess);
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    logf_("game exited (code %lu)", code);
+
+    if (rw) {
+        if (!g_rewrite_done) logf_("rewrite: still writing, waiting for it");
+        WaitForSingleObject(rw, INFINITE);
+        CloseHandle(rw);
+    }
+    pak_close(&g_upd_pak);
+    pak_close(&g_self_pak);
+    if (!all) {
+        for (int k = 0; k < 20; k++) {             /* files may stay locked for a moment after exit */
+            delete_tree(g_run);
+            if (!file_exists(g_run)) break;
+            Sleep(250);
+        }
+    }
+    if (held != INVALID_HANDLE_VALUE) CloseHandle(held);
+    if (g_log) fclose(g_log);
+    return (int)code;
+}
