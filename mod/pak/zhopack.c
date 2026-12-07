@@ -2,6 +2,7 @@
  *
  *   zhopack pack <out> <list.txt> [--stub <launcher.exe>] [--version <x.y.z>] [--extract-all]
  *       list.txt: one file per line, "<flags>\t<source path>\t<name in pak>" (flags: decimal, see zhopak.h)
+ *       every pak also gets ZHO_PAK_MANIFEST: "<sha256>\t<size>\t<name>" per file (incremental updates)
  *   zhopack ls <pak>
  *   zhopack get <pak> <name> <out file>
  */
@@ -11,7 +12,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <bcrypt.h>
 #include "zhopak.h"
+#ifdef _MSC_VER
+#pragma comment(lib, "bcrypt.lib")
+#endif
 
 static void die(const char *fmt, ...)
 {
@@ -31,8 +36,11 @@ static void put(HANDLE out, const void *p, DWORD n, uint64_t *pos)
     *pos += n;
 }
 
-static uint64_t copy_file(HANDLE out, const char *src, uint64_t *pos)
+static uint64_t copy_file(HANDLE out, const char *src, uint64_t *pos, char hex[65])
 {
+    BCRYPT_ALG_HANDLE alg = NULL; BCRYPT_HASH_HANDLE h = NULL;
+    if (hex && (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0) || BCryptCreateHash(alg, &h, NULL, 0, NULL, 0, 0)))
+        die("no SHA-256");
     HANDLE in = CreateFileA(src, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
     if (in == INVALID_HANDLE_VALUE) die("cannot open %s (error %lu)", src, GetLastError());
     uint64_t total = 0;
@@ -41,9 +49,14 @@ static uint64_t copy_file(HANDLE out, const char *src, uint64_t *pos)
         if (!ReadFile(in, g_buf, BUF, &got, NULL)) die("cannot read %s (error %lu)", src, GetLastError());
         if (!got) break;
         put(out, g_buf, got, pos);
+        if (h) BCryptHashData(h, g_buf, got, 0);
         total += got;
     }
     CloseHandle(in);
+    if (h) {
+        unsigned char d[32]; BCryptFinishHash(h, d, 32, 0); BCryptDestroyHash(h); BCryptCloseAlgorithmProvider(alg, 0);
+        for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", d[i]);
+    }
     return total;
 }
 
@@ -86,14 +99,25 @@ static int pack(int argc, char **argv)
     HANDLE out = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (out == INVALID_HANDLE_VALUE) die("cannot write %s (error %lu)", tmp, GetLastError());
     uint64_t pos = 0, stub_size = 0;
-    if (stub) stub_size = copy_file(out, stub, &pos);
+    if (stub) stub_size = copy_file(out, stub, &pos, NULL);
 
-    zho_pak_entry *ent = calloc(n ? n : 1, sizeof *ent);
+    zho_pak_entry *ent = calloc(n + 1, sizeof *ent);
+    size_t mcap = (size_t)n * (64 + 24 + MAX_PATH) + 1, mlen = 0;
+    char *man = malloc(mcap);
     for (uint32_t i = 0; i < n; i++) {
+        char hex[65];
         ent[i].data_off = pos;
-        ent[i].size = copy_file(out, items[i].src, &pos);
+        ent[i].size = copy_file(out, items[i].src, &pos, hex);
         ent[i].flags = items[i].flags;
+        mlen += snprintf(man + mlen, mcap - mlen, "%s\t%llu\t%s\n", hex, (unsigned long long)ent[i].size, items[i].name);
     }
+    /* the manifest: what a launcher compares to fetch only the files that changed */
+    items = realloc(items, (n + 1) * sizeof *items);
+    items[n].name = _strdup(ZHO_PAK_MANIFEST);
+    ent[n].data_off = pos; ent[n].size = mlen; ent[n].flags = ZHO_PAK_MOD;
+    if (mlen) put(out, man, (DWORD)mlen, &pos);
+    free(man);
+    n++;
     for (uint32_t i = 0; i < n; i++) {
         ent[i].name_off = pos;
         ent[i].name_len = (uint32_t)strlen(items[i].name);

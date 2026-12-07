@@ -109,6 +109,11 @@ Add-Tree $dataFlags (Join-Path $repo 'build\bundled-maps') 'BundledMaps\'
 # textures and models some bundled maps need (fetch-maps.ps1 converts them into build\bundled-art\Art\...);
 # the game reads them from the pak as Art\Terrain\..., Art\Textures\..., Art\W3D\...
 Add-Tree $dataFlags (Join-Path $repo 'build\bundled-art') ''
+# where the maps of the mapset come from (URLs + sha256, no map files): ours, so it also goes into the update pak.
+# An exe that updated itself downloads the maps of a newer mapset from there (engine MapDownloads.cpp).
+$mapSources = Join-Path $repo 'build\map-sources\maps.sources'
+if (Test-Path $mapSources) { Add-File $F_MOD $mapSources 'BundledMaps\maps.sources' }
+else { Write-Warning "no $mapSources (run mod\maps\fetch-maps.ps1): exes that update themselves will not download new maps" }
 
 $list = Join-Path $Out 'generals.list'
 [IO.File]::WriteAllLines($list, $lines)

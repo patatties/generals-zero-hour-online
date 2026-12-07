@@ -27,7 +27,7 @@ function Build-ZhoTools([string]$Repo, [string]$Version, [string]$OutDir) {
     if ($gcc) {
         & $gcc -O2 -Wall -s -mwindows "-DZHO_VERSION_RAW=$Version" -o $launcher $launcherSrc -lwinhttp -lbcrypt
         if ($LASTEXITCODE) { throw 'launcher build failed' }
-        & $gcc -O2 -Wall -s -o $zhopack $packSrc
+        & $gcc -O2 -Wall -s -o $zhopack $packSrc -lbcrypt
         if ($LASTEXITCODE) { throw 'zhopack build failed' }
     } else {
         Import-MsvcEnv

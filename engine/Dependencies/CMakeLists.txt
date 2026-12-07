@@ -24,3 +24,7 @@ else()
     add_library(deps_dbghelp INTERFACE)
     add_library(deps_usp10 INTERFACE)
 endif()
+
+if (NOT IS_VS6_BUILD)
+    add_subdirectory(lzma-sdk)
+endif()

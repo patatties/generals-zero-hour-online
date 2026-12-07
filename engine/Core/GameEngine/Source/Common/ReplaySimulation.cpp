@@ -28,6 +28,9 @@
 #include "GameLogic/GameLogic.h"
 #include "GameClient/GameClient.h"
 
+#include <algorithm>
+#include <vector>
+
 
 Bool ReplaySimulation::s_isRunning = false;
 UnsignedInt ReplaySimulation::s_replayIndex = 0;
@@ -46,6 +49,47 @@ int countProcessesRunning(const std::vector<WorkerProcess>& processes)
 	}
 	return numProcessesRunning;
 }
+
+// Mod: logic tick timing for the headless benchmark (mod/bench.ps1). Measures wall time of each
+// GameLogic::UPDATE call; does not touch the simulation itself.
+struct TickTimer
+{
+	LARGE_INTEGER freq;
+	std::vector<float> ms;
+	TickTimer() { QueryPerformanceFrequency(&freq); ms.reserve(60 * 60 * LOGICFRAMES_PER_SECOND); }
+
+	void printSummary(const char* filename)
+	{
+		if (ms.empty())
+			return;
+		std::vector<float> sorted(ms);
+		std::sort(sorted.begin(), sorted.end());
+		double total = 0.0;
+		size_t over33 = 0;
+		for (size_t i = 0; i < ms.size(); ++i)
+		{
+			total += ms[i];
+			if (ms[i] > 1000.0f / LOGICFRAMES_PER_SECOND)
+				++over33;
+		}
+		const size_t n = sorted.size();
+		printf("TickStats replay=\"%s\" ticks=%u total_ms=%.0f mean_ms=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f max_ms=%.3f over33ms=%u\n",
+			filename, (unsigned)n, total, total / n, sorted[n / 2], sorted[(n * 95) / 100], sorted[(n * 99) / 100], sorted[n - 1], (unsigned)over33);
+		// Mean tick time per game minute, to see how ticks grow towards late game.
+		const size_t perMinute = 60 * LOGICFRAMES_PER_SECOND;
+		printf("TickMinutes");
+		for (size_t start = 0; start < n; start += perMinute)
+		{
+			const size_t end = (start + perMinute < ms.size()) ? start + perMinute : ms.size();
+			double sum = 0.0;
+			for (size_t i = start; i < end; ++i)
+				sum += ms[i];
+			printf(" %.2f", sum / (end - start));
+		}
+		printf("\n");
+		fflush(stdout);
+	}
+};
 } // namespace
 
 int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString> &filenames)
@@ -85,6 +129,7 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 		if (TheRecorder->simulateReplay(filename))
 		{
 			UnsignedInt totalTimeSec = TheRecorder->getPlaybackFrameCount() / LOGICFRAMES_PER_SECOND;
+			TickTimer tickTimer;
 			while (TheRecorder->isPlaybackInProgress())
 			{
 				const int progressFrameInterval = 10*60*LOGICFRAMES_PER_SECOND;
@@ -97,13 +142,18 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 							realTimeSec/60, realTimeSec%60, gameTimeSec/60, gameTimeSec%60, totalTimeSec/60, totalTimeSec%60);
 					fflush(stdout);
 				}
+				LARGE_INTEGER tickStart, tickEnd;
+				QueryPerformanceCounter(&tickStart);
 				TheGameLogic->UPDATE();
+				QueryPerformanceCounter(&tickEnd);
+				tickTimer.ms.push_back(static_cast<float>(double(tickEnd.QuadPart - tickStart.QuadPart) * 1000.0 / double(tickTimer.freq.QuadPart)));
 				if (TheRecorder->sawCRCMismatch())
 				{
 					numErrors++;
 					break;
 				}
 			}
+			tickTimer.printSummary(filename.str());
 			UnsignedInt gameTimeSec = TheGameLogic->getFrame() / LOGICFRAMES_PER_SECOND;
 			UnsignedInt realTimeSec = (GetTickCount()-startTimeMillis) / 1000;
 			printf("Elapsed Time: %02d:%02d Game Time: %02d:%02d/%02d:%02d\n",

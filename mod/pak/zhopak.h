@@ -25,6 +25,10 @@
 #define ZHO_PAK_MOD      0x2u   /* our own GPL file: an update pak replaces it */
 #define ZHO_PAK_LAUNCHER 0x4u   /* update pak only: the new launcher stub (zho-launcher.exe) */
 
+/* every pak has this entry (ZHO_PAK_MOD): one line per other file, "<sha256 hex>\t<size>\t<name>\n".
+ * A launcher compares it with its own to download only the files an update changed. */
+#define ZHO_PAK_MANIFEST "zho-manifest.txt"
+
 /* footer flags */
 #define ZHO_PAK_EXTRACT_ALL 0x1u /* the game cannot read the pak itself: write every file (persistent cache) */
 

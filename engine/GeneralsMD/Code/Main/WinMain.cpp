@@ -55,6 +55,7 @@
 #include "Common/Team.h"
 #include "GameClient/ClientInstance.h"
 #include "GameClient/Display.h"
+#include "Win32Device/Common/ZhoPak.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameClient.h"
 #include "GameLogic/GameLogic.h"  ///< @todo for demo, remove
@@ -794,6 +795,30 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 	SetForegroundWindow(hWnd);
 	ShowWindow( hWnd, nCmdShow );
 	UpdateWindow( hWnd );
+
+	// Zero Hour Online: the game is started by the launcher in generals.exe, not by the user, and Windows may then
+	// refuse it the foreground. The window would start inactive and the game takes that for alt-tab: it minimizes
+	// and pauses (EA logo cut off, only the blue load screen). Joining the input of the window in front lets it
+	// take the foreground anyway.
+	if (GetForegroundWindow() != hWnd)
+	{
+		HWND front = GetForegroundWindow();
+		DWORD frontThread = front ? GetWindowThreadProcessId( front, nullptr ) : 0;
+		DWORD ourThread = GetCurrentThreadId();
+		BOOL attached = frontThread && frontThread != ourThread && AttachThreadInput( ourThread, frontThread, TRUE );
+		if (IsIconic( hWnd ))
+			ShowWindow( hWnd, SW_RESTORE );
+		BringWindowToTop( hWnd );
+		SetForegroundWindow( hWnd );
+		SetFocus( hWnd );
+		if (attached)
+			AttachThreadInput( ourThread, frontThread, FALSE );
+		ZhoPak::log("window: started inactive, took the foreground: %s", GetForegroundWindow() == hWnd ? "yes" : "no");
+	}
+	else
+	{
+		ZhoPak::log("window: started in front");
+	}
 
 	// save our application window handle for future use
 	ApplicationHWnd = hWnd;
