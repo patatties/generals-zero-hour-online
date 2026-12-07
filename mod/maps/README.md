@@ -6,12 +6,13 @@ game copies them into `Documents\My Games\<user data folder>\Maps\`. They show u
 | File | What it does |
 |---|---|
 | `manifest.json` | The sources: GenPatcher `packs` and other `mapSources` (tournament map packs), with download URLs, size, sha256, and which maps from each are bundled. `mapsetVersion` triggers an install of new maps when it changes. |
-| `fetch-maps.ps1` | Downloads the sources to `build/maps-cache/`, checks the sha256 and writes `build/bundled-maps/<Map>/...` plus `bundled-maps.version`, and the converted map art to `build/bundled-art/Art/...`. Map files never go into git. |
+| `fetch-maps.ps1` | Downloads the sources to `build/maps-cache/`, checks the sha256 and writes `build/bundled-maps/<Map>/...` plus `bundled-maps.version`, the converted map art to `build/bundled-art/Art/...`, and `build/map-sources/maps.sources` for the game's own map download. Map files never go into git. |
 | `convert-art.ps1` | Turns the packs' `.webp`/`.avif` map textures into `.tga` (used by `fetch-maps.ps1`). |
 | `CREDITS.md` | Sources and map authors. |
 | `test/run-test.ps1` | Builds `InstallBundledMaps` with `zig c++` and test stubs, and runs it against a temporary user data folder. |
 | `test/test-fetch-rename.ps1` | Tests the dot renaming of map folders. |
 | `test/test-single-and-art.ps1` | Tests that only map files are taken from a downloaded archive, and the image to `.tga` conversion. |
+| `test/run-download-test.ps1` | Builds the game's map download (`MapDownloadsCore.cpp`) with MSVC x86 and tests it against a local HTTP server (`serve.ps1`): zip, 7z (also a real GenPatcher pack), rar, single `.map`, nothing overwritten, a second run does nothing, sha256 mismatch, offline source, mirror fallback. |
 
 Engine side: `engine/GeneralsMD/Code/GameEngine/Source/Common/System/BundledMaps.cpp`. `GameEngine::init` calls
 `InstallBundledMaps("BundledMaps\\", TheGlobalData->getPath_UserData())` right before it builds `TheMapCache`.
@@ -20,7 +21,7 @@ The engine reads the maps through `TheLocalFileSystem`, so they come from the pa
 folder:
 
 - `Maps\<Map>\...`: new files only. An existing file is never overwritten, so maps a player edited stay as they are.
-- `bundled-maps.version`: written once every file has been copied. If it already matches, nothing happens at start.
+- `bundled-maps.version`: written once every file has been copied. If it is the same or newer, nothing happens at start.
 - `bundled-maps.log`: one line per install run, with how many files it copied, kept or failed.
 
 Without bundled maps (no `BundledMaps\bundled-maps.version`) the call does nothing.
@@ -42,8 +43,8 @@ The packs also hold `CCG/` maps, which are for vanilla Generals; those are not u
 
 `mapSources` lists downloads that are not GenPatcher packs: the map packs World Series organisers attach to their
 GameReplays.org posts, and single-map downloads. Each download is unpacked into its own new, empty folder, nothing in
-it is run, and only the maps listed in the manifest are taken, and of those only `.map`, `.tga`, `.ini`, `.str` and
-`.txt` files from the map's own folder. A map keeps the folder name it has in the tournament pack (for example
+it is run, and only the maps listed in the manifest are taken, and of those only `.map`, `.tga`, `.ini`, `.str`,
+`.txt` and `.wak` (water waves) files from the map's own folder. A map keeps the folder name it has in the tournament pack (for example
 `Tiny Tactics ZH v2`), so it matches the copy other players have.
 
 | Source | Maps |
@@ -75,6 +76,35 @@ not copied to the user's profile.
 
 Maps that use it: Instant-Shock Arena v2, Coastal Shock, Echo Isle, Forest of Camelot ZH v4, Forgotten Valley,
 Han Dynasty v3, Sand Islands v5, Thy Kingdom Lagoon, Pagasa Fortress, Rain Forests v1.
+
+## Downloads by the game (exes that updated themselves)
+
+An exe updates itself with an update pak from GitHub that holds only our own files, never maps. So that such an exe
+still gets the maps of a newer mapset, the pak carries `BundledMaps\maps.sources`: the mapset version, and per source
+its URLs (primary first, then mirrors), size, sha256, format (`7z`, `zip`, `rar` or `map`) and the maps to take from
+it, with the folder and `.map` name inside the download. No map files. `fetch-maps.ps1` writes it from
+`manifest.json`; `mod/pack.ps1` packs it with the mod flag, so it is in the update pak too.
+
+At start, after `InstallBundledMaps` and the first map cache scan, `StartMapDownloads` (engine `MapDownloads.cpp`)
+compares that mapset with `<user data>\bundled-maps.version`. Only when it is newer does a background thread
+(`MapDownloadsCore.cpp`) do the work, so the game never waits:
+
+- It downloads only the sources of maps that `Maps\<Map>\<Map>.map` lacks, with WinINet (the system's proxy
+  settings, 30 s time-out, 2 attempts per URL, then the next URL), at most the manifest's size, and checks the sha256.
+- It unpacks in memory (zip with the engine's zlib, 7z with the LZMA SDK in `engine/Dependencies/lzma-sdk`; rar with
+  Windows' own `System32\tar.exe`, which reads RAR 4 and 5) and takes only the listed maps, and only
+  `.map .tga .ini .str .txt .wak` files. Each map is written to `cache\maps\` and then moved into `Maps\` in one step;
+  when the map folder exists already, only the files it lacks are added. Nothing is ever overwritten.
+- Temporary files live in `<user data>\cache\maps\` and are removed afterwards. It writes nothing else.
+- It logs to `bundled-maps.log`. When every map of the mapset is there it writes the new version; otherwise it shows
+  nothing in the game and tries again at the next start. Closing the game stops it (`StopMapDownloads`).
+- The map screens refresh the map cache when they open, so maps that arrived meanwhile show up there.
+- `ZHO_NO_MAP_DOWNLOAD=1` switches it off (tests, offline use). Headless runs never download, except under `ZHO_TEST=1`.
+- `InstallBundledMaps` now only installs a mapset that is newer than the installed one, so an older exe does not
+  undo a newer, downloaded mapset.
+
+Map art (`Art\...`) does not come along this way: the engine reads art only from the game folder and the pak, not
+from the user's profile, so new art needs a new full exe.
 
 ## Updating the mapset
 

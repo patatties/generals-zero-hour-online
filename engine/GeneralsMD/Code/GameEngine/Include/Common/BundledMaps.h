@@ -28,7 +28,7 @@
 #include "Common/AsciiString.h"
 
 /// Copies <sourceDir><Map>\... to <userDataDir>Maps\<Map>\... . Never overwrites a file that exists. Runs only when
-/// <sourceDir>bundled-maps.version differs from <userDataDir>bundled-maps.version, and writes the latter when every
+/// <sourceDir>bundled-maps.version is newer than <userDataDir>bundled-maps.version, and writes the latter when every
 /// copy succeeded. Logs to <userDataDir>bundled-maps.log. Without bundled maps it does nothing.
 /// Call after TheLocalFileSystem and TheGlobalData exist and before TheMapCache is built.
 /// Returns the number of files copied.

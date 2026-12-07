@@ -9,19 +9,26 @@
 # .tga by convert-art.ps1 and written to build/bundled-art/Art/..., which the pack step puts into generals.exe as
 # Art\... . The game reads it from there; it is not copied to the user's profile.
 #
+# It also writes build/map-sources/maps.sources (URLs, sha256 and map lists, no map files), which the pack step puts
+# into the update pak as BundledMaps\maps.sources: an exe that updated itself downloads the maps of a newer mapset
+# from there (MapDownloads.cpp). -SourcesOnly writes just that file.
+#
 # Map files never go into the repository: build/ is gitignored. Run from anywhere:
-#   powershell -ExecutionPolicy Bypass -File mod\maps\fetch-maps.ps1 [-OutDir <dir>] [-ArtDir <dir>] [-CacheDir <dir>] [-Offline]
+#   powershell -ExecutionPolicy Bypass -File mod\maps\fetch-maps.ps1 [-OutDir <dir>] [-ArtDir <dir>] [-SourcesDir <dir>] [-CacheDir <dir>] [-Offline] [-SourcesOnly]
 param(
     [string]$OutDir,
     [string]$ArtDir,
+    [string]$SourcesDir,
     [string]$CacheDir,
-    [switch]$Offline      # use only what is already in the cache, never download
+    [switch]$Offline,     # use only what is already in the cache, never download
+    [switch]$SourcesOnly  # only write maps.sources
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-if (-not $OutDir)   { $OutDir   = Join-Path $repo 'build\bundled-maps' }
-if (-not $ArtDir)   { $ArtDir   = Join-Path $repo 'build\bundled-art' }
-if (-not $CacheDir) { $CacheDir = Join-Path $repo 'build\maps-cache' }
+if (-not $OutDir)     { $OutDir     = Join-Path $repo 'build\bundled-maps' }
+if (-not $ArtDir)     { $ArtDir     = Join-Path $repo 'build\bundled-art' }
+if (-not $SourcesDir) { $SourcesDir = Join-Path $repo 'build\map-sources' }
+if (-not $CacheDir)   { $CacheDir   = Join-Path $repo 'build\maps-cache' }
 $manifest = Get-Content (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
 
 # The packs are 7z archives. Windows 11's own tar.exe (libarchive) reads 7z; 7-Zip is used when it is installed.
@@ -58,9 +65,10 @@ function Copy-MapFolder([string]$src, [string]$outDir, [string]$map) {
     return $dst
 }
 
-# The allowed files of a single-map download: map data and text only. Anything else in the archive (exe, dll, scripts,
-# replays, screenshots in other formats) is left behind.
-$MapFileTypes = '.map', '.tga', '.ini', '.str', '.txt'
+# The allowed files of a map from mapSources: map data and text only (.wak = the map's water waves). Anything else in
+# the archive (exe, dll, scripts, replays, screenshots in other formats) is left behind. The game's own map download
+# (MapDownloadsCore.cpp) uses the same list.
+$MapFileTypes = '.map', '.tga', '.ini', '.str', '.txt', '.wak'
 
 function Get-Download([string]$id, [string[]]$urls, [string]$sha256, [string]$file) {
     if ((Test-Path -LiteralPath $file) -and (Get-Sha256 $file) -eq $sha256) { return }
@@ -109,10 +117,55 @@ function Get-SourceMap([string]$id, [string]$raw, [string]$map, [string]$mapFile
     return $stage
 }
 
+# maps.sources: the manifest for the game's own map download (MapDownloadsCore.h has the format). It goes into the
+# update pak, so an exe that updated itself fetches the maps of a newer mapset from these sources. No map files in it.
+function ConvertTo-MapSources($manifest) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('zho-map-sources 1')
+    $lines.Add('# made by mod/maps/fetch-maps.ps1 from mod/maps/manifest.json')
+    $lines.Add("mapset $($manifest.mapsetVersion)")
+    $sources = @()
+    foreach ($pack in $manifest.packs) {
+        if (-not $pack.enabled -or -not $pack.maps) { continue }
+        $sources += [pscustomobject]@{ id = $pack.id; format = '7z'; size = $pack.size; sha256 = $pack.sha256
+            urls = @($pack.url) + @($pack.mirrors)
+            maps = @($pack.maps | ForEach-Object { [pscustomobject]@{ name = (Get-InstallName $_); folder = "ZH\Maps\$_"; base = $_ } }) }
+    }
+    foreach ($src in $manifest.mapSources) {
+        if (-not $src.enabled) { continue }
+        $maps = foreach ($m in $src.maps) {
+            if (-not $m.mapFile) { throw "$($src.id): '$($m.map)' needs mapFile for maps.sources" }
+            $file = $m.mapFile.Replace('/', '\')
+            $folder = if ($file.Contains('\')) { $file.Substring(0, $file.LastIndexOf('\')) } else { '' }
+            [pscustomobject]@{ name = (Get-InstallName $m.map); folder = $folder; base = [IO.Path]::GetFileNameWithoutExtension($file) }
+        }
+        $sources += [pscustomobject]@{ id = $src.id; format = $src.archive; size = $src.size; sha256 = $src.sha256
+            urls = @($src.url) + @($src.mirrors); maps = @($maps) }
+    }
+    foreach ($s in $sources) {
+        if ($s.format -notin '7z', 'zip', 'rar', 'map') { throw "$($s.id): format '$($s.format)' cannot be downloaded by the game" }
+        $lines.Add('')
+        $lines.Add("source $($s.id) $($s.format) $($s.size) $($s.sha256)")
+        foreach ($u in $s.urls) { if ($u) { $lines.Add("url $u") } }
+        foreach ($m in $s.maps) {
+            foreach ($v in $m.name, $m.folder, $m.base) { if ($v.Contains('|')) { throw "'$v' contains '|'" } }
+            $lines.Add("map $($m.name)|$($m.folder)|$($m.base)")
+        }
+        $lines.Add('end')
+    }
+    return ($lines -join "`n") + "`n"
+}
+
 . (Join-Path $PSScriptRoot 'convert-art.ps1')
 
 # Dot-sourced (by the tests in mod/maps/test/): only define the functions above.
 if ($MyInvocation.InvocationName -eq '.') { return }
+
+New-Item -ItemType Directory -Force $SourcesDir | Out-Null
+$sourcesFile = Join-Path $SourcesDir 'maps.sources'
+[IO.File]::WriteAllText($sourcesFile, (ConvertTo-MapSources $manifest), (New-Object Text.UTF8Encoding $false))
+Write-Host "map sources for the game's own download -> $sourcesFile"
+if ($SourcesOnly) { return }
 
 New-Item -ItemType Directory -Force $CacheDir | Out-Null
 foreach ($d in $OutDir, $ArtDir) {

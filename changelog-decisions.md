@@ -28,6 +28,7 @@
   (`TickStats`, `TickMinutes`); `mod/bench.ps1` collects them in `GeneralsBuild\bench\results.csv` with a CRC
   fingerprint (`crc_trace`) to prove two builds simulate a replay identically. `mod/build.ps1 -BuildName`
   gives parallel worktrees their own build folder.
+- Map downloads by the game (Peter's choice): update paks never carry map files. They carry `BundledMaps\maps.sources` (URLs + sha256 + map lists). When its mapset is newer than the installed one, a background thread downloads the missing maps from their original sources (WinINet, system proxy, 2 attempts per URL, sha256 checked; zip via zlib, 7z via LZMA SDK 26.06 (public domain), rar via Windows' own tar.exe). It installs them without overwriting anything and writes the version only when complete; otherwise it retries next start, with no error in the game. `ZHO_NO_MAP_DOWNLOAD=1` switches it off. Art is not downloaded (the engine reads art only from the game folder or pak). InstallBundledMaps now only installs newer mapsets.
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.
