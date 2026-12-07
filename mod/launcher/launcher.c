@@ -875,14 +875,22 @@ static BOOL put_file(uint32_t i, const char *dir, BOOL all, uint64_t *done, uint
     return TRUE;
 }
 
+/* Files Windows itself opens by path, so they must be on disk even when the pak did not flag them EXTRACT:
+ * the mouse cursors (LoadCursorFromFile on data\cursors\*.ani). Older generals.exe packs left them in the
+ * pak and the game had no mouse cursor. */
+static BOOL must_extract(const pak *p, uint32_t i)
+{
+    return (p->ent[i].flags & ZHO_PAK_EXTRACT) || _strnicmp(p->name[i], "Data\\Cursors\\", 13) == 0;
+}
+
 static BOOL fill_run(const char *dir, BOOL all)
 {
     if (!all) delete_tree(dir);                 /* leftovers of a session that crashed */
     CreateDirectoryA(dir, NULL);
     uint64_t total = 0, done = 0;
-    for (uint32_t i = 0; i < g_self_pak.ft.count; i++) if (all || (g_self_pak.ent[i].flags & ZHO_PAK_EXTRACT)) total += g_self_pak.ent[i].size;
+    for (uint32_t i = 0; i < g_self_pak.ft.count; i++) if (all || must_extract(&g_self_pak, i)) total += g_self_pak.ent[i].size;
     for (uint32_t i = 0; i < g_self_pak.ft.count; i++) {
-        if (!all && !(g_self_pak.ent[i].flags & ZHO_PAK_EXTRACT)) {
+        if (!all && !must_extract(&g_self_pak, i)) {
             /* data stays in the exe; only its folders exist, the game may look into them */
             char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", dir, g_self_pak.name[i]); mkdirs(p);
             continue;
@@ -892,7 +900,7 @@ static BOOL fill_run(const char *dir, BOOL all)
     /* files new in the update */
     for (uint32_t k = 0; g_upd_pak.f && k < g_upd_pak.ft.count; k++) {
         if ((g_upd_pak.ent[k].flags & ZHO_PAK_LAUNCHER) || pak_find(&g_self_pak, g_upd_pak.name[k]) >= 0) continue;
-        if (!all && !(g_upd_pak.ent[k].flags & ZHO_PAK_EXTRACT)) continue;
+        if (!all && !must_extract(&g_upd_pak, k)) continue;
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", dir, g_upd_pak.name[k]);
         if (!extract(&g_upd_pak, k, p)) { g_fill_err = GetLastError(); snprintf(g_fill_file, sizeof g_fill_file, "%s", p); status_close(); return FALSE; }
     }
