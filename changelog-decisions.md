@@ -24,6 +24,9 @@
   commands are sent at least twice per logic frame instead of being grouped for run-ahead/2 frames.
 - Netcode join check: the LAN/Direct Connect exe + INI CRC check (disabled for Zero Hour upstream) is on, so a
   player with another mod version, simulation build or INI data is refused in the lobby instead of desyncing.
+- Netcode desync diagnostics: on a CRC mismatch the game names the player whose game state differs from the
+  majority and writes `Desync\Desync-<time>.txt` in the user data folder (version, exe/INI CRC, map, frame,
+  CRC per player, replay name).
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.
