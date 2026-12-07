@@ -38,7 +38,11 @@ Connection::Connection() {
 	m_transport = nullptr;
 	m_user = nullptr;
 	m_netCommandList = nullptr;
-	m_retryTime = 2000; // set retry time to 2 seconds.
+	m_retryTime = CONNECTION_INITIAL_RETRY_MS; // adapted to the measured round trip once acks come in
+	m_srtt = 0.0f;
+	m_rttVar = 0.0f;
+	m_numRetries = 0;
+	m_retryMetricsTime = 0;
 	m_lastTimeSent = 0;
 	m_frameGrouping = 1;
 	m_isQuitting = false;
@@ -86,6 +90,9 @@ void Connection::init() {
 		m_latencies[i] = 0;
 	}
 	m_averageLatency = 0;
+	m_retryTime = CONNECTION_INITIAL_RETRY_MS;
+	m_srtt = 0.0f;
+	m_rttVar = 0.0f;
 	m_isQuitting = FALSE;
 	m_quitTime = 0;
 }
@@ -260,7 +267,7 @@ UnsignedInt Connection::doSend() {
 
 			time_t timeLastSent = msg->getTimeLastSent();
 
-			if (((curtime - timeLastSent) > m_retryTime) || (timeLastSent == -1)) {
+			if ((timeLastSent == -1) || ((curtime - timeLastSent) > getRetryTimeFor(msg))) {
 				notDone = packet.addCommand(msg);
 				if (notDone) {
 					// the msg command was added to the packet.
@@ -270,6 +277,7 @@ UnsignedInt Connection::doSend() {
 						}
 						doRetryMetrics();
 						msg->setTimeLastSent(curtime);
+						msg->incrementSendCount();
 					} else {
 						m_netCommandList->removeMessage(msg);
 						deleteInstance(msg);
@@ -348,6 +356,11 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 	m_averageLatency += lat / CONNECTION_LATENCY_HISTORY_LENGTH;
 	m_latencies[index] = lat;
 
+	// Karn's rule: only commands that were sent exactly once give an unambiguous round trip.
+	if (temp->getSendCount() == 1 && temp->getTimeLastSent() != -1) {
+		addRoundTripSample(lat);
+	}
+
 #if defined(RTS_DEBUG)
 	if (doDebug == TRUE) {
 		DEBUG_LOG(("Connection::processAck - disconnect frame command %d found, removing from command list.", commandID));
@@ -362,6 +375,47 @@ void Connection::setFrameGrouping(time_t frameGrouping) {
 //	m_retryTime = frameGrouping * 4;
 }
 
+void Connection::addRoundTripSample(Real rtt) {
+	if (rtt < 0.0f) {
+		return;
+	}
+	if (m_srtt <= 0.0f) {
+		m_srtt = rtt;
+		m_rttVar = rtt / 2.0f;
+	} else {
+		Real diff = m_srtt - rtt;
+		if (diff < 0.0f) {
+			diff = -diff;
+		}
+		m_rttVar = 0.75f * m_rttVar + 0.25f * diff;
+		m_srtt = 0.875f * m_srtt + 0.125f * rtt;
+	}
+
+	Real rto = m_srtt + 4.0f * m_rttVar;
+	if (rto < CONNECTION_MIN_RETRY_MS) {
+		rto = CONNECTION_MIN_RETRY_MS;
+	}
+	if (rto > CONNECTION_MAX_RETRY_MS) {
+		rto = CONNECTION_MAX_RETRY_MS;
+	}
+	m_retryTime = (time_t)rto;
+}
+
+time_t Connection::getRetryTimeFor(const NetCommandRef *ref) const {
+	Int shift = (Int)ref->getSendCount() - 1;
+	if (shift < 0) {
+		shift = 0;
+	}
+	if (shift > CONNECTION_MAX_BACKOFF_SHIFT) {
+		shift = CONNECTION_MAX_BACKOFF_SHIFT;
+	}
+	time_t retry = m_retryTime << shift;
+	if (retry > CONNECTION_MAX_RETRY_MS) {
+		retry = CONNECTION_MAX_RETRY_MS;
+	}
+	return retry;
+}
+
 void Connection::doRetryMetrics() {
 	static Int numSeconds = 0;
 	time_t curTime = timeGetTime();
@@ -369,7 +423,7 @@ void Connection::doRetryMetrics() {
 	if ((curTime - m_retryMetricsTime) > 10000) {
 		m_retryMetricsTime = curTime;
 		++numSeconds;
-//		DEBUG_LOG(("Retries in the last 10 seconds = %d, average latency = %fms", m_numRetries, m_averageLatency));
+		DEBUG_LOG(("Connection: %d retries in the last 10 s, srtt %.1f ms, rttvar %.1f ms, retry time %d ms", m_numRetries, m_srtt, m_rttVar, (Int)m_retryTime));
 		m_numRetries = 0;
 //		m_retryTime = m_averageLatency * 1.5;
 	}
