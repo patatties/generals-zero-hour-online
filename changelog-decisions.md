@@ -1,5 +1,19 @@
 # Changelog and decisions
 
+## 2026-12-07 (high fps)
+- Research report on modern resolutions and 60 FPS: logic stays at 30 Hz (lockstep, determinism, all
+  frame-based timers), the render rate is raised and interpolated. A 60 Hz logic mode like Generals Online's
+  is possible later but costs months of retuning.
+- Render fps decoupled from game speed (`FramePacer` decoupled mode): the INI/skirmish/script fps limit now
+  only sets the game speed; the render rate has its own limit, by default the display refresh rate.
+  Options.ini keys: `DecoupledRenderFps` (yes), `MaxRenderFps` (0 = refresh rate, a number, or `uncapped`),
+  `RenderInterpolation` (yes). Headless runs keep the old coupling.
+- Drawables of logic objects and their turrets are drawn between the previous and current logic frame
+  (`Drawable::applyRenderInterpolation`, `W3DModelDraw::interpolateTurret`). Jumps over 100 units snap.
+  Render-only, so it cannot desync; costs up to one logic frame (33 ms) of visual latency.
+- Hor+ field of view: 4:3 vertical view kept on wide displays, extra view at the sides up to
+  `MaxViewAspectRatio` in Options.ini (default 16:9, so ultrawide gives no multiplayer advantage).
+
 ## 2026-12-07
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.

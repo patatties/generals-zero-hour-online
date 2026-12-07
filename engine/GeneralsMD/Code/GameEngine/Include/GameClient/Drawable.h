@@ -615,6 +615,18 @@ protected:
 
 	void applyPhysicsXform(Matrix3D* mtx);
 
+	// GZHO @feature Render interpolation of the logic transform between logic frames.
+	struct RenderInterpInfo
+	{
+		Matrix3D m_prevMtx;					///< Logic transform of the previous logic frame.
+		Matrix3D m_currMtx;					///< Logic transform of the current logic frame.
+		UnsignedInt m_syncTime;			///< WW3D sync time of m_currMtx.
+
+		RenderInterpInfo() : m_prevMtx(true), m_currMtx(true), m_syncTime(~0u) { }
+	};
+
+	void applyRenderInterpolation(Matrix3D* mtx);
+
 	struct PhysicsXformInfo
 	{
 		Real m_totalPitch;					///< Current total pitch for this frame.
@@ -711,6 +723,7 @@ private:
 	DrawableLocoInfo*	m_locoInfo;	// lazily allocated
 
 	PhysicsXformInfo* m_physicsXform;
+	RenderInterpInfo* m_renderInterp;	///< GZHO lazily allocated
 
 	RefCountPtr<DynamicAudioEventRTS> m_ambientSound;		///< sound module for ambient sound (lazily allocated)
 

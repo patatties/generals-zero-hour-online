@@ -392,6 +392,7 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 
 	m_locoInfo = nullptr;
 	m_physicsXform = nullptr;
+	m_renderInterp = nullptr;
 
 	// sanity
 	if( TheGameClient == nullptr || thingTemplate == nullptr )
@@ -570,6 +571,7 @@ Drawable::~Drawable()
 	m_locoInfo = nullptr;
 
 	delete m_physicsXform;
+	delete m_renderInterp;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1392,6 +1394,60 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 		mtx->Rotate_X( -interpRoll );
 		mtx->Rotate_Z( interpYaw );
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+// GZHO @feature Render interpolation. The logic moves objects 30 times per second. When the render
+// rate is higher, draw the transform between the previous and the current logic frame, at the phase
+// the render time has reached into the logic frame. Only the rendered matrix changes: the object and
+// everything the logic reads stay as they are, so this cannot affect determinism. It adds up to one
+// logic frame (33 ms) of visual latency.
+//-------------------------------------------------------------------------------------------------
+void Drawable::applyRenderInterpolation(Matrix3D* mtx)
+{
+	// Only drawables of logic objects move in logic steps. Client-only drawables already move per render update.
+	if (!TheFramePacer->isRenderInterpolationEnabled() || getObject() == nullptr)
+	{
+		if (m_renderInterp != nullptr)
+			m_renderInterp->m_syncTime = ~0u;
+		return;
+	}
+
+	if (m_renderInterp == nullptr)
+		m_renderInterp = new RenderInterpInfo;
+
+	RenderInterpInfo& info = *m_renderInterp;
+	const UnsignedInt syncTime = WW3D::Get_Sync_Time();
+
+	if (info.m_syncTime != syncTime)
+	{
+		// A new logic frame. If this drawable was not drawn in the previous one (new, off screen,
+		// hidden), there is no previous state to come from, so it snaps to the current one.
+		if (info.m_syncTime == WW3D::Get_Previous_Sync_Time())
+			info.m_prevMtx = info.m_currMtx;
+		else
+			info.m_prevMtx = *mtx;
+
+		info.m_syncTime = syncTime;
+	}
+
+	// Keep the newest logic transform, also when the logic moves the object outside of a logic update.
+	info.m_currMtx = *mtx;
+
+	const Real t = TheFramePacer->getLogicFramePhase();
+	if (t >= 1.0f)
+		return;
+
+	// Teleports, respawns and other jumps must not glide across the map.
+	const Real MAX_INTERPOLATION_DISTANCE = 100.0f;
+	const Vector3 delta = info.m_currMtx.Get_Translation() - info.m_prevMtx.Get_Translation();
+	if (delta.Length2() > MAX_INTERPOLATION_DISTANCE * MAX_INTERPOLATION_DISTANCE)
+	{
+		info.m_prevMtx = info.m_currMtx;
+		return;
+	}
+
+	Matrix3D::Lerp(info.m_prevMtx, info.m_currMtx, max(0.0f, t), *mtx);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2627,6 +2683,10 @@ void Drawable::draw()
 
 	// call the database defined draw action method
 	Matrix3D transformMtx = *getTransformMatrix();
+
+	// GZHO @feature Draw the logic transform between the previous and the current logic frame.
+	applyRenderInterpolation(&transformMtx);
+
 	if (!isInstanceIdentity())
 	{
 #ifdef ALLOW_TEMPORARIES

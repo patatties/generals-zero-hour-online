@@ -182,15 +182,30 @@ Bool hasThingsInProduction(PlayerType playerType)
 
 bool changeMaxRenderFps(FpsValueChange change)
 {
-	UnsignedInt maxRenderFps = TheFramePacer->getFramesPerSecondLimit();
-	maxRenderFps = RenderFpsPreset::changeFpsValue(maxRenderFps, change);
+	Bool useRenderFpsLimit;
+	UnsignedInt maxRenderFps;
 
-	TheFramePacer->setFramesPerSecondLimit(maxRenderFps);
-	TheWritableGlobalData->m_useFpsLimit = (maxRenderFps != RenderFpsPreset::UncappedFpsValue);
+	if (TheFramePacer->isDecoupledRenderFpsEnabled())
+	{
+		// GZHO @feature The render limit is separate from the game speed limit.
+		maxRenderFps = TheFramePacer->getMaxRenderFps();
+		maxRenderFps = RenderFpsPreset::changeFpsValue(maxRenderFps, change);
+		TheFramePacer->setMaxRenderFps(maxRenderFps);
+		useRenderFpsLimit = (maxRenderFps != RenderFpsPreset::UncappedFpsValue);
+	}
+	else
+	{
+		maxRenderFps = TheFramePacer->getFramesPerSecondLimit();
+		maxRenderFps = RenderFpsPreset::changeFpsValue(maxRenderFps, change);
+
+		TheFramePacer->setFramesPerSecondLimit(maxRenderFps);
+		TheWritableGlobalData->m_useFpsLimit = (maxRenderFps != RenderFpsPreset::UncappedFpsValue);
+		useRenderFpsLimit = TheWritableGlobalData->m_useFpsLimit;
+	}
 
 	UnicodeString message;
 
-	if (TheWritableGlobalData->m_useFpsLimit)
+	if (useRenderFpsLimit)
 	{
 		message = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:SetMaxRenderFps", L"Max Render FPS is %u", maxRenderFps);
 	}
@@ -209,7 +224,9 @@ bool changeLogicTimeScale(FpsValueChange change)
 	if (TheNetwork != nullptr)
 		return false;
 
-	const UnsignedInt maxRenderFps = TheFramePacer->getFramesPerSecondLimit();
+	const UnsignedInt maxRenderFps = TheFramePacer->isDecoupledRenderFpsEnabled()
+		? (UnsignedInt)TheFramePacer->getMaxRenderFps()
+		: (UnsignedInt)TheFramePacer->getFramesPerSecondLimit();
 	UnsignedInt maxRenderRemainder = LogicTimeScaleFpsPreset::StepFpsValue;
 	maxRenderRemainder -= maxRenderFps % LogicTimeScaleFpsPreset::StepFpsValue;
 	maxRenderRemainder %= LogicTimeScaleFpsPreset::StepFpsValue;

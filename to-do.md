@@ -27,6 +27,12 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 - [ ] Optimize the hot paths (pathfinding, AI, object updates, ...); every change checked against the baseline
 
 ## Quality of life
-- [ ] Modern resolutions + high fps: check what the engine already has, make it the default
+- [x] High fps: render rate decoupled from game speed, units/turrets interpolated between logic frames (branch `feat/render-60fps`)
+- [x] Hor+ field of view for widescreen (capped at 16:9 by default)
+- [ ] Test the high-fps build in a real match on the notebook (smoothness, no desync between two mod exe's)
+- [ ] Interpolate health bars, selection circles and other UI drawn at the logic position
+- [ ] UI: uniform scaling with left/center/right anchors for menus and control bar (no more stretching on 16:9/21:9), UI scale option
+- [ ] Options menu: max render fps, borderless/vsync; ship DXVK as optional d3d8.dll
+- [ ] Higher resolution control bar textures
 - [ ] Multiplayer interface: lobby, player list, ready/start, chat
 - [ ] Steam: lobbies (server browser), invite/join friend, P2P transport (Steam networking)
