@@ -424,6 +424,27 @@ Int parseHeadless(char *args[], int num)
 	return 1;
 }
 
+// ZHO -background: unattended test runs next to the user's own work. The game window is created off-screen,
+// without a taskbar button, and never comes to the front or takes focus, mouse or keyboard (WinMain,
+// dx8wrapper, Mouse). No sound, no crash dialogs (Debug.cpp: logs only), and any number of instances may run
+// at once, also next to a normal game.
+Int parseBackground(char *args[], int num)
+{
+	TheWritableGlobalData->m_background = TRUE;
+	TheWritableGlobalData->m_windowed = TRUE;	// fullscreen would take over the display
+	TheWritableGlobalData->m_playIntro = FALSE;
+	TheWritableGlobalData->m_playSizzle = FALSE;
+	parseNoAudio(args, num);	// and again after GameData.ini, see GameEngine::init
+
+	extern bool DX8Wrapper_BackgroundWindow;
+	DX8Wrapper_BackgroundWindow = true;
+
+	rts::ClientInstance::setMultiInstance(TRUE);
+	rts::ClientInstance::skipPrimaryInstance();	// leaves the first instance to a normal game
+
+	return 1;
+}
+
 Int parseReplay(char *args[], int num)
 {
 	if (num > 1)
@@ -1177,6 +1198,9 @@ static CommandLineParam paramsForStartup[] =
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
 	// This runs the game without a window, graphics, input and audio. You can combine this with -replay
 	{ "-headless", parseHeadless },
+
+	// ZHO: unattended test runs (never takes focus, no audio, several instances at once). See parseBackground.
+	{ "-background", parseBackground },
 
 	// TheSuperHackers @feature helmutbuhler 13/04/2025
 	// Play back a replay. Pass the filename including .rep afterwards.

@@ -95,6 +95,9 @@ static DX8FrameStatistics LastFrameStatistics;
 
 bool DX8Wrapper_IsWindowed = true;
 
+// ZHO -background: the window stays where WinMain put it (off-screen) and is never activated
+bool DX8Wrapper_BackgroundWindow = false;
+
 // FPU_PRESERVE
 int DX8Wrapper_PreserveFPU = 0;
 
@@ -911,7 +914,11 @@ void DX8Wrapper::Resize_And_Position_Window()
 		int height = rect.bottom-rect.top;
 
 		// Resize the window to fit this resolution
-		if (!IsWindowed)
+		if (DX8Wrapper_BackgroundWindow)
+		{
+			::SetWindowPos(_Hwnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+		}
+		else if (!IsWindowed)
 		{
 			::SetWindowPos(_Hwnd, HWND_TOPMOST, 0, 0, width, height, 0);
 

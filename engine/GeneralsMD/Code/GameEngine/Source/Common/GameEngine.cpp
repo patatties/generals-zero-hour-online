@@ -456,6 +456,15 @@ void GameEngine::init()
 		// special-case: parse command-line parameters after loading global data
 		CommandLine::parseCommandLineForEngineInit();
 
+		// ZHO -background: no sound, whatever GameData.ini says
+		if (TheGlobalData->m_background)
+		{
+			TheWritableGlobalData->m_audioOn = false;
+			TheWritableGlobalData->m_speechOn = false;
+			TheWritableGlobalData->m_soundsOn = false;
+			TheWritableGlobalData->m_musicOn = false;
+		}
+
 		TheArchiveFileSystem->loadMods();
 
 		// doesn't require resets so just create a single instance here.

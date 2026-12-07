@@ -55,12 +55,14 @@
 
 static char g_self[MAX_PATH], g_saves[MAX_PATH], g_run[MAX_PATH], g_upd_root[MAX_PATH];
 static FILE *g_log;
+static BOOL g_background;   /* -background (test runs): no windows, no dialogs, other runs beside it */
 
 static void logf_(const char *fmt, ...)
 {
     if (!g_log) return;
     SYSTEMTIME t; GetLocalTime(&t);
     fprintf(g_log, "%02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
+    if (g_background) fprintf(g_log, "[%lu] ", GetCurrentProcessId());   /* several runs share the log */
     va_list ap; va_start(ap, fmt); vfprintf(g_log, fmt, ap); va_end(ap);
     fputc('\n', g_log); fflush(g_log);
 }
@@ -69,7 +71,7 @@ static void die(const char *fmt, ...)
 {
     char msg[1024]; va_list ap; va_start(ap, fmt); vsnprintf(msg, sizeof msg, fmt, ap); va_end(ap);
     logf_("error: %s", msg);
-    MessageBoxA(NULL, msg, GAME_TITLE, MB_ICONERROR | MB_OK);
+    if (!g_background) MessageBoxA(NULL, msg, GAME_TITLE, MB_ICONERROR | MB_OK);
     ExitProcess(1);
 }
 
@@ -214,6 +216,7 @@ static pak g_self_pak, g_upd_pak;   /* g_upd_pak.f == NULL: no update in use */
 static HWND g_wnd;
 static void status_window(const char *fmt, ...)
 {
+    if (g_background) return;
     char text[160]; va_list ap; va_start(ap, fmt); vsnprintf(text, sizeof text, fmt, ap); va_end(ap);
     if (!g_wnd) {
         int w = 380, h = 70;
@@ -773,6 +776,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     (void)inst; (void)prev; (void)show;
     GetModuleFileNameA(NULL, g_self, sizeof g_self);
+    for (const char *a = cmd; a && (a = strstr(a, "-background")) != NULL; a += 11)   /* the game gets it too */
+        if ((a == cmd || a[-1] == ' ') && (a[11] == 0 || a[11] == ' ')) { g_background = TRUE; break; }
 
     char docs[MAX_PATH];
     if (SHGetFolderPathA(NULL, CSIDL_PERSONAL | CSIDL_FLAG_CREATE, NULL, 0, docs) != S_OK) die("Cannot find the Documents folder.");
@@ -785,7 +790,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     char logp[MAX_PATH]; snprintf(logp, sizeof logp, "%s\\launcher.log", g_saves);
     char origin[MAX_PATH] = "";                 /* started by the copy on a network drive: it wrote the first lines */
     GetEnvironmentVariableA("ZHO_ORIGIN", origin, sizeof origin);
-    g_log = fopen(logp, origin[0] ? "a" : "w");
+    g_log = fopen(logp, (origin[0] || g_background) ? "a" : "w");
 
     if (!pak_open(&g_self_pak, g_self)) die("%s is damaged: the game inside it cannot be read.", g_self);
     snprintf(g_own_ver, sizeof g_own_ver, "%s", g_self_pak.ft.version[0] ? g_self_pak.ft.version : LAUNCHER_VERSION);
