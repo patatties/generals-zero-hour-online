@@ -1,6 +1,8 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Netcode: on a CRC mismatch with a strict majority (3+ players), only the players whose state differs leave
+  (through the normal mismatch window and exit); the majority keeps playing and ignores their CRCs.
 - Netcode desync diagnostics: on a CRC mismatch the game names the player whose game state differs from the
   majority and writes `Desync\Desync-<time>.txt` in the user data folder (version, exe/INI CRC, map, frame,
   CRC per player, replay name).
