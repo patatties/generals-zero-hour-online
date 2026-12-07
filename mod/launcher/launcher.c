@@ -814,6 +814,8 @@ static int run_local_copy(const char *cmd)
     return (int)code;
 }
 
+#include "prelaunch.c"         /* the settings window before the game, log copying */
+
 /* ------------------------------------------------------------------------------------------- main */
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
@@ -847,6 +849,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
     delete_old_exes();
     self_update();
+    if (!prelaunch_show(cmd)) { pak_close(&g_upd_pak); pak_close(&g_self_pak); if (g_log) fclose(g_log); return 0; }
+    cmd = (LPSTR)prelaunch_cmdline(cmd);
 
     BOOL test = env_is("ZHO_TEST", "1");
     BOOL all = (g_self_pak.ft.flags & ZHO_PAK_EXTRACT_ALL) != 0;
@@ -912,10 +916,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     hand_focus(pi.dwProcessId, TRUE);
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
+    prelaunch_watch(pi.dwProcessId);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
     logf_("game exited (code %lu)", code);
+    prelaunch_done();
 
     if (rw) {
         if (!g_rewrite_done) logf_("rewrite: still writing, waiting for it");

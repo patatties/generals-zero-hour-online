@@ -36,6 +36,7 @@
 
 #include "Common/CommandLine.h"
 #include "Common/Debug.h"
+#include "Lib/ZhoLog.h"
 #include "Common/CRCDebug.h"
 #include "Common/UnicodeString.h"
 #include "GameClient/ClientInstance.h"
@@ -208,6 +209,7 @@ static void TriggerMiniDump()
 
 void ReleaseCrash(const char *reason)
 {
+	ZHO_LOG(ZHO_LOG_NORMAL, ("CRASH: %s", reason ? reason : "(no reason)"));
 	const DebugCrashHandler crashHandler = DebugGetCrashHandler();
 	if (crashHandler != nullptr)
 	{

@@ -108,6 +108,7 @@
 #include "GameNetwork/GameSpy/GameResultsThread.h"
 
 #include "Common/version.h"
+#include "Lib/ZhoLog.h"
 
 
 //-------------------------------------------------------------------------------------------------
@@ -165,7 +166,11 @@ void initSubsystem(
 	const char* path2 = nullptr)
 {
 	sysref = sys;
+	// GZHO @feature Release log: which startup step the game is in, and how long each took
+	DWORD zhoStart = GetTickCount();
+	ZHO_LOG(ZHO_LOG_NORMAL, ("init: %s ...", name.str()));
 	TheSubsystemList->initSubsystem(sys, path1, path2, pXfer, name);
+	ZHO_LOG(ZHO_LOG_NORMAL, ("init: %s done in %lu ms", name.str(), GetTickCount() - zhoStart));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -929,9 +934,28 @@ void GameEngine::execute()
 	DWORD startTime = timeGetTime() / 1000;
 #endif
 
+	// GZHO @feature Release log: a heartbeat, so a log of a game that hangs shows whether frames still run
+	DWORD zhoBeat = GetTickCount();
+	UnsignedInt zhoFrames = 0;
+	ZHO_LOG(ZHO_LOG_NORMAL, ("loop: main loop started"));
+
 	// pretty basic for now
 	while( !m_quitting )
 	{
+		++zhoFrames;
+		if (ZhoLogLevel() >= ZHO_LOG_NORMAL)
+		{
+			DWORD now = GetTickCount();
+			DWORD every = ZhoLogLevel() >= ZHO_LOG_DETAIL ? 5000 : 30000;
+			if (zhoFrames <= 3 || now - zhoBeat >= every)
+			{
+				if (zhoFrames > 3)
+					zhoBeat = now;
+				ZhoLogWrite("loop: frame %u, active %d, in game %d, shell %d, logic frame %u", zhoFrames, isActive() ? 1 : 0,
+					(TheGameLogic && TheGameLogic->isInGame()) ? 1 : 0, (TheGameLogic && TheGameLogic->isInShellGame()) ? 1 : 0,
+					TheGameLogic ? TheGameLogic->getFrame() : 0);
+			}
+		}
 
 		//if (TheGlobalData->m_vTune)
 		{
@@ -1006,6 +1030,7 @@ void GameEngine::execute()
 #endif
 
 	}
+	ZHO_LOG(ZHO_LOG_NORMAL, ("loop: main loop ended after %u frames", zhoFrames));
 }
 
 /** -----------------------------------------------------------------------------------------------
