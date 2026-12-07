@@ -679,6 +679,49 @@ static BOOL fill_run(const char *dir, BOOL all)
     return TRUE;
 }
 
+/* ------------------------------------------------------------------------------------------- focus */
+
+/* Windows lets only the process the user just started take the foreground. The game is our child (or our
+ * grandchild, through the local copy): without this its fullscreen window starts inactive, the game takes
+ * that as alt-tab and minimizes itself (EA logo cut off, only the blue splash left). */
+typedef struct { DWORD pid; HWND found; } find_ctx;
+static BOOL CALLBACK find_top(HWND h, LPARAM l)
+{
+    find_ctx *c = (find_ctx *)l; DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid == c->pid && IsWindowVisible(h) && !GetWindow(h, GW_OWNER)) { c->found = h; return FALSE; }
+    return TRUE;
+}
+
+static DWORD WINAPI focus_thread(void *arg)
+{
+    DWORD pid = (DWORD)(UINT_PTR)arg;
+    HANDLE ph = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    HWND last = NULL; int given = 0;
+    for (int i = 0; i < 600 && given < 3; i++) {                /* the first minute: splash, then the game window */
+        if (ph && WaitForSingleObject(ph, 100) != WAIT_TIMEOUT) break;
+        find_ctx c = { pid, NULL };
+        EnumWindows(find_top, (LPARAM)&c);
+        if (!c.found || c.found == last) continue;
+        last = c.found;
+        DWORD fg = 0; GetWindowThreadProcessId(GetForegroundWindow(), &fg);
+        if (fg == pid) { logf_("focus: the game has the foreground"); given++; continue; }
+        BOOL ok = SetForegroundWindow(c.found);
+        if (IsIconic(c.found)) ShowWindow(c.found, SW_RESTORE);
+        logf_("focus: gave the game window the foreground: %s", ok ? "yes" : "no (Windows refused)");
+        given++;
+    }
+    if (ph) CloseHandle(ph);
+    return 0;
+}
+
+static void hand_focus(DWORD pid, BOOL watch)
+{
+    if (g_background) return;
+    if (!AllowSetForegroundWindow(pid)) logf_("focus: AllowSetForegroundWindow refused (error %lu)", GetLastError());
+    if (watch) { HANDLE t = CreateThread(NULL, 0, focus_thread, (void *)(UINT_PTR)pid, 0, NULL); if (t) CloseHandle(t); }
+}
+
 /* ------------------------------------------------------------------------------------- local copy */
 
 /* The game reads all its data out of the exe. From a network share (W:\ on a NAS) that is several times
@@ -763,6 +806,7 @@ static int run_local_copy(const char *cmd)
         logf_("local copy: cannot start it (error %lu), running from %s", err, g_self);
         return -1;
     }
+    hand_focus(pi.dwProcessId, FALSE);           /* it passes it on to the game */
     CloseHandle(pi.hThread);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code);
@@ -865,6 +909,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         die("Could not start the game (error %lu).", err);
     }
     if (use_job) AssignProcessToJobObject(job, pi.hProcess);
+    hand_focus(pi.dwProcessId, TRUE);
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     WaitForSingleObject(pi.hProcess, INFINITE);
