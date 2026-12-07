@@ -3,7 +3,7 @@
 All open work. Done items move to `changelog-decisions.md`. Feasibility study and phase order: `docs/haalbaarheid.md`.
 
 ## Decisions needed (user)
-- [ ] Retail-compatible mode off (all ~500 upstream fixes, some change gameplay) or only crash/desync fixes
+- [x] Retail-compatible mode off (user 2026-12-07: "helemaal uit")
 - [ ] Steam app id 2732960 for Steam features (dev on test app 480)
 - [ ] Mod name + profile folder (Documents or %LOCALAPPDATA%)
 - [x] GitHub repo: public `patatties/generals-zero-hour-online` (GPL-3.0)
