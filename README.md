@@ -15,6 +15,11 @@ powershell -ExecutionPolicy Bypass -File mod\build.ps1
 Output: `%USERPROFILE%\GeneralsBuild\win32\GeneralsMD\Release\generalszh.exe` (outside OneDrive).
 For now start it with `-setCwd "<Steam>\steamapps\common\Command & Conquer Generals - Zero Hour"`.
 
+## Delivery
+
+End result: Generals Zero Hour packed into one .exe, copied to `W:\Command and Conquer Generals ZH`.
+That exe contains EA game data, so it is only built and delivered locally, never pushed to GitHub.
+
 ## Repo
 
 | Path | What |

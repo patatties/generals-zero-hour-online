@@ -1,5 +1,11 @@
 # Changelog and decisions
 
+## 2026-12-07
+- End result (user): Generals Zero Hour packed together into one .exe, delivered to
+  `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
+- GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.
+- Auto-update (user): existing exe's and modded installs update themselves at launch. `CLAUDE.md`/`AGENTS.md` added with the user's rules.
+
 ## 2026-12-04
 - Project folder created. Goal for now: the vanilla game.
 - Generals Online removed completely: uninstaller run (GO exes, EasyAntiCheat files, plugins, EOS SDK,

@@ -6,12 +6,13 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 - [ ] Retail-compatible mode off (all ~500 upstream fixes, some change gameplay) or only crash/desync fixes
 - [ ] Steam app id 2732960 for Steam features (dev on test app 480)
 - [ ] Mod name + profile folder (Documents or %LOCALAPPDATA%)
-- [ ] GitHub repo (GPL-3.0), private now?
+- [x] GitHub repo: public `patatties/generals-zero-hour-online` (GPL-3.0)
 
 ## Base
 - [ ] Exe finds the Steam install itself (registry/Steam library) and passes it as working dir; can live in any folder
 - [ ] Check the exe writes nothing to the Steam folder in normal play (only Documents)
 - [ ] Embed mod files in the exe (resource archive mounted by the file system); single-file exe incl. DLLs
+- [ ] Auto-update at launch for existing exe's and modded installs (GitHub releases)
 - [ ] Own name/version/icon for the exe; own user data folder or a subfolder, so vanilla settings stay vanilla
 - [ ] Test helper `mod/test`: windowed, never takes focus/mouse/keyboard, 10% volume (rules from the other game projects)
 

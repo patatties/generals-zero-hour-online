@@ -5,8 +5,12 @@ A mod for vanilla Command & Conquer Generals: Zero Hour (Steam) that:
 1. Makes the game **much more stable** (crashes, hangs, memory/out-of-memory, desyncs).
 2. **Optimizes map ticks** (simulation frame time) heavily for large 8-player maps.
 3. Leaves **all vanilla files untouched**: nothing in the Steam folder is changed or added.
-4. Is **one own .exe** that contains all mod files and uses the vanilla game data as much as possible
-   (it reads the `.big` files from the Steam install).
+4. Is **one own .exe**: the end result is Generals Zero Hour packed together into a single .exe
+   (user decision 2026-12-07), delivered to `W:\Command and Conquer Generals ZH`. That packed exe
+   contains EA game data, so it is built and delivered locally only, never published. Dev builds can
+   still read the `.big` files from the Steam install.
+   Every existing exe and modded install **auto-updates at launch** to the latest mod version
+   (user rule 2026-12-07); the mod version is shown small in the main menu.
 5. Has the quality-of-life features of a modern version:
    - a good multiplayer interface;
    - Steam: direct join (invite / join friend) and a server (lobby) browser;
