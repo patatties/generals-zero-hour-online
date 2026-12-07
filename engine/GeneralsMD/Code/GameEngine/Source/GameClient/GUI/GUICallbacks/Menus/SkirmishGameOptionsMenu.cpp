@@ -2193,6 +2193,12 @@ Bool StartAutoSkirmish()
 	TheSkirmishGameInfo->setStartingCash(TheMultiplayerSettings->getDefaultStartingMoney());
 	TheSkirmishGameInfo->setSuperweaponRestriction(0);
 
+	// The observer has no units, so it never needs retaliation mode. Without this the local player posts
+	// MSG_ENABLE_RETALIATION_MODE at frame 0 (Player::update, client option on, logical default off). That
+	// message is applied after the frame-0 CRC while recording but before it on playback, which shifts the
+	// AIGroup ids by one and makes the replay mismatch until that group is gone (~40 s).
+	TheWritableGlobalData->m_clientRetaliationModeEnabled = FALSE;
+
 	TheWritableGlobalData->m_mapName = map;
 	TheSkirmishGameInfo->startGame(0);
 	InitRandom(seed);
