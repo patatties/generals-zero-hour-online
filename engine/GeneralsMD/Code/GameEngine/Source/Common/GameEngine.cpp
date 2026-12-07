@@ -54,6 +54,7 @@
 #include "Common/ModuleFactory.h"
 #include "Common/Debug.h"
 #include "Common/BundledMaps.h"
+#include "Common/MapDownloads.h"
 #include "Common/GameState.h"
 #include "Common/GameStateMap.h"
 #include "Common/Science.h"
@@ -252,6 +253,8 @@ GameEngine::~GameEngine()
 {
 	//extern std::vector<std::string>	preloadTextureNamesGlobalHack;
 	//preloadTextureNamesGlobalHack.clear();
+
+	StopMapDownloads();
 
 	delete TheMapCache;
 	TheMapCache = nullptr;
@@ -674,6 +677,10 @@ void GameEngine::init()
 		// initialize the MapCache
 		TheMapCache = MSGNEW("GameEngineSubsystem") MapCache;
 		TheMapCache->updateCache();
+
+		// Zero Hour Online: maps of a newer mapset (from an update pak) that this exe does not carry: fetched from their
+		// sources in the background; the map screens show them once they are there
+		StartMapDownloads("BundledMaps\\", TheGlobalData->getPath_UserData());
 
 
 	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////

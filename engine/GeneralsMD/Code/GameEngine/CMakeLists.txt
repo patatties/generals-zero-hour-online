@@ -19,6 +19,8 @@ set(GAMEENGINE_SRC
     Include/Common/BorderColors.h
     Include/Common/BuildAssistant.h
     Include/Common/BundledMaps.h
+    Include/Common/MapDownloads.h
+    Include/Common/MapDownloadsCore.h
     Include/Common/ClientUpdateModule.h
 #    Include/Common/CommandLine.h
 #    Include/Common/crc.h
@@ -629,6 +631,8 @@ set(GAMEENGINE_SRC
 #    Source/Common/System/AsciiString.cpp
     Source/Common/System/BuildAssistant.cpp
     Source/Common/System/BundledMaps.cpp
+    Source/Common/System/MapDownloads.cpp
+    Source/Common/System/MapDownloadsCore.cpp
     Source/Common/System/CriticalSection.cpp
     Source/Common/System/DataChunk.cpp
 #    Source/Common/System/Debug.cpp
@@ -1144,6 +1148,11 @@ target_include_directories(z_gameengine PRIVATE
 target_link_libraries(z_gameengine PRIVATE
     corei_gameengine_private
     zi_always
+    # Zero Hour Online: map downloads (MapDownloadsCore.cpp)
+    core_compression
+    deps_lzma_sdk
+    wininet
+    bcrypt
 )
 
 target_link_libraries(z_gameengine PUBLIC

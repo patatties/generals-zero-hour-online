@@ -21,6 +21,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/BundledMaps.h"
+#include "Common/MapDownloadsCore.h"
 #include "Common/FileSystem.h"
 #include "Common/LocalFileSystem.h"
 #include "Common/file.h"
@@ -177,7 +178,9 @@ Int InstallBundledMaps(const AsciiString &sourceDirIn, const AsciiString &userDa
 	AsciiString installedVersionPath = userDataDir;
 	installedVersionPath.concat(VERSION_FILE);
 	const AsciiString installedVersion = readDiskVersion(installedVersionPath);
-	if (installedVersion == sourceVersion)
+	// Only a newer mapset installs: the installed version may be newer than this exe's when maps were downloaded
+	// for a newer mapset (MapDownloads.cpp).
+	if (!installedVersion.isEmpty() && ZhoMaps::compareVersions(installedVersion.str(), sourceVersion.str()) >= 0)
 		return 0;
 
 	logLine(userDataDir, "installing mapset %s (installed: %s) from %s",
