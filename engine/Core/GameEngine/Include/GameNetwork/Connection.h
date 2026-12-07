@@ -42,6 +42,18 @@
 
 #define CONNECTION_LATENCY_HISTORY_LENGTH 200
 
+// Mod: adaptive retransmission. The original code waited a fixed 2 s before resending an unacked
+// command, so one lost UDP packet stalled the whole lockstep game for up to 2 s. The retry time is
+// now derived from the measured round trip (RFC 6298 style: smoothed RTT + 4 x variance), with
+// per-command exponential back-off so a stalled peer is not flooded.
+enum
+{
+	CONNECTION_INITIAL_RETRY_MS = 1000,	///< retry time before the first round trip was measured
+	CONNECTION_MIN_RETRY_MS = 60,				///< never retry faster than this
+	CONNECTION_MAX_RETRY_MS = 2000,			///< never wait longer than the original fixed value
+	CONNECTION_MAX_BACKOFF_SHIFT = 4		///< back-off doubles per retry, up to 16x (still capped at the max)
+};
+
 class Connection : public MemoryPoolObject
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(Connection, "Connection")
@@ -63,6 +75,11 @@ public:
 	User *getUser();
 	void setFrameGrouping(time_t frameGrouping);
 
+	/// Current base retransmission timeout in ms (before per-command back-off).
+	time_t getRetryTime() const { return m_retryTime; }
+	/// Smoothed round trip in ms (0 until the first sample).
+	Real getSmoothedRoundTrip() const { return m_srtt; }
+
 	void sendNetCommandMsg(NetCommandMsg *msg, UnsignedByte relay);
 
 	// These two processAck calls do the same thing, just take different types of ACK commands.
@@ -82,6 +99,8 @@ public:
 
 protected:
 	void doRetryMetrics();
+	void addRoundTripSample(Real rtt);
+	time_t getRetryTimeFor(const NetCommandRef *ref) const;
 
 	Bool m_isQuitting;
 	UnsignedInt m_quitTime;
@@ -98,4 +117,6 @@ protected:
 	time_t m_lastTimeSent;				///< The time of the last packet send.
 	Int m_numRetries;							///< The number of retries for the last second.
 	time_t m_retryMetricsTime;		///< The start time of the current retry metrics thing.
+	Real m_srtt;									///< smoothed round trip time in ms, 0 = no sample yet
+	Real m_rttVar;								///< round trip time variation in ms
 };
