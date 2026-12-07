@@ -1,6 +1,7 @@
 ﻿{
     "mapsetVersion":  "2026.12.1",
     "description":  "Custom Zero Hour maps bundled in the one-file generals.exe. Map files are never stored in this repository; mod/maps/fetch-maps.ps1 downloads them.",
+    "installNameRule":  "Maps are listed under their pack folder names. fetch-maps.ps1 turns every '.' in a map folder name, and in the files named after it, into '_', because the engine skips folders whose name contains a dot. The current mapset has none.",
     "source":  {
                    "name":  "GenPatcher Community Map Pack",
                    "by":  "Legionnaire (legi.cc) and the map makers",

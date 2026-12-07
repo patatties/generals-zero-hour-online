@@ -62,5 +62,7 @@ that case:
   - Rain Forests v1
 
   The fix is to convert the images to `.tga`/`.dds` and add them to the pak under `Art\`.
-- A map folder whose name contains a dot would not be listed by the game, which searches folders with `*.`.
-  `fetch-maps.ps1` warns about these. The current mapset has none.
+- The game searches map folders with `*.`, so it skips folder names that contain a dot. `fetch-maps.ps1` turns
+  such dots into `_`, in the folder and in the `<Name>.map`/`.tga`/`.txt` named after it, so that
+  `Maps\<Name>\<Name>.map` still matches. `test/test-fetch-rename.ps1` tests this. The current mapset has no
+  such maps; this protects future packs.

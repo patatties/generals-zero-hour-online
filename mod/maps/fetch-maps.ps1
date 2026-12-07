@@ -28,11 +28,35 @@ function Expand-Pack([string]$archive, [string]$dest) {
 
 function Get-Sha256([string]$path) { (Get-FileHash $path -Algorithm SHA256).Hash.ToLower() }
 
+# The engine lists map folders with FindFirstFile("*."), which skips folder names that contain a dot, and the game
+# expects Maps\<Name>\<Name>.map. So a dot in a map name becomes "_", in the folder and in the files named after it.
+function Get-InstallName([string]$map) { $map.Replace('.', '_') }
+
+function Copy-MapFolder([string]$src, [string]$outDir, [string]$map) {
+    $name = Get-InstallName $map
+    $dst = Join-Path $outDir $name
+    if (Test-Path -LiteralPath $dst) { throw "two maps would install as '$name'" }
+    Copy-Item -LiteralPath $src -Destination $dst -Recurse
+    # Subfolders are searched the same way, so they lose their dots too (deepest first).
+    Get-ChildItem -LiteralPath $dst -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending |
+        Where-Object { $_.Name.Contains('.') } |
+        ForEach-Object { Rename-Item -LiteralPath $_.FullName -NewName (Get-InstallName $_.Name) }
+    if ($name -ne $map) {
+        Get-ChildItem -LiteralPath $dst -File | Where-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) -eq $map } |
+            ForEach-Object { Rename-Item -LiteralPath $_.FullName -NewName ($name + $_.Extension) }
+        Write-Host "  renamed '$map' -> '$name'"
+    }
+    return $dst
+}
+
+# Dot-sourced (by mod/maps/test/test-fetch-rename.ps1): only define the functions above.
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 New-Item -ItemType Directory -Force $CacheDir | Out-Null
 if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
-$total = 0; $totalBytes = 0
+$total = 0; $totalBytes = 0; $renamed = 0
 foreach ($pack in $manifest.packs) {
     if (-not $pack.enabled -or -not $pack.maps) { continue }
     $archive = Join-Path $CacheDir "$($pack.id).dat"
@@ -61,10 +85,8 @@ foreach ($pack in $manifest.packs) {
     foreach ($map in $pack.maps) {
         $src = Join-Path $unpacked "ZH\Maps\$map"
         if (-not (Test-Path -LiteralPath (Join-Path $src "$map.map"))) { throw "$($pack.id): '$map' has no $map.map" }
-        # The engine lists map folders with FindFirstFile("*."), which skips folder names containing a dot.
-        if ($map.Contains('.')) { Write-Warning "$($pack.id): '$map' has a dot in its folder name; the game will not list it" }
-        $dst = Join-Path $OutDir $map
-        Copy-Item -LiteralPath $src -Destination $dst -Recurse
+        $dst = Copy-MapFolder $src $OutDir $map
+        if ((Split-Path $dst -Leaf) -ne $map) { $renamed++ }
         $totalBytes += (Get-ChildItem -LiteralPath $dst -Recurse -File | Measure-Object Length -Sum).Sum
         $total++
     }
@@ -73,4 +95,4 @@ foreach ($pack in $manifest.packs) {
 
 # The engine reinstalls only when this differs from <user data>\bundled-maps.version.
 Set-Content -Path (Join-Path $OutDir 'bundled-maps.version') -Value $manifest.mapsetVersion -Encoding ascii -NoNewline
-Write-Host ("{0} maps, {1:N1} MB, mapset {2} -> {3}" -f $total, ($totalBytes / 1MB), $manifest.mapsetVersion, $OutDir)
+Write-Host ("{0} maps ({4} renamed because of a dot), {1:N1} MB, mapset {2} -> {3}" -f $total, ($totalBytes / 1MB), $manifest.mapsetVersion, $OutDir, $renamed)
