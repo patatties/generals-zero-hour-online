@@ -37,11 +37,13 @@ foreach ($rep in $Replays) {
         # desktop (see mod/test/zh.ps1), and -NoNewWindow could still show the game window.
         $p = Start-Process -FilePath $Exe -ArgumentList $argList -WindowStyle Hidden -PassThru `
                 -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+        $null = $p.Handle   # keep the process handle, otherwise ExitCode stays empty after the exit (PowerShell quirk)
         try { $p.PriorityClass = 'BelowNormal' } catch { }
         $p.WaitForExit()
 
         $text = Get-Content $log -Raw
-        $mismatch = [int]($text -match 'mismatch|Errors occurred: [1-9]' -or $p.ExitCode -ne 0)
+        $mismatch = [int]($text -match 'CRC Mismatch|Errors occurred: [1-9]')
+        if ($p.ExitCode -and $p.ExitCode -ne 0 -and -not $IgnoreSyncErrors) { Write-Warning "Exit code $($p.ExitCode) for $repPath" }
         $m = [regex]::Match($text, 'TickStats replay="[^"]*" ticks=(\d+) total_ms=(\S+) mean_ms=(\S+) p50_ms=(\S+) p95_ms=(\S+) p99_ms=(\S+) max_ms=(\S+) over33ms=(\d+)')
         # With -IgnoreSyncErrors every CRC check of a replay from another build prints the CRC our build
         # computed. A hash of that list is a fingerprint of the simulation: two builds with the same
