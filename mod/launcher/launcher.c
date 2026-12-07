@@ -707,6 +707,13 @@ static DWORD WINAPI focus_thread(void *arg)
         DWORD fg = 0; GetWindowThreadProcessId(GetForegroundWindow(), &fg);
         if (fg == pid) { logf_("focus: the game has the foreground"); given++; continue; }
         BOOL ok = SetForegroundWindow(c.found);
+        if (!ok) {                              /* refused: join the input of the window in front, then again */
+            DWORD ft = GetWindowThreadProcessId(GetForegroundWindow(), NULL), me = GetCurrentThreadId();
+            BOOL att = ft && ft != me && AttachThreadInput(me, ft, TRUE);
+            BringWindowToTop(c.found);
+            ok = SetForegroundWindow(c.found);
+            if (att) AttachThreadInput(me, ft, FALSE);
+        }
         if (IsIconic(c.found)) ShowWindow(c.found, SW_RESTORE);
         logf_("focus: gave the game window the foreground: %s", ok ? "yes" : "no (Windows refused)");
         given++;
