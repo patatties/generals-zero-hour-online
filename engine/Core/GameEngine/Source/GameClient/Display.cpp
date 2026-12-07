@@ -34,6 +34,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GlobalLanguage.h"
+#include "Lib/ZhoLog.h"
 //#include "GameLogic/ScriptEngine.h"
 //#include "GameLogic/GameLogic.h"
 
@@ -209,6 +210,7 @@ void Display::playMovie( AsciiString movieName)
 
 
 	m_videoStream = TheVideoPlayer->open( movieName );
+	ZHO_LOG(ZHO_LOG_NORMAL, ("movie: %s %s", movieName.str(), m_videoStream ? "opened" : "not found"));
 
 	if ( m_videoStream == nullptr )
 	{
@@ -223,6 +225,7 @@ void Display::playMovie( AsciiString movieName)
 													m_videoStream->height())
 		)
 	{
+		ZHO_LOG(ZHO_LOG_NORMAL, ("movie: %s: no video buffer", movieName.str()));
 		stopMovie();
 		return;
 	}

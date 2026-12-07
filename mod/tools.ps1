@@ -25,7 +25,7 @@ function Build-ZhoTools([string]$Repo, [string]$Version, [string]$OutDir) {
     elseif (Get-Command x86_64-w64-mingw32-gcc -ErrorAction SilentlyContinue) { $gcc = 'x86_64-w64-mingw32-gcc' }
     $ErrorActionPreference = 'Continue'
     if ($gcc) {
-        & $gcc -O2 -Wall -s -mwindows "-DZHO_VERSION_RAW=$Version" -o $launcher $launcherSrc -lwinhttp -lbcrypt
+        & $gcc -O2 -Wall -s -mwindows "-DZHO_VERSION_RAW=$Version" -o $launcher $launcherSrc -lwinhttp -lbcrypt -lole32 -lshell32
         if ($LASTEXITCODE) { throw 'launcher build failed' }
         & $gcc -O2 -Wall -s -o $zhopack $packSrc -lbcrypt
         if ($LASTEXITCODE) { throw 'zhopack build failed' }
@@ -33,7 +33,7 @@ function Build-ZhoTools([string]$Repo, [string]$Version, [string]$OutDir) {
         Import-MsvcEnv
         Push-Location $OutDir
         try {
-            cl /nologo /O2 /W3 /MT "/DZHO_VERSION_RAW=$Version" /D_CRT_SECURE_NO_WARNINGS $launcherSrc /Fe:$launcher /link /SUBSYSTEM:WINDOWS winhttp.lib bcrypt.lib user32.lib gdi32.lib shell32.lib advapi32.lib
+            cl /nologo /O2 /W3 /MT "/DZHO_VERSION_RAW=$Version" /D_CRT_SECURE_NO_WARNINGS $launcherSrc /Fe:$launcher /link /SUBSYSTEM:WINDOWS winhttp.lib bcrypt.lib user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib
             if ($LASTEXITCODE) { throw 'launcher build failed' }
             cl /nologo /O2 /W3 /MT /D_CRT_SECURE_NO_WARNINGS $packSrc /Fe:$zhopack
             if ($LASTEXITCODE) { throw 'zhopack build failed' }

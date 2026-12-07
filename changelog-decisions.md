@@ -1,6 +1,18 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Settings window before the game (branch `feature/prelauncher`, `mod/launcher/prelaunch.c`, included by
+  launcher.c), in the spirit of GTA2 Manager: window/fullscreen, skip intro movies (`-nologo`, skips the EA logo
+  where a game PC hung), no shell map, 60 fps / UI scaling / Steam (greyed out until the game exe contains the
+  option: the launcher looks for its INI key in the exe), map download, log level (off/normal/detailed) and a
+  folder the logs are copied to every 2 s while the game runs (`<folder>\<computer name>\`, e.g. a share on W:).
+  Settings in `<profile>\Launcher.ini`; game options in `Options.ini`/`Steam.ini` only when changed there.
+  Hidden with "show at start" off (Shift shows it), `-nolauncher`, `-steamJoin`; never in test runs.
+  English, or Dutch on a Dutch Windows. Version shown in the header and title bar.
+- Release log in the engine: `Lib/ZhoLog.h` (`ZHO_LOG(level, (...))`), `ZHO_LOG_LEVEL` 0/1/2 (default 1), writes
+  `<profile>\Logs\game.log` (+ `game-prev.log`): command line, screen, each startup subsystem with its time, render
+  device, intro steps, movies, window focus/minimize messages, a main-loop heartbeat (30 s; 5 s detailed), crashes.
+  The launcher logs the game window's state (minimized, foreground, not responding) in launcher.log.
 - Bundled custom maps: the exe ships 106 maps from the GenPatcher Community Map Pack (Skirmish & MP + AOD & comp-stomp, plus the 3 cXn no-money maps). Map files are never in the repo; `mod/maps/fetch-maps.ps1` downloads them (sha256-checked) at build time. The engine copies them into `<user data>\Maps\` before the map cache is built, never overwrites, and runs again only when the mapset version changes. Missions pack left out (not listed in LAN/online), the other mod maps left out (they belong to other mods).
 - Release pipeline (thread "release-pipeline"): `generals.exe` = launcher (`mod/launcher/launcher.c`, built with
   llvm-mingw or MSVC by `mod/tools.ps1`) + the whole game appended as a zho pak (`mod/pak/zhopak.h`,
