@@ -1,7 +1,7 @@
 # Changelog and decisions
 
 ## 2026-12-07
-- Bundled custom maps: the exe ships 106 maps from the GenPatcher Community Map Pack (Skirmish & MP + AOD & comp-stomp, plus the 3 cXn no-money maps). Map files are never in the repo; `mod/maps/fetch-maps.ps1` downloads them (sha256-checked) at build time. The engine copies them into `<user data>Maps` before the map cache is built, never overwrites, and runs again only when the mapset version changes. Missions pack left out (not listed in LAN/online), the other mod maps left out (they belong to other mods).
+- Bundled custom maps: the exe ships 106 maps from the GenPatcher Community Map Pack (Skirmish & MP + AOD & comp-stomp, plus the 3 cXn no-money maps). Map files are never in the repo; `mod/maps/fetch-maps.ps1` downloads them (sha256-checked) at build time. The engine copies them into `<user data>\Maps\` before the map cache is built, never overwrites, and runs again only when the mapset version changes. Missions pack left out (not listed in LAN/online), the other mod maps left out (they belong to other mods).
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.
