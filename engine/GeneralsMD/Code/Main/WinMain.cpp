@@ -317,7 +317,7 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 #endif
 
 		// ZHO -background: a test script asks for a screenshot (mod/test/zh.ps1 shot). The window is off-screen,
-		// so it is read from the back buffer like F12 does: <user data>Screenshotssshot_<time>.png.
+		// so it is read from the back buffer like F12 does: Screenshots/sshot_<time>.png in the user data folder.
 		if (message == WM_APP + 0x5A0 && TheGlobalData && TheGlobalData->m_background)
 		{
 			if (TheDisplay)
