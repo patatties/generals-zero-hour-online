@@ -59,6 +59,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/NetTest.h"
 #include "GameNetwork/LANGameInfo.h"
 
 Bool LANisShuttingDown = false;
@@ -416,6 +417,8 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	// Choose an IP address, then initialize the LAN singleton
 	UnsignedInt IP = TheGlobalData->m_defaultIP;
+	if (NetTest_IsActive() && TheNetTest.localIP != 0)
+		IP = TheNetTest.localIP; // ZHO: several test instances on one PC, each on its own loopback address
 	IPEnumeration IPs;
 	const WideChar* IPSource;
 	if (!IP)
@@ -611,6 +614,7 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 
 	if (TheShell->isAnimFinished() && !LANbuttonPushed && TheLAN)
 		TheLAN->update();
+		NetTest_LanLobbyUpdate();
 
 	if (LANSocketErrorDetected == TRUE) {
 		LANSocketErrorDetected = FALSE;

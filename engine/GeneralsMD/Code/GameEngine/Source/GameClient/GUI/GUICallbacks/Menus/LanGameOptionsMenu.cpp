@@ -56,6 +56,7 @@
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/NetTest.h"
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/GameText.h"
 #include "GameNetwork/GUIUtil.h"
@@ -1076,6 +1077,10 @@ void LanGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 	if(LANisShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
 	//TheLAN->update(); // this is handled in the lobby
+
+	// ZHO: unattended network test accepts (joiner) or starts the match (host).
+	if (!LANisShuttingDown && NetTest_LanGameOptionsUpdate())
+		StartPressed();
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -25,6 +25,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "GameNetwork/NetTest.h"
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CommandLine.h"
 #include "Common/CRCDebug.h"
@@ -1201,6 +1202,16 @@ static CommandLineParam paramsForStartup[] =
 
 	// ZHO: unattended test runs (never takes focus, no audio, several instances at once). See parseBackground.
 	{ "-background", parseBackground },
+
+	// ZHO: unattended LAN match for network tests, see GameNetwork/NetTest.h and mod\test\lan-test.ps1.
+	{ "-netTest", NetTest_ParseRole },
+	{ "-netTestJoin", NetTest_ParseJoin },
+	{ "-netTestPlayers", NetTest_ParsePlayers },
+	{ "-netTestSeconds", NetTest_ParseSeconds },
+	{ "-netTestDesyncFrame", NetTest_ParseDesyncFrame },
+	{ "-netTestLoss", NetTest_ParseLoss },
+	{ "-netTestIP", NetTest_ParseIP },
+	{ "-netTestName", NetTest_ParseName },
 
 	// TheSuperHackers @feature helmutbuhler 13/04/2025
 	// Play back a replay. Pass the filename including .rep afterwards.
