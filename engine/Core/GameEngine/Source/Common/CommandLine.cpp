@@ -424,6 +424,41 @@ Int parseHeadless(char *args[], int num)
 	return 1;
 }
 
+// ZHO -autoSkirmish <map>: start an all-AI skirmish right away, the local player observes. Records a normal
+// replay (LastReplay.rep) for the tick benchmark (mod/bench.ps1). Options: -autoSkirmishAI <1-7>,
+// -autoSkirmishMinutes <game minutes, 0 = until the game ends>, -autoSkirmishSeed <n>.
+// Combine with -background -noFPSLimit to record unattended at full speed.
+Int parseAutoSkirmish(char *args[], int num)
+{
+	if (num > 1)
+		TheWritableGlobalData->m_autoSkirmishMap = args[1];
+	return 2;
+}
+
+Int parseAutoSkirmishAI(char *args[], int num)
+{
+	if (num > 1)
+	{
+		Int n = atoi(args[1]);
+		TheWritableGlobalData->m_autoSkirmishAI = n < 1 ? 1 : (n > MAX_SLOTS - 1 ? MAX_SLOTS - 1 : n);
+	}
+	return 2;
+}
+
+Int parseAutoSkirmishMinutes(char *args[], int num)
+{
+	if (num > 1)
+		TheWritableGlobalData->m_autoSkirmishMinutes = atoi(args[1]);
+	return 2;
+}
+
+Int parseAutoSkirmishSeed(char *args[], int num)
+{
+	if (num > 1)
+		TheWritableGlobalData->m_autoSkirmishSeed = atoi(args[1]);
+	return 2;
+}
+
 // ZHO -background: unattended test runs next to the user's own work. The game window is created off-screen,
 // without a taskbar button, and never comes to the front or takes focus, mouse or keyboard (WinMain,
 // dx8wrapper, Mouse). No sound, no crash dialogs (Debug.cpp: logs only), and any number of instances may run
@@ -1201,6 +1236,10 @@ static CommandLineParam paramsForStartup[] =
 
 	// ZHO: unattended test runs (never takes focus, no audio, several instances at once). See parseBackground.
 	{ "-background", parseBackground },
+	{ "-autoSkirmish", parseAutoSkirmish },
+	{ "-autoSkirmishAI", parseAutoSkirmishAI },
+	{ "-autoSkirmishMinutes", parseAutoSkirmishMinutes },
+	{ "-autoSkirmishSeed", parseAutoSkirmishSeed },
 
 	// TheSuperHackers @feature helmutbuhler 13/04/2025
 	// Play back a replay. Pass the filename including .rep afterwards.

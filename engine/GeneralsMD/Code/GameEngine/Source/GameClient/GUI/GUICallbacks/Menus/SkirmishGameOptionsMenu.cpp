@@ -2128,3 +2128,80 @@ void populateSkirmishBattleHonors()
 			BATTLE_HONOR_OFFICERSCLUB, row, column);
 	}
 }
+
+
+//-------------------------------------------------------------------------------------------------
+/** ZHO -autoSkirmish: start an all-AI skirmish without the shell. The local player is an observer, so
+	* the game plays itself; the recorder writes a normal replay that mod/bench.ps1 can time headless.
+	* Returns FALSE if the map is unknown. */
+//-------------------------------------------------------------------------------------------------
+Bool StartAutoSkirmish()
+{
+	AsciiString map = TheGlobalData->m_autoSkirmishMap;
+	map.toLower();
+	const MapMetaData *md = TheMapCache->findMap(map);
+	if (!md)
+	{
+		// also accept a bare map name, e.g. "twilight flame"
+		AsciiString full;
+		full.format("maps\\%s\\%s.map", map.str(), map.str());
+		md = TheMapCache->findMap(full);
+		if (md)
+			map = full;
+	}
+	if (!md)
+	{
+		DEBUG_LOG(("autoSkirmish: map '%s' not found in the map cache", TheGlobalData->m_autoSkirmishMap.str()));
+		return FALSE;
+	}
+
+	if (!TheSkirmishGameInfo)
+		TheSkirmishGameInfo = NEW SkirmishGameInfo;
+	TheSkirmishGameInfo->init();
+	TheSkirmishGameInfo->clearSlotList();
+	TheSkirmishGameInfo->reset();
+	TheSkirmishGameInfo->setLocalIP(TheSkirmishGameInfo->getSlot(0)->getIP());
+	TheSkirmishGameInfo->enterGame();
+
+	GameSlot observer;
+	observer.setState(SLOT_PLAYER, UnicodeString(L"Benchmark"));
+	observer.setPlayerTemplate(PLAYERTEMPLATE_OBSERVER);
+	observer.setColor(-1);
+	observer.setStartPos(-1);
+	observer.setTeamNumber(-1);
+	TheSkirmishGameInfo->setSlot(0, observer);
+
+	Int numAI = TheGlobalData->m_autoSkirmishAI;
+	if (numAI > (Int)md->m_numPlayers)
+		numAI = md->m_numPlayers;
+	for (Int i = 1; i <= numAI; ++i)
+	{
+		GameSlot ai;
+		ai.setState(SLOT_BRUTAL_AI);	// "Hard" in the skirmish menu
+		ai.setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
+		ai.setColor(-1);
+		ai.setStartPos(-1);
+		ai.setTeamNumber(-1);	// free for all
+		TheSkirmishGameInfo->setSlot(i, ai);
+	}
+
+	UnsignedInt seed = TheGlobalData->m_autoSkirmishSeed ? (UnsignedInt)TheGlobalData->m_autoSkirmishSeed : GetTickCount();
+	TheSkirmishGameInfo->setSeed(seed);
+	TheSkirmishGameInfo->setMap(map);
+	TheSkirmishGameInfo->setMapCRC(md->m_CRC);
+	TheSkirmishGameInfo->setMapSize(md->m_filesize);
+	TheSkirmishGameInfo->setStartingCash(TheMultiplayerSettings->getDefaultStartingMoney());
+	TheSkirmishGameInfo->setSuperweaponRestriction(0);
+
+	TheWritableGlobalData->m_mapName = map;
+	TheSkirmishGameInfo->startGame(0);
+	InitRandom(seed);
+
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
+	msg->appendIntegerArgument(GAME_SKIRMISH);
+	msg->appendIntegerArgument(DIFFICULTY_NORMAL);
+	msg->appendIntegerArgument(0);
+	msg->appendIntegerArgument(1000);	// no FPS limit: record as fast as the PC can simulate
+	DEBUG_LOG(("autoSkirmish: %d AI on '%s', seed %u", numAI, map.str(), seed));
+	return TRUE;
+}

@@ -122,6 +122,10 @@ public:
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
 	// Run game without graphics, input or audio.
 	Bool m_headless;
+	AsciiString m_autoSkirmishMap; // ZHO -autoSkirmish (Zero Hour only; parsed here because CommandLine.cpp is shared)
+	Int m_autoSkirmishAI;
+	Int m_autoSkirmishMinutes;
+	Int m_autoSkirmishSeed;
 	Bool m_background; // ZHO -background: test mode that never takes focus, has no audio and runs next to other instances
 
 	Bool m_windowed;

@@ -123,6 +123,10 @@ public:
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
 	// Run game without graphics, input or audio.
 	Bool m_headless;
+	AsciiString m_autoSkirmishMap; // ZHO -autoSkirmish: start an all-AI skirmish on this map (local player observes), for benchmark replays
+	Int m_autoSkirmishAI;          // number of AI players (1-7)
+	Int m_autoSkirmishMinutes;     // quit after this much game time (0 = play until the game ends)
+	Int m_autoSkirmishSeed;        // game seed (0 = use the tick count)
 	Bool m_background; // ZHO -background: test mode that never takes focus, has no audio and runs next to other instances
 
 	Bool m_windowed;

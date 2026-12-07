@@ -693,8 +693,17 @@ void GameEngine::init()
 		// load the initial shell screen
 		//TheShell->push( "Menus/MainMenu.wnd" );
 
+		// ZHO -autoSkirmish: all-AI game for benchmark replays, without the shell
+		if (TheGlobalData->m_autoSkirmishMap.isNotEmpty())
+		{
+			extern Bool StartAutoSkirmish();
+			TheWritableGlobalData->m_shellMapOn = FALSE;
+			TheWritableGlobalData->m_playIntro = FALSE;
+			if (!StartAutoSkirmish())
+				m_quitting = TRUE;
+		}
 		// This allows us to run a map from the command line
-		if (TheGlobalData->m_initialFile.isEmpty() == FALSE)
+		else if (TheGlobalData->m_initialFile.isEmpty() == FALSE)
 		{
 			AsciiString fname = TheGlobalData->m_initialFile;
 			fname.toLower();
@@ -934,6 +943,29 @@ void GameEngine::execute()
 		}
 
 		{
+
+			// ZHO -autoSkirmish: stop after the requested game time and quit, so the replay is closed and
+			// complete. Also quit when the game ended by itself (one AI left, back to the shell/score screen).
+			if (TheGlobalData->m_autoSkirmishMap.isNotEmpty())
+			{
+				static Bool s_autoSkirmishStarted = FALSE;
+				if (TheGameLogic->isInGame() && !TheGameLogic->isLoadingMap())
+				{
+					s_autoSkirmishStarted = TRUE;
+					const UnsignedInt endFrame = (UnsignedInt)TheGlobalData->m_autoSkirmishMinutes * 60 * LOGICFRAMES_PER_SECOND;
+					if (endFrame > 0 && TheGameLogic->getFrame() >= endFrame)
+					{
+						if (TheRecorder->getMode() == RECORDERMODETYPE_RECORD)
+							TheRecorder->stopRecording();
+						TheGameLogic->clearGameData();
+						TheGameEngine->setQuitting(TRUE);
+					}
+				}
+				else if (s_autoSkirmishStarted)
+				{
+					TheGameEngine->setQuitting(TRUE);
+				}
+			}
 
 #if defined(RTS_DEBUG)
 			{
