@@ -261,8 +261,9 @@ static BOOL sink_put(sink *s, const void *p, DWORD n)
     return TRUE;
 }
 
-/* GET url into s; FALSE on any failure (logged). timeout_ms: for each of resolve/connect/send/receive */
-static BOOL http_get(const char *url, sink *s, int timeout_ms)
+/* GET url into s; FALSE on any failure (logged). timeout_ms: for each of resolve/connect/send/receive.
+ * range: NULL, or a Range value ("bytes=10-99", "bytes=-64"); then only 206 counts (a server without ranges: FALSE) */
+static BOOL http_req(const char *url, sink *s, int timeout_ms, const char *range)
 {
     wchar_t wurl[2048];
     if (!MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 2048)) return FALSE;
@@ -282,11 +283,14 @@ static BOOL http_get(const char *url, sink *s, int timeout_ms)
     HINTERNET con = WinHttpConnect(ses, host, uc.nPort, 0);
     HINTERNET req = con ? WinHttpOpenRequest(con, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                              https ? WINHTTP_FLAG_SECURE : 0) : NULL;
-    if (req && WinHttpSendRequest(req, L"Accept: application/vnd.github+json, application/octet-stream\r\n", (DWORD)-1, NULL, 0, 0, 0)
+    wchar_t hdr[256];
+    if (range) swprintf(hdr, 256, L"Accept: application/octet-stream\r\nRange: %hs\r\n", range);
+    else wcscpy(hdr, L"Accept: application/vnd.github+json, application/octet-stream\r\n");
+    if (req && WinHttpSendRequest(req, hdr, (DWORD)-1, NULL, 0, 0, 0)
         && WinHttpReceiveResponse(req, NULL)) {
         DWORD code = 0, cl = sizeof code;
         WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &cl, NULL);
-        if (code == 200) {
+        if (code == (range ? 206u : 200u)) {
             ok = TRUE;
             uint8_t buf[16384];
             for (;;) {
@@ -302,6 +306,8 @@ static BOOL http_get(const char *url, sink *s, int timeout_ms)
     WinHttpCloseHandle(ses);
     return ok;
 }
+
+static BOOL http_get(const char *url, sink *s, int timeout_ms) { return http_req(url, s, timeout_ms, NULL); }
 
 /* ------------------------------------------------------------------------------------- self-update */
 
@@ -403,6 +409,207 @@ static BOOL update_pak_ok(const char *path, const char *version)
     return ok;
 }
 
+/* ---------------------------------------------------------------------------- incremental update */
+
+/* Every pak carries ZHO_PAK_MANIFEST (zhopak.h): the SHA-256 of each file. A launcher that has the previous
+ * version (this exe, or a kept update) rebuilds the new release's pak byte for byte: the files whose hash did
+ * not change are copied from what it has, only the others are fetched (HTTP Range requests on the release
+ * asset). The result is checked against GitHub's SHA-256 of the whole asset, as a full download would be. */
+typedef struct { char hex[65]; uint64_t size; char *name; } man_line;
+typedef struct { man_line *l; uint32_t n; } manifest;
+
+static void man_free(manifest *m)
+{
+    for (uint32_t i = 0; i < m->n; i++) free(m->l[i].name);
+    free(m->l); memset(m, 0, sizeof *m);
+}
+
+static BOOL man_parse(const char *txt, size_t len, manifest *m)
+{
+    memset(m, 0, sizeof *m);
+    uint32_t cap = 0;
+    const char *p = txt, *end = txt + len;
+    while (p < end) {
+        const char *eol = memchr(p, '\n', (size_t)(end - p)); if (!eol) eol = end;
+        const char *t1 = memchr(p, '\t', (size_t)(eol - p));
+        const char *t2 = t1 ? memchr(t1 + 1, '\t', (size_t)(eol - t1 - 1)) : NULL;
+        if (t1 && t2 && t1 - p == 64) {
+            if (m->n == cap) {
+                cap = cap ? cap * 2 : 256;
+                man_line *x = realloc(m->l, cap * sizeof *x); if (!x) { man_free(m); return FALSE; }
+                m->l = x;
+            }
+            man_line *L = &m->l[m->n];
+            memcpy(L->hex, p, 64); L->hex[64] = 0;
+            L->size = _strtoui64(t1 + 1, NULL, 10);
+            size_t nl_ = (size_t)(eol - t2 - 1);
+            if (!(L->name = malloc(nl_ + 1))) { man_free(m); return FALSE; }
+            memcpy(L->name, t2 + 1, nl_); L->name[nl_] = 0;
+            m->n++;
+        }
+        p = eol + 1;
+    }
+    return m->n > 0;
+}
+
+static const man_line *man_find(const manifest *m, const char *name)
+{
+    for (uint32_t i = 0; i < m->n; i++) if (!_stricmp(m->l[i].name, name)) return &m->l[i];
+    return NULL;
+}
+
+static BOOL pak_manifest(const pak *p, manifest *m)
+{
+    int k = pak_find(p, ZHO_PAK_MANIFEST);
+    if (k < 0 || p->ent[k].size == 0 || p->ent[k].size > (64u << 20)) return FALSE;
+    char *b = malloc((size_t)p->ent[k].size);
+    BOOL ok = b && pak_read(p, p->ent[k].data_off, b, (DWORD)p->ent[k].size) && man_parse(b, (size_t)p->ent[k].size, m);
+    free(b);
+    return ok;
+}
+
+static BOOL range_get(const char *url, uint64_t from, uint64_t len, sink *s)
+{
+    char r[64]; snprintf(r, sizeof r, "bytes=%llu-%llu", (unsigned long long)from, (unsigned long long)(from + len - 1));
+    return http_req(url, s, 20000, r) && s->len == len;
+}
+
+static BOOL sha256_hex(BCRYPT_HASH_HANDLE h, char hex[65])
+{
+    uint8_t d[32];
+    if (BCryptFinishHash(h, d, 32, 0)) return FALSE;
+    for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", d[i]);
+    return TRUE;
+}
+
+static BOOL file_sha256(const char *path, char hex[65])
+{
+    HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+    if (f == INVALID_HANDLE_VALUE) return FALSE;
+    BCRYPT_ALG_HANDLE alg = NULL; BCRYPT_HASH_HANDLE h = NULL;
+    uint8_t *buf = malloc(COPYBUF);
+    BOOL ok = buf && !BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0) && !BCryptCreateHash(alg, &h, NULL, 0, NULL, 0, 0);
+    for (DWORD got = 0; ok; ) {
+        if (!ReadFile(f, buf, COPYBUF, &got, NULL)) { ok = FALSE; break; }
+        if (!got) break;
+        if (BCryptHashData(h, buf, got, 0)) ok = FALSE;
+    }
+    if (ok) ok = sha256_hex(h, hex);
+    if (h) BCryptDestroyHash(h);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    free(buf); CloseHandle(f);
+    return ok;
+}
+
+static const zho_pak_entry *g_inc_ent;
+static int inc_by_offset(const void *a, const void *b)
+{
+    uint64_t x = g_inc_ent[*(const uint32_t *)a].data_off, y = g_inc_ent[*(const uint32_t *)b].data_off;
+    return x < y ? -1 : x > y;
+}
+
+/* FALSE: not possible this way (no manifest here or there, no Range support, odd layout): download it all */
+static BOOL fetch_incremental(const char *url, const char *version, const char *base_path, const char *out_path,
+                              uint64_t *fetched, uint64_t *total)
+{
+    BOOL ok = FALSE;
+    pak base; memset(&base, 0, sizeof base);
+    manifest bm = { 0 }, rm = { 0 };
+    sink fs = { 0 }, tb = { 0 }, nm = { 0 }, mf = { 0 };
+    uint32_t *order = NULL;
+    uint8_t *buf = NULL;
+    HANDLE out = INVALID_HANDLE_VALUE;
+    BCRYPT_ALG_HANDLE alg = NULL;
+    *fetched = *total = 0;
+
+    if (!pak_open(&base, base_path) || !pak_manifest(&base, &bm)) { logf_("update: %s has no manifest", base_path); goto done; }
+    zho_pak_footer ft;
+    fs.limit = sizeof ft;
+    char r[32]; snprintf(r, sizeof r, "bytes=-%u", (unsigned)sizeof ft);
+    if (!http_req(url, &fs, 20000, r) || fs.len != sizeof ft) { logf_("update: the server sends no parts"); goto done; }
+    memcpy(&ft, fs.data, sizeof ft);
+    ft.version[sizeof ft.version - 1] = 0;
+    if (memcmp(ft.magic, ZHO_PAK_MAGIC, 8) || strcmp(ft.version, version) || ft.stub_size || !ft.count || ft.count > 100000) {
+        logf_("update: the release's pak is not what it should be"); goto done;
+    }
+    uint64_t tsize = (uint64_t)ft.count * sizeof(zho_pak_entry);
+    *total = ft.entries + tsize + sizeof ft;
+    tb.limit = (size_t)tsize;
+    if (!range_get(url, ft.entries, tsize, &tb)) goto done;
+    const zho_pak_entry *ent = (const zho_pak_entry *)tb.data;
+    uint64_t names_at = ft.entries;
+    for (uint32_t i = 0; i < ft.count; i++) if (ent[i].name_off < names_at) names_at = ent[i].name_off;
+    if (ft.entries - names_at > (16u << 20)) goto done;
+    nm.limit = (size_t)(ft.entries - names_at);
+    if (nm.limit && !range_get(url, names_at, ft.entries - names_at, &nm)) goto done;
+
+    /* the layout zhopack writes: data blocks back to back from 0, then the names */
+    if (!(order = malloc(ft.count * sizeof *order))) goto done;
+    for (uint32_t i = 0; i < ft.count; i++) {
+        order[i] = i;
+        if (ent[i].name_len == 0 || ent[i].name_len >= MAX_PATH || ent[i].name_off < names_at || ent[i].name_off + ent[i].name_len > ft.entries) goto done;
+    }
+    g_inc_ent = ent;
+    qsort(order, ft.count, sizeof *order, inc_by_offset);
+    uint64_t at = 0;
+    for (uint32_t i = 0; i < ft.count; i++) { if (ent[order[i]].data_off != at) goto done; at += ent[order[i]].size; }
+    if (at != names_at) goto done;
+
+    int mi = -1;
+    for (uint32_t i = 0; i < ft.count; i++) {
+        const char *n = (const char *)nm.data + (ent[i].name_off - names_at);
+        if (ent[i].name_len == strlen(ZHO_PAK_MANIFEST) && !_strnicmp(n, ZHO_PAK_MANIFEST, ent[i].name_len)) mi = (int)i;
+    }
+    if (mi < 0 || ent[mi].size == 0 || ent[mi].size > (64u << 20)) { logf_("update: the release has no manifest"); goto done; }
+    mf.limit = (size_t)ent[mi].size;
+    if (!range_get(url, ent[mi].data_off, ent[mi].size, &mf) || !man_parse((const char *)mf.data, mf.len, &rm)) goto done;
+    *fetched = sizeof ft + tsize + nm.len + mf.len;
+
+    out = CreateFileA(out_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (out == INVALID_HANDLE_VALUE || !(buf = malloc(COPYBUF)) || BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0)) goto done;
+    uint32_t kept = 0, got = 0;
+    for (uint32_t o = 0; o < ft.count; o++) {
+        const zho_pak_entry *e = &ent[order[o]];
+        char name[MAX_PATH];
+        memcpy(name, (const char *)nm.data + (e->name_off - names_at), e->name_len); name[e->name_len] = 0;
+        DWORD w = 0;
+        if ((int)order[o] == mi) { if (!WriteFile(out, mf.data, (DWORD)mf.len, &w, NULL) || w != mf.len) goto done; continue; }
+        if (!e->size) continue;
+        const man_line *rl = man_find(&rm, name), *bl = man_find(&bm, name);
+        if (!rl || rl->size != e->size) { logf_("update: %s is not in the release's manifest", name); goto done; }
+        int bk = pak_find(&base, name);
+        if (bl && bk >= 0 && !strcmp(bl->hex, rl->hex) && base.ent[bk].size == e->size) {
+            for (uint64_t off = base.ent[bk].data_off, left = e->size; left; ) {
+                DWORD k = left > COPYBUF ? COPYBUF : (DWORD)left;
+                if (!pak_read(&base, off, buf, k) || !WriteFile(out, buf, k, &w, NULL) || w != k) goto done;
+                off += k; left -= k;
+            }
+            kept++;
+        } else {
+            sink d = { 0 }; d.file = out; d.limit = (size_t)e->size;
+            if (BCryptCreateHash(alg, &d.hash, NULL, 0, NULL, 0, 0)) goto done;
+            BOOL fine = range_get(url, e->data_off, e->size, &d);
+            char hex[65] = "";
+            if (fine) fine = sha256_hex(d.hash, hex) && !strcmp(hex, rl->hex);
+            BCryptDestroyHash(d.hash);
+            if (!fine) { logf_("update: fetching %s failed", name); goto done; }
+            *fetched += e->size; got++;
+        }
+    }
+    DWORD w = 0;
+    ok = (!nm.len || (WriteFile(out, nm.data, (DWORD)nm.len, &w, NULL) && w == nm.len))
+      && WriteFile(out, tb.data, (DWORD)tb.len, &w, NULL) && w == tb.len
+      && WriteFile(out, fs.data, (DWORD)fs.len, &w, NULL) && w == fs.len
+      && FlushFileBuffers(out);
+    if (ok) logf_("update: %u files kept, %u fetched", kept, got);
+done:
+    if (out != INVALID_HANDLE_VALUE) { CloseHandle(out); if (!ok) DeleteFileA(out_path); }
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    free(buf); free(order); free(fs.data); free(tb.data); free(nm.data); free(mf.data);
+    man_free(&bm); man_free(&rm); pak_close(&base);
+    return ok;
+}
+
 static int g_fetch_result;   /* 0 nothing new, 1 got one, -1 failed, -2 no answer */
 static release_asset g_rel;
 static volatile LONG g_downloading;
@@ -425,6 +632,20 @@ static DWORD WINAPI fetch_thread(void *arg)
     char tmp[MAX_PATH], dst[MAX_PATH];
     snprintf(tmp, sizeof tmp, "%s\\%s.%lu.tmp", g_upd_root, g_rel.version, GetCurrentProcessId());
     snprintf(dst, sizeof dst, "%s\\%s.pak", g_upd_root, g_rel.version);
+    /* first only what changed (needs a manifest in what we have and in the release, and a digest to check) */
+    const char *base = strcmp(have, g_own_ver) ? kept_path : g_self;
+    uint64_t fetched = 0, whole = 0;
+    if (g_rel.sha256[0] && fetch_incremental(g_rel.url, g_rel.version, base, tmp, &fetched, &whole)) {
+        char hex[65] = "";
+        if (file_sha256(tmp, hex) && !strcmp(hex, g_rel.sha256) && update_pak_ok(tmp, g_rel.version)
+            && MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING)) {
+            logf_("update: kept %s (fetched %.1f of %.1f MB)", dst, fetched / 1048576.0, whole / 1048576.0);
+            g_fetch_result = 1;
+            return 0;
+        }
+        logf_("update: the rebuilt pak does not match (SHA-256 %s), downloading it all", hex);
+        DeleteFileA(tmp);
+    }
     sink f = { 0 }; f.limit = MAX_UPDATE;
     f.file = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f.file == INVALID_HANDLE_VALUE) { logf_("update: cannot write %s", tmp); g_fetch_result = -1; return 0; }
