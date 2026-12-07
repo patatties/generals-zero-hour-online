@@ -236,6 +236,7 @@ GameLogic::GameLogic()
 	}
 
 	m_shouldValidateCRCs = FALSE;
+	m_outOfSyncSlots.clear();
 
 	m_startNewGame = FALSE;
 
@@ -407,6 +408,7 @@ void GameLogic::init()
 void GameLogic::reset()
 {
 	m_thingTemplateBuildableOverrides.clear();
+	m_outOfSyncSlots.clear();
 	m_controlBarOverrides.clear();
 
 	m_pauseFrame = 0;
@@ -2633,13 +2635,26 @@ void GameLogic::processCommandList( CommandList *list )
 	if (m_shouldValidateCRCs && !TheNetwork->sawCRCMismatch())
 	{
 		Bool sawCRCMismatch = FALSE;
+		Bool missingCRCs = FALSE;
 		Int numPlayers = 0;
 		DEBUG_ASSERTCRASH(TheNetwork, ("No Network!"));
 		if (TheNetwork)
 		{
+			// Mod: players already found out of sync are on their way out; ignore their CRCs.
+			if (!m_outOfSyncSlots.empty())
+			{
+				for (CachedCRCMap::iterator it = m_cachedCRCs.begin(); it != m_cachedCRCs.end(); )
+				{
+					if (m_outOfSyncSlots.count(ThePlayerList->getSlotIndex(it->first)) > 0)
+						it = m_cachedCRCs.erase(it);
+					else
+						++it;
+				}
+			}
+
 			for (Int i=0; i<MAX_SLOTS; ++i)
 			{
-				if (TheNetwork->isPlayerConnected(i))
+				if (TheNetwork->isPlayerConnected(i) && m_outOfSyncSlots.count(i) == 0)
 					++numPlayers;
 			}
 
@@ -2647,6 +2662,7 @@ void GameLogic::processCommandList( CommandList *list )
 			{
 				DEBUG_CRASH(("Not enough CRCs!"));
 				sawCRCMismatch = TRUE;
+				missingCRCs = TRUE;
 			}
 			else
 			{
@@ -2690,9 +2706,8 @@ void GameLogic::processCommandList( CommandList *list )
 					player?player->getPlayerDisplayName().str():L"<NONE>", crcIt->second));
 			}
 #endif // DEBUG_LOGGING
-			TheNetwork->setSawCRCMismatch();
 
-			// Mod: tell the player which game state is the odd one out and leave a report next to the replay.
+			// Mod: work out which game state is the odd one out.
 			CachedCRCMap connectedCRCs;
 			for (CachedCRCMap::const_iterator crcIt = m_cachedCRCs.begin(); crcIt != m_cachedCRCs.end(); ++crcIt)
 			{
@@ -2702,18 +2717,37 @@ void GameLogic::processCommandList( CommandList *list )
 				connectedCRCs[crcIt->first] = crcIt->second;
 			}
 			const DesyncAnalysis analysis = DesyncReport_Analyze(connectedCRCs);
-			if (analysis.hasStrictMajority)
+
+			Player *localPlayer = ThePlayerList->getLocalPlayer();
+			CachedCRCMap::const_iterator localIt = localPlayer ? connectedCRCs.find(localPlayer->getPlayerIndex()) : connectedCRCs.end();
+			const Bool localInMajority = analysis.hasStrictMajority && localIt != connectedCRCs.end() && localIt->second == analysis.majorityCRC;
+
+			// Mod: when a strict majority (including us) agrees, only the players that differ drop out.
+			// Every client sees the same CRCs on the same frame, so the majority all reach this branch
+			// together and keep playing; the odd clients take the normal mismatch path below, show the
+			// mismatch window and leave the game through the regular quit, which the others see as a
+			// player leaving. The decision only affects CRC checking and UI, never the simulation.
+			const Bool dropOddPlayers = !missingCRCs && localInMajority;
+
+			for (CachedCRCMap::const_iterator crcIt = connectedCRCs.begin(); analysis.hasStrictMajority && crcIt != connectedCRCs.end(); ++crcIt)
 			{
-				for (CachedCRCMap::const_iterator crcIt = connectedCRCs.begin(); crcIt != connectedCRCs.end(); ++crcIt)
-				{
-					if (crcIt->second == analysis.majorityCRC)
-						continue;
-					Player *player = ThePlayerList->getNthPlayer(crcIt->first);
-					UnicodeString line(L"Out of sync: ");
-					line.concat(player ? player->getPlayerDisplayName() : UnicodeString(L"?"));
-					TheInGameUI->messageNoFormat(line);
-				}
+				if (crcIt->second == analysis.majorityCRC)
+					continue;
+				if (dropOddPlayers)
+					m_outOfSyncSlots.insert(ThePlayerList->getSlotIndex(crcIt->first));
+				Player *player = ThePlayerList->getNthPlayer(crcIt->first);
+				UnicodeString line(L"Out of sync: ");
+				line.concat(player ? player->getPlayerDisplayName() : UnicodeString(L"?"));
+				if (dropOddPlayers)
+					line.concat(L" (leaves the game, the match goes on)");
+				TheInGameUI->messageNoFormat(line);
 			}
+
+			if (!dropOddPlayers)
+			{
+				TheNetwork->setSawCRCMismatch();
+			}
+
 			const AsciiString reportPath = DesyncReport_Write(m_frame, connectedCRCs);
 			if (reportPath.isNotEmpty())
 			{
@@ -2728,7 +2762,6 @@ void GameLogic::processCommandList( CommandList *list )
 
 }
 
-// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 Bool GameLogic::isIntroMoviePlaying()
 {
