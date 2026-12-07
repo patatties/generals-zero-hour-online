@@ -85,6 +85,7 @@ set(GAMEENGINEDEVICE_SRC
     Include/Win32Device/Common/Win32GameEngine.h
     Include/Win32Device/Common/Win32LocalFile.h
     Include/Win32Device/Common/Win32LocalFileSystem.h
+    Include/Win32Device/Common/ZhoPak.h
     Include/Win32Device/GameClient/Win32DIKeyboard.h
     #Include/Win32Device/GameClient/Win32DIMouse.h
     Include/Win32Device/GameClient/Win32Mouse.h
@@ -184,6 +185,7 @@ set(GAMEENGINEDEVICE_SRC
     Source/Win32Device/Common/Win32GameEngine.cpp
     Source/Win32Device/Common/Win32LocalFile.cpp
     Source/Win32Device/Common/Win32LocalFileSystem.cpp
+    Source/Win32Device/Common/ZhoPak.cpp
     Source/Win32Device/GameClient/Win32DIKeyboard.cpp
     #Source/Win32Device/GameClient/Win32DIMouse.cpp
     Source/Win32Device/GameClient/Win32Mouse.cpp
@@ -207,6 +209,9 @@ target_sources(corei_gameenginedevice_private INTERFACE ${GAMEENGINEDEVICE_SRC})
 target_include_directories(corei_gameenginedevice_public INTERFACE
     Include
 )
+
+# Zero Hour Online: the one-file game's archive format (mod/pak/zhopak.h, shared with the launcher)
+target_include_directories(corei_gameenginedevice_private INTERFACE ${CMAKE_SOURCE_DIR}/../mod/pak)
 
 target_link_libraries(corei_gameenginedevice_private INTERFACE
     corei_always

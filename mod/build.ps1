@@ -1,14 +1,15 @@
 # Builds the Zero Hour exe from engine/ with MSVC x86 (VS 2022 Build Tools).
-# Build output goes outside OneDrive: %USERPROFILE%\GeneralsBuild\<preset>.
+# Build output goes outside OneDrive: %USERPROFILE%\GeneralsBuild\<preset> (or -BuildDir).
 param(
     [string]$Preset = 'win32',
     [string]$Config = 'Release',
-    [string]$Target = 'z_generals'
+    [string]$Target = 'z_generals',
+    [string]$BuildDir = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo   = Split-Path $PSScriptRoot -Parent
 $engine = Join-Path $repo 'engine'
-$build  = Join-Path $env:USERPROFILE "GeneralsBuild\$Preset"
+$build  = if ($BuildDir) { $BuildDir } else { Join-Path $env:USERPROFILE "GeneralsBuild\$Preset" }
 
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -latest -property installationPath
 if (-not $vs) { throw 'Visual Studio Build Tools not found' }

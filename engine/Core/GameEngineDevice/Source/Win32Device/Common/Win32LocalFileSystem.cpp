@@ -32,6 +32,7 @@
 #include "Common/PerfTimer.h"
 #include "Win32Device/Common/Win32LocalFileSystem.h"
 #include "Win32Device/Common/Win32LocalFile.h"
+#include "Win32Device/Common/ZhoPak.h"
 #include <io.h>
 
 Win32LocalFileSystem::Win32LocalFileSystem() : LocalFileSystem()
@@ -49,6 +50,14 @@ File * Win32LocalFileSystem::openFile(const Char *filename, Int access, size_t b
 	// sanity check
 	if (*filename == '\0') {
 		return nullptr;
+	}
+
+	// Zero Hour Online: the game's files are read straight from the one-file generals.exe
+	if (!(access & File::WRITE)) {
+		File *pakFile = ZhoPak::openFile(filename);
+		if (pakFile != nullptr) {
+			return pakFile;
+		}
 	}
 
 	if (access & File::WRITE) {
@@ -106,6 +115,7 @@ void Win32LocalFileSystem::update()
 
 void Win32LocalFileSystem::init()
 {
+	ZhoPak::init();
 }
 
 void Win32LocalFileSystem::reset()
@@ -116,6 +126,9 @@ void Win32LocalFileSystem::reset()
 Bool Win32LocalFileSystem::doesFileExist(const Char *filename) const
 {
 	//USE_PERF_TIMER(Win32LocalFileSystem_doesFileExist)
+	if (ZhoPak::doesFileExist(filename)) {
+		return TRUE;
+	}
 	if (_access(filename, 0) == 0) {
 		return TRUE;
 	}
@@ -127,6 +140,10 @@ void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDire
 {
 	AsciiString directory = originalDirectory;
 	directory.concat(currentDirectory);
+
+	// Zero Hour Online: this folder's files in the pak. The launcher creates the pak's folders in the run
+	// folder, so the disk search below still walks into the subfolders.
+	ZhoPak::addFilesInDirectory(directory, searchName, filenameList, FALSE);
 
 	AsciiString asciisearch = directory;
 	asciisearch.concat(searchName);
@@ -176,6 +193,10 @@ void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDire
 
 Bool Win32LocalFileSystem::getFileInfo(const AsciiString& filename, FileInfo *fileInfo) const
 {
+	if (ZhoPak::getFileInfo(filename, fileInfo)) {
+		return TRUE;
+	}
+
 	WIN32_FIND_DATA findData;
 	HANDLE findHandle = nullptr;
 	findHandle = FindFirstFile(filename.str(), &findData);

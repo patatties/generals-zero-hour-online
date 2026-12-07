@@ -1339,6 +1339,18 @@ UnsignedInt GlobalData::generateExeCRC()
 
 AsciiString GlobalData::BuildUserDataPathFromRegistry()
 {
+	// Zero Hour Online: the one-file generals.exe keeps everything in its own profile folder,
+	// Documents\My Games\Command and Conquer Generals Zero Hour\ (mod/launcher/launcher.c)
+	char zhoUserData[_MAX_PATH] = "";
+	DWORD zhoLength = GetEnvironmentVariableA("ZHO_USERDATA", zhoUserData, sizeof(zhoUserData));
+	if (zhoLength > 0 && zhoLength < sizeof(zhoUserData))
+	{
+		AsciiString path = zhoUserData;
+		if (!path.endsWith("\\"))
+			path.concat('\\');
+		return path;
+	}
+
 #if defined(_MSC_VER) && (_MSC_VER < 1300)
 	// VC6 lacks FOLDERID_Documents and KF_FLAG_DEFAULT
 	const GUID FOLDERID_Documents = { 0xFDD39AD0, 0x238F, 0x46AF, 0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7 };
