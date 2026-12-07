@@ -28,6 +28,8 @@
 // Description: LAN API Callbacks
 ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "GameNetwork/Steam/SteamService.h"
+#include "GameNetwork/Steam/SteamSocket.h"
 
 #include "WWLib/strtok_r.h"
 #include "Common/GameEngine.h"
@@ -196,6 +198,10 @@ void LANAPI::OnGameStartTimer( Int seconds )
 
 void LANAPI::OnGameStart()
 {
+	// Mod: a running game cannot be joined, so stop offering "Join game" to Steam friends.
+	if (SteamLAN_IsActive())
+		TheSteam->setHostingPresence(FALSE);
+
 	//DEBUG_LOG(("Map is '%s', preview is '%s'", m_currentGame->getMap().str(), GetPreviewFromMap(m_currentGame->getMap()).str()));
 	//DEBUG_LOG(("Map is '%s', INI is '%s'", m_currentGame->getMap().str(), GetINIFromMap(m_currentGame->getMap()).str()));
 
@@ -614,6 +620,10 @@ void LANAPI::OnGameCreate( ReturnType ret )
 
 		RequestLobbyLeave( false );
 		//RequestGameAnnounce(); // can't do this here, since we don't have a map set
+
+		// Mod: online over Steam, friends now see "Join game" for this game.
+		if (SteamLAN_IsActive())
+			TheSteam->setHostingPresence(TRUE);
 	}
 	else
 	{

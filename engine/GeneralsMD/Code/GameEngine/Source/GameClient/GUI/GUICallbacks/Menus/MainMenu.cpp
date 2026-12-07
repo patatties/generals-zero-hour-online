@@ -62,6 +62,8 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/Steam/SteamService.h"
+#include "GameNetwork/Steam/SteamSocket.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/ChallengeGenerals.h"
 
@@ -427,10 +429,46 @@ static void initLabelVersion()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Mod: shows why Online (Steam) cannot open. Returns TRUE when Steam is unavailable. */
+//-------------------------------------------------------------------------------------------------
+static Bool showSteamUnavailable()
+{
+	if (TheSteam != nullptr && TheSteam->isAvailable())
+		return FALSE;
+
+	UnicodeString body;
+	body.translate(TheSteam != nullptr ? TheSteam->getLastError() : AsciiString("Steam is not available"));
+	body.concat(L".\n\nStart Steam and log in to play online. Network (LAN) play still works without Steam.");
+	MessageBoxOk(UnicodeString(L"Online (Steam)"), body, nullptr);
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Mod: a Steam "Join game" arrived while we are in the main menu: open Online straight away. */
+//-------------------------------------------------------------------------------------------------
+static void checkSteamPendingJoin()
+{
+	if (TheSteam == nullptr || TheSteam->getPendingJoin() == 0 || buttonPushed || dontAllowTransitions)
+		return;
+	if (!TheSteam->isAvailable())
+	{
+		TheSteam->clearPendingJoin();
+		return;
+	}
+	buttonPushed = TRUE;
+	dontAllowTransitions = TRUE;
+	SteamLAN_SetActive(TRUE);
+	TheShell->push( "Menus/LanLobbyMenu.wnd" );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Initialize the main menu */
 //-------------------------------------------------------------------------------------------------
 void MainMenuInit( WindowLayout *layout, void *userData )
 {
+	// Mod: back in the main menu means out of Online (Steam) play.
+	SteamLAN_SetActive(FALSE);
+
 	TheWritableGlobalData->m_breakTheMovie = FALSE;
 
 	TheShell->showShellMap(TRUE);
@@ -821,6 +859,8 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 
 	if(dontAllowTransitions && TheTransitionHandler->isFinished())
 		dontAllowTransitions = FALSE;
+
+	checkSteamPendingJoin();
 
 	if(showLogo && dontAllowTransitions == FALSE)
 	{
@@ -1416,13 +1456,18 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				if(dontAllowTransitions)
 					break;
-				dontAllowTransitions = TRUE;
-				buttonPushed = TRUE;
-				dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
-				TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
-
-				StartPatchCheck();
-//				localAnimateWindowManager->reverseAnimateWindow();
+				// Mod: Online = internet play over Steam (GameSpy is gone). It uses the LAN screens,
+				// with a shared Steam room in place of the local network.
+				if (!showSteamUnavailable())
+				{
+					dontAllowTransitions = TRUE;
+					buttonPushed = TRUE;
+					dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
+					TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
+					SteamLAN_SetActive(TRUE);
+					TheShell->push( "Menus/LanLobbyMenu.wnd" );
+					TheScriptEngine->signalUIInteract(TheShellHookNames[SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED]);
+				}
 				dropDown = DROPDOWN_NONE;
 
 			}
@@ -1434,6 +1479,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				buttonPushed = TRUE;
 				dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
 				TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
+				SteamLAN_SetActive(FALSE);
 				TheShell->push( "Menus/LanLobbyMenu.wnd" );
 
 				TheScriptEngine->signalUIInteract(TheShellHookNames[SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED]);
