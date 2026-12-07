@@ -21,6 +21,8 @@
   `NetSocket`. Addressing stays IPv4 + port; non-IP backends (Steam) map peers onto virtual IPv4 addresses.
 - Netcode join check: the LAN/Direct Connect exe + INI CRC check (disabled for Zero Hour upstream) is on, so a
   player with another mod version, simulation build or INI data is refused in the lobby instead of desyncing.
+- Netcode: on a CRC mismatch with a strict majority (3+ players), only the players whose state differs leave
+  (through the normal mismatch window and exit); the majority keeps playing and ignores their CRCs.
 - Netcode desync diagnostics: on a CRC mismatch the game names the player whose game state differs from the
   majority and writes `Desync\Desync-<time>.txt` in the user data folder (version, exe/INI CRC, map, frame,
   CRC per player, replay name).
