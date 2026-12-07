@@ -23,12 +23,13 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Transport.h ///////////////////////////////////////////////////////////////
-// Transport layer - a thin layer around a UDP socket, with queues.
+// Transport layer - a thin layer around a datagram socket (NetSocket: UDP, Steam, ...), with queues.
 // Author: Matthew D. Campbell, July 2001
 
 #pragma once
 
-#include "GameNetwork/udp.h"
+#include "GameNetwork/udp.h"	// kept: other files get Winsock types through this header
+#include "GameNetwork/NetSocket.h"
 #include "GameNetwork/NetworkDefs.h"
 
 /**
@@ -45,8 +46,10 @@ public:
 	Transport();
 	~Transport();
 
-	Bool init( AsciiString ip, UnsignedShort port );
-	Bool init( UnsignedInt ip, UnsignedShort port );
+	/// Open the transport. The socket comes from NetSocket_Create(purpose), so the active backend
+	/// (plain UDP, or Steam when a Steam lobby installed its factory) is picked here.
+	Bool init( AsciiString ip, UnsignedShort port, NetSocketPurpose purpose = NETSOCKET_GAME );
+	Bool init( UnsignedInt ip, UnsignedShort port, NetSocketPurpose purpose = NETSOCKET_GAME );
 	void reset();
 	Bool update();									///< Call this once a GameEngine tick, regardless of whether the frame advances.
 
@@ -56,7 +59,10 @@ public:
 	Bool queueSend(UnsignedInt addr, UnsignedShort port, const UnsignedByte *buf, Int len /*,
 		NetMessageFlags flags, Int id */);				///< Queue a packet for sending to the specified address and port.  This will be sent on the next update() call.
 
-	Bool allowBroadcasts(Bool val) { if (!m_udpsock) return false; return (m_udpsock->AllowBroadcasts(val))?true:false; }
+	Bool allowBroadcasts(Bool val) { if (!m_socket) return false; return m_socket->allowBroadcasts(val); }
+
+	/// Name of the active backend ("UDP", "Steam", ...), or "none" before init().
+	const char *getBackendName() const { return m_socket ? m_socket->getName() : "none"; }
 
 	// Latency insertion and packet loss
 	void setLatency( Bool val ) { m_useLatency = val; }
@@ -79,8 +85,7 @@ public:
 
 	UnsignedShort m_port;
 private:
-	Bool m_winsockInit;
-	UDP *m_udpsock;
+	NetSocket *m_socket;
 
 	// Latency insertion and packet loss
 	Bool m_useLatency;
