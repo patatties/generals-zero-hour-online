@@ -16,6 +16,9 @@
   `zho-launcher.exe`), verifies GitHub's SHA-256 digest, keeps it in the profile's `update\`, runs it at once
   (`ZHO_PAK_OVERLAY`) and rewrites `generals.exe` in the background while the game runs (tested: 20 s for 2.7 GB on
   local disk). `mod/release-full.ps1 -Publish` publishes it; only the coordinator releases.
+- Netcode: one transport interface for LAN, Steam and other backends (`NetSocket`, see `docs/netcode.md`).
+  `Transport` keeps its queues, CRC, statistics and debug simulation; only the datagram I/O moved behind
+  `NetSocket`. Addressing stays IPv4 + port; non-IP backends (Steam) map peers onto virtual IPv4 addresses.
 - End result (user): Generals Zero Hour packed together into one .exe, delivered to
   `W:\Command and Conquer Generals ZH`. That exe holds EA data, so it is local only, never in the repo.
 - GitHub repo: public, `patatties/generals-zero-hour-online` (user). The mod source goes there; the packed exe only to W:.
