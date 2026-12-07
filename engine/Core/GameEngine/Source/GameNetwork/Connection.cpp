@@ -392,11 +392,11 @@ void Connection::addRoundTripSample(Real rtt) {
 	}
 
 	Real rto = m_srtt + 4.0f * m_rttVar;
-	if (rto < CONNECTION_MIN_RETRY_MS) {
-		rto = CONNECTION_MIN_RETRY_MS;
+	if (rto < (Real)CONNECTION_MIN_RETRY_MS) {
+		rto = (Real)CONNECTION_MIN_RETRY_MS;
 	}
-	if (rto > CONNECTION_MAX_RETRY_MS) {
-		rto = CONNECTION_MAX_RETRY_MS;
+	if (rto > (Real)CONNECTION_MAX_RETRY_MS) {
+		rto = (Real)CONNECTION_MAX_RETRY_MS;
 	}
 	m_retryTime = (time_t)rto;
 }
