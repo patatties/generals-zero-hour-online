@@ -53,6 +53,7 @@
 #include "Common/NameKeyGenerator.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Debug.h"
+#include "Common/BundledMaps.h"
 #include "Common/GameState.h"
 #include "Common/GameStateMap.h"
 #include "Common/Science.h"
@@ -657,6 +658,9 @@ void GameEngine::init()
 		// If this really needs to take place, please make sure that pressing cancel on the audio
 		// load music dialog will still cause the game to quit.
 		// m_quitting = FALSE;
+
+		// Zero Hour Online: copy the custom maps bundled in generals.exe into the Maps folder in user data, before the map cache scans it
+		InstallBundledMaps("BundledMaps\\", TheGlobalData->getPath_UserData());
 
 		// initialize the MapCache
 		TheMapCache = MSGNEW("GameEngineSubsystem") MapCache;
