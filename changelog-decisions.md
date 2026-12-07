@@ -1,6 +1,9 @@
 # Changelog and decisions
 
 ## 2026-12-07
+- Settings window: HD textures checkbox (Launcher.ini `HDTextures`, default on; `ZHO_HDTEX=1/0`), Effects list
+  (Options.ini `FXQuality` Classic/High/Ultra, default High, written only when changed); both greyed out until the
+  game exe has the string. Textures default to anisotropic 16x (written on Play when Options.ini has no TextureFilter).
 - Settings window, second version (Peter: all display settings there, and an Update button like GTA2 Manager):
   two columns; display mode Borderless (default, needs `ZHO_BORDERLESS` in the engine: `-win -xres -yres` of the
   chosen screen + `ZHO_BORDERLESS_RECT`) / Fullscreen / Window, screen, resolution (the screen's modes; written to
