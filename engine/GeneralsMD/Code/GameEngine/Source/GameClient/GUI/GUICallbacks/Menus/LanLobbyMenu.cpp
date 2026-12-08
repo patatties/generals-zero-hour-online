@@ -31,6 +31,8 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Lib/ZhoLog.h"
+
 #include "Common/crc.h"
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
@@ -1354,6 +1356,7 @@ static void mpSwitchSource(Bool steam)
 //-------------------------------------------------------------------------------------------------
 void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 {
+	ZHO_LOG(ZHO_LOG_NORMAL, ("lobby: init (%s)", SteamLAN_IsActive() ? "Online" : "LAN"));
 	LANnextScreen = nullptr;
 	LANbuttonPushed = false;
 	LANisShuttingDown = false;
@@ -1434,6 +1437,7 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	initSteamLobby();
 	mpApplySource();
+	ZHO_LOG(ZHO_LOG_NORMAL, ("lobby: ready, browser %s", GadgetListBoxGetNumColumns(listboxGames) >= MP_NUM_COLUMNS ? "on" : "classic"));
 	layout->hide(FALSE);
 	layout->bringForward();
 
@@ -1482,6 +1486,7 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 {
+	ZHO_LOG(ZHO_LOG_NORMAL, ("lobby: shutdown"));
 	LANPreferences prefs;
 	prefs["UserName"] = UnicodeStringToQuotedPrintable(GadgetTextEntryGetText( textEntryPlayerName ));
 	prefs.write();
