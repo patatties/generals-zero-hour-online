@@ -651,6 +651,9 @@ void DX8Wrapper::Zho_Fullscreen_Lost()
 {
 	if (ZhoFullscreenLost(Is_Windowed()))
 	{
+		// go on borderless on the same monitor: it still looks like fullscreen, and mouse capture and edge
+		// scrolling keep the fullscreen rules (GameClient/ZhoBorderless.h)
+		::SetEnvironmentVariableA("ZHO_BORDERLESS", "1");
 		bool ok = Set_Device_Resolution(-1, -1, -1, 1, true);
 		ZHO_LOG(ZHO_LOG_NORMAL, ("display: window mode %s", ok ? "ok" : "failed"));
 	}

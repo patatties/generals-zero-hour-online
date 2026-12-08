@@ -40,6 +40,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameClient/Display.h"
+#include "GameClient/ZhoBorderless.h"
 #include "GameClient/GameText.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Shell.h"
@@ -117,7 +118,7 @@ Bool LookAtTranslator::canScrollAtScreenEdge() const
 	if (!TheMouse->isCursorCaptured())
 		return false;
 
-	if (TheDisplay->getWindowed())
+	if (!ZhoIsFullscreenForInput()) // ZHO: borderless counts as fullscreen
 	{
 		if ((m_screenEdgeScrollMode & ScreenEdgeScrollMode_EnabledInWindowedApp) == 0)
 			return false;

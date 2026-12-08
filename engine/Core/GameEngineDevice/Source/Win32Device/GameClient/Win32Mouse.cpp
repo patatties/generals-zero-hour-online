@@ -35,6 +35,7 @@
 #include "GameClient/GameClient.h"
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "WinMain.h"
+#include "Lib/ZhoLog.h"
 
 
 // EXTERN /////////////////////////////////////////////////////////////////////////////////////////
@@ -456,6 +457,15 @@ void Win32Mouse::capture()
 	if (::ClipCursor(&rect))
 	{
 		onCursorCaptured(true);
+		// ZHO: log where the cursor is confined (game.log), once per new rectangle
+		static RECT s_logged = { 0, 0, 0, 0 };
+		static int s_count = 0;
+		if (!::EqualRect(&s_logged, &rect) && s_count < 8)
+		{
+			s_logged = rect;
+			++s_count;
+			ZHO_LOG(ZHO_LOG_NORMAL, ("mouse: cursor confined to %ld,%ld-%ld,%ld", rect.left, rect.top, rect.right, rect.bottom));
+		}
 	}
 
 }
