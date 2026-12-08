@@ -43,6 +43,9 @@ FramePacer::FramePacer()
 	m_enableLogicTimeScale = FALSE;
 	m_isTimeFrozen = FALSE;
 	m_isGameHalted = FALSE;
+	m_maxRenderFPS = 0;
+	m_decoupledRenderFps = FALSE;
+	m_renderInterpolation = FALSE;
 }
 
 FramePacer::~FramePacer()
@@ -103,7 +106,7 @@ Bool FramePacer::isFramesPerSecondLimitEnabled() const
 	return m_enableFpsLimit;
 }
 
-Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
+Bool FramePacer::isGameSpeedLimitEnabled() const
 {
 	Bool allowFpsLimit = true;
 
@@ -127,9 +130,92 @@ Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
 	return allowFpsLimit;
 }
 
+Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
+{
+	if (m_decoupledRenderFps)
+	{
+		// GZHO @feature The render rate has its own limit. Fast forward modes still uncap it,
+		// because they advance the logic once per render update.
+		if (!isFramesPerSecondLimitEnabled() || getMaxRenderFps() >= (Int)RenderFpsPreset::UncappedFpsValue)
+			return false;
+
+		if (TheTacticalView != nullptr && (TheTacticalView->getTimeMultiplier() > 1 || TheScriptEngine->isTimeFast()))
+			return false;
+
+		if (TheGameLogic != nullptr)
+		{
+#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+			if (!TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode)
+				return false;
+#else
+			if (!TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame())
+				return false;
+#endif
+		}
+
+		return true;
+	}
+
+	return isGameSpeedLimitEnabled();
+}
+
 Int FramePacer::getActualFramesPerSecondLimit() const
 {
-	return isActualFramesPerSecondLimitEnabled() ? getFramesPerSecondLimit() : RenderFpsPreset::UncappedFpsValue;
+	if (!isActualFramesPerSecondLimitEnabled())
+		return RenderFpsPreset::UncappedFpsValue;
+
+	return m_decoupledRenderFps ? getMaxRenderFps() : getFramesPerSecondLimit();
+}
+
+void FramePacer::enableDecoupledRenderFps( Bool enable )
+{
+	m_decoupledRenderFps = enable;
+}
+
+Bool FramePacer::isDecoupledRenderFpsEnabled() const
+{
+	return m_decoupledRenderFps;
+}
+
+void FramePacer::setMaxRenderFps( Int fps )
+{
+	m_maxRenderFPS = max(0, fps);
+}
+
+Int FramePacer::getMaxRenderFps() const
+{
+	if (m_maxRenderFPS <= 0)
+		return getDisplayRefreshRate();
+
+	return m_maxRenderFPS;
+}
+
+void FramePacer::enableRenderInterpolation( Bool enable )
+{
+	m_renderInterpolation = enable;
+}
+
+Bool FramePacer::isRenderInterpolationEnabled() const
+{
+	return m_renderInterpolation;
+}
+
+Int FramePacer::getDisplayRefreshRate()
+{
+	static Int s_refreshRate = 0;
+	if (s_refreshRate == 0)
+	{
+		DEVMODEA mode;
+		memset(&mode, 0, sizeof(mode));
+		mode.dmSize = sizeof(mode);
+		s_refreshRate = 60;
+		// A refresh rate of 0 or 1 means the hardware default.
+		if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
+		{
+			s_refreshRate = (Int)mode.dmDisplayFrequency;
+		}
+	}
+	return s_refreshRate;
 }
 
 Real FramePacer::getUpdateTime()  const
@@ -209,6 +295,12 @@ Int FramePacer::getActualLogicTimeScaleFps(LogicTimeQueryFlags flags) const
 	if (isLogicTimeScaleEnabled())
 	{
 		return getLogicTimeScaleFps();
+	}
+
+	if (m_decoupledRenderFps)
+	{
+		// GZHO @feature The fps limit is the game speed. Without it the logic runs as fast as the render update.
+		return isGameSpeedLimitEnabled() ? getFramesPerSecondLimit() : (Int)RenderFpsPreset::UncappedFpsValue;
 	}
 
 	// Returns uncapped value to align with the render update as per the original game behavior.

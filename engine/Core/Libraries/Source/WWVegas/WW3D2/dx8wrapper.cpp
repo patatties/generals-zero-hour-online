@@ -48,6 +48,8 @@
 #endif
 
 #include "dx8wrapper.h"
+#include "Lib/ZhoLog.h"
+#include <stdio.h>
 #include "dx8fvf.h"
 #include "dx8vertexbuffer.h"
 #include "dx8indexbuffer.h"
@@ -94,6 +96,9 @@ DX8FrameStatistics DX8Wrapper::FrameStatistics;
 static DX8FrameStatistics LastFrameStatistics;
 
 bool DX8Wrapper_IsWindowed = true;
+
+// ZHO -background: the window stays where WinMain put it (off-screen) and is never activated
+bool DX8Wrapper_BackgroundWindow = false;
 
 // FPU_PRESERVE
 int DX8Wrapper_PreserveFPU = 0;
@@ -619,6 +624,38 @@ bool DX8Wrapper::Create_Device()
 	return true;
 }
 
+// Zero Hour Online: fullscreen that never sticks. On some PCs (several monitors, overlays, Windows 11) every Present
+// after a Reset loses the device again: the mode switches back and forth a few times a second, the game runs at
+// 3 frames a second behind the load screen and is never seen. After this many resets without one good frame
+// the game goes on in a window (logged in game.log).
+static int ZhoResetsWithoutFrame = 0;
+static const int ZHO_RESETS_BEFORE_WINDOW = 8;
+
+static void ZhoFullscreenGood()
+{
+	ZhoResetsWithoutFrame = 0;
+}
+
+// Counts a reset; true once, when the game should give up on exclusive fullscreen.
+static bool ZhoFullscreenLost(bool windowed)
+{
+	++ZhoResetsWithoutFrame;
+	ZHO_LOG(ZhoResetsWithoutFrame <= 3 ? ZHO_LOG_NORMAL : ZHO_LOG_DETAIL, ("display: device lost, reset %d without a good frame", ZhoResetsWithoutFrame));
+	if (ZhoResetsWithoutFrame != ZHO_RESETS_BEFORE_WINDOW || windowed)
+		return false;
+	ZHO_LOG(ZHO_LOG_NORMAL, ("display: fullscreen keeps getting lost, going on in a window (choose borderless or Windowed in the launcher to start that way)"));
+	return true;
+}
+
+void DX8Wrapper::Zho_Fullscreen_Lost()
+{
+	if (ZhoFullscreenLost(Is_Windowed()))
+	{
+		bool ok = Set_Device_Resolution(-1, -1, -1, 1, true);
+		ZHO_LOG(ZHO_LOG_NORMAL, ("display: window mode %s", ok ? "ok" : "failed"));
+	}
+}
+
 bool DX8Wrapper::Reset_Device(bool reload_assets)
 {
 	WWDEBUG_SAY(("Resetting device."));
@@ -889,8 +926,49 @@ void DX8Wrapper::Get_Format_Name(unsigned int format, StringClass *tex_format)
 		}
 }
 
+// Zero Hour Online borderless fullscreen: the launcher starts the game windowed (-win -xres -yres at the monitor's
+// size) with ZHO_BORDERLESS=1 and ZHO_BORDERLESS_RECT="left top right bottom" (the monitor's rectangle). The window
+// loses its frame and covers that monitor: it looks like fullscreen, but D3D stays windowed, so there are no
+// display mode switches and no lost device (alt-tab is instant). Without the rect: the monitor the window is on.
+static bool ZhoBorderless(HWND hwnd, int width, int height)
+{
+	char v[64] = "";
+	if (!GetEnvironmentVariableA("ZHO_BORDERLESS", v, sizeof(v)) || v[0] != '1')
+		return false;
+
+	RECT mon = { 0 };
+	if (!GetEnvironmentVariableA("ZHO_BORDERLESS_RECT", v, sizeof(v)) ||
+		sscanf(v, "%ld %ld %ld %ld", &mon.left, &mon.top, &mon.right, &mon.bottom) != 4 ||
+		mon.right <= mon.left || mon.bottom <= mon.top)
+	{
+		MONITORINFO mi = {sizeof(MONITORINFO)};
+		GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
+		mon = mi.rcMonitor;
+	}
+
+	// a frameless window: its client area is the whole window
+	::SetWindowLong(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE | WS_SYSMENU | WS_MINIMIZEBOX);
+	::SetWindowLong(hwnd, GWL_EXSTYLE, ::GetWindowLong(hwnd, GWL_EXSTYLE) & ~(WS_EX_TOPMOST | WS_EX_WINDOWEDGE | WS_EX_DLGMODALFRAME));
+
+	// The game maps mouse positions 1:1 onto its resolution, so the window is never stretched: at another
+	// resolution than the monitor's it sits in the middle of it.
+	const int mw = mon.right - mon.left, mh = mon.bottom - mon.top;
+	const int left = mon.left + (mw > width ? (mw - width) / 2 : 0);
+	const int top = mon.top + (mh > height ? (mh - height) / 2 : 0);
+	::SetWindowPos(hwnd, HWND_TOP, left, top, width, height, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+
+	static int logged = 0;
+	if (logged++ < 4)
+		ZHO_LOG(ZHO_LOG_NORMAL, ("display: borderless %dx%d at %d,%d on monitor %ld,%ld-%ld,%ld%s", width, height, left, top,
+			mon.left, mon.top, mon.right, mon.bottom, (mw == width && mh == height) ? "" : " (not the monitor's size)"));
+	return true;
+}
+
 void DX8Wrapper::Resize_And_Position_Window()
 {
+	if (IsWindowed && !DX8Wrapper_BackgroundWindow && ZhoBorderless(_Hwnd, ResolutionWidth, ResolutionHeight))
+		return;
+
 	// Get the current dimensions of the 'render area' of the window
 	RECT rect = { 0 };
 	::GetClientRect (_Hwnd, &rect);
@@ -911,7 +989,11 @@ void DX8Wrapper::Resize_And_Position_Window()
 		int height = rect.bottom-rect.top;
 
 		// Resize the window to fit this resolution
-		if (!IsWindowed)
+		if (DX8Wrapper_BackgroundWindow)
+		{
+			::SetWindowPos(_Hwnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+		}
+		else if (!IsWindowed)
 		{
 			::SetWindowPos(_Hwnd, HWND_TOPMOST, 0, 0, width, height, 0);
 
@@ -1701,6 +1783,7 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 #endif
 			IsDeviceLost=false;
 			FrameCount++;
+			ZhoFullscreenGood();
 		}
 		else {
 			IsDeviceLost=true;
@@ -1712,6 +1795,7 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 			if (hr==D3DERR_DEVICENOTRESET) {
 				WWDEBUG_SAY(("DX8Wrapper::End_Scene is resetting the device."));
 				Reset_Device();
+				Zho_Fullscreen_Lost();
 			}
 			else {
 				// Sleep it not active
@@ -1760,6 +1844,7 @@ void DX8Wrapper::Flip_To_Primary()
 				if (D3DERR_DEVICENOTRESET == hr) {
 					WWDEBUG_SAY(("DEVICENOTRESET"));
 					Reset_Device();
+					Zho_Fullscreen_Lost();
 					resetAttempts++;
 				}
 			} else {
@@ -1769,6 +1854,7 @@ void DX8Wrapper::Flip_To_Primary()
 				if (SUCCEEDED(hr)) {
 					IsDeviceLost=false;
 					FrameCount++;
+					ZhoFullscreenGood();
 					WWDEBUG_SAY(("Flip to primary succeeded %ld", FrameCount));
 				}
 				else {

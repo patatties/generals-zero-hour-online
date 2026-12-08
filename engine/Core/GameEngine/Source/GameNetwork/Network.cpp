@@ -39,6 +39,7 @@
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/udp.h"
 #include "GameNetwork/Transport.h"
+#include "GameNetwork/NetTest.h"
 #include "WWLib/strtok_r.h"
 #include "GameClient/Shell.h"
 #include "Common/CRCDebug.h"
@@ -372,6 +373,7 @@ void Network::setSawCRCMismatch()
 	TheScriptEngine->startEndGameTimer();
 
 	TheRecorder->logCRCMismatch();
+	NetTest_OnMismatch(TheGameLogic->getFrame());
 
 	// dump GameLogic random seed
 	DEBUG_LOG(("Latest frame for mismatch = %d GameLogic frame = %d",
@@ -653,8 +655,11 @@ void Network::processFrameSynchronizedNetCommand(NetCommandRef *msg) {
 void Network::processRunAheadCommand(NetRunAheadCommandMsg *msg) {
 	m_runAhead = msg->getRunAhead();
 	m_frameRate = msg->getFrameRate();
-	time_t frameGrouping = (1000 * m_runAhead) / m_frameRate; // number of miliseconds between packet sends
-	frameGrouping = frameGrouping / 2; // since we only want the latency for one way to be a factor.
+	// Mod: send at least twice per logic frame. The original grouped sends for (runAhead / 2) frames
+	// (up to ~166 ms at run-ahead 10), which added that much delay to every command on top of the
+	// network round trip. Bandwidth is no concern any more.
+	time_t frameGrouping = 1000 / (m_frameRate > 0 ? m_frameRate : 30); // one logic frame in ms
+	frameGrouping = frameGrouping / 2;
 //	DEBUG_LOG(("Network::processRunAheadCommand - trying to set frame grouping to %d.  run ahead = %d, m_frameRate = %d", frameGrouping, m_runAhead, m_frameRate));
 	if (frameGrouping < 1) {
 		frameGrouping = 1; // Having a value less than 1 doesn't make sense.

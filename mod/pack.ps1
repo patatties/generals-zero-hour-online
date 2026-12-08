@@ -1,0 +1,141 @@
+# Packs Zero Hour into ONE exe: the launcher (mod/launcher) with the whole game appended as a zho pak
+# (mod/pak/zhopak.h). Also writes the update pak zh-online-<version>.pak: only our own GPL files (game exe,
+# launcher), which mod/release-full.ps1 publishes on GitHub so every generals.exe updates itself.
+#
+# The full exe contains EA's game files: it is built OUTSIDE the repo (default %USERPROFILE%\GeneralsBuild\dist)
+# and never goes to GitHub.
+#
+#   .\mod\pack.ps1                                   (game exe from %USERPROFILE%\GeneralsBuild\win32)
+#   .\mod\pack.ps1 -GameDir <folder with generalszh.exe> -Out <dir> [-ExtractAll] [-SteamDir <ZH install>]
+#
+# -ExtractAll: for a game exe that cannot read the pak (no ZhoPak.cpp): the launcher writes the whole game to
+# Documents\My Games\Command and Conquer Generals Zero Hour\game once and runs it from there.
+param(
+    [string]$GameDir = '',
+    [string]$SteamDir = '',
+    [string]$Out = '',
+    [switch]$ExtractAll
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+$version = (Get-Content (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim()
+if (-not $GameDir) { $GameDir = Join-Path $env:USERPROFILE 'GeneralsBuild\win32\GeneralsMD\Release' }
+if (-not $Out) { $Out = Join-Path $env:USERPROFILE 'GeneralsBuild\dist' }
+New-Item -ItemType Directory -Force $Out | Out-Null
+$gameExe = Join-Path $GameDir 'generalszh.exe'
+if (-not (Test-Path $gameExe)) { throw "$gameExe not found: build first (mod\build.ps1)" }
+
+# ---- the Zero Hour install (Steam): EA's files come from there, read only
+function Find-ZeroHour {
+    $roots = @()
+    $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+    if ($steam) {
+        $roots += $steam
+        $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
+        if (Test-Path $vdf) { $roots += (Select-String -Path $vdf -Pattern '"path"\s+"([^"]+)"' | ForEach-Object { $_.Matches[0].Groups[1].Value -replace '\\\\', '\' }) }
+    }
+    $roots += "${env:ProgramFiles(x86)}\Steam"
+    foreach ($r in $roots | Select-Object -Unique) {
+        $d = Join-Path $r 'steamapps\common\Command & Conquer Generals - Zero Hour'
+        if (Test-Path (Join-Path $d 'INIZH.big')) { return $d }
+    }
+    $reg = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Electronic Arts\EA Games\Command and Conquer Generals Zero Hour' -ErrorAction SilentlyContinue).installpath
+    if ($reg -and (Test-Path (Join-Path $reg 'INIZH.big'))) { return $reg.TrimEnd('\') }
+    throw 'Zero Hour install not found: pass -SteamDir'
+}
+if (-not $SteamDir) { $SteamDir = Find-ZeroHour }
+$SteamDir = $SteamDir.TrimEnd('\')
+foreach ($need in 'INIZH.big', 'ZH_Generals\INI.big', 'mss32.dll', 'binkw32.dll') {
+    if (-not (Test-Path (Join-Path $SteamDir $need))) { throw "$SteamDir is not a complete Zero Hour install ($need missing)" }
+}
+"Zero Hour: $SteamDir"
+
+# ---- the tools (launcher, zhopack): llvm-mingw when there, else MSVC
+. (Join-Path $PSScriptRoot 'tools.ps1')
+$tools = Join-Path $Out 'tools'
+Build-ZhoTools -Repo $repo -Version $version -OutDir $tools
+$launcher = Join-Path $tools 'launcher.exe'
+$zhopack = Join-Path $tools 'zhopack.exe'
+
+# ---- the file list: "<flags>\t<source>\t<name in the pak>"
+$F_EXTRACT = 1; $F_MOD = 2; $F_LAUNCHER = 4   # zhopak.h entry flags
+$lines = New-Object System.Collections.Generic.List[string]
+$names = @{}
+function Add-File([int]$flags, [string]$src, [string]$name) {
+    $key = $name.ToLowerInvariant()
+    if ($names.ContainsKey($key)) { return }
+    $names[$key] = 1
+    $lines.Add("$flags`t$src`t$name")
+}
+function Add-Tree([int]$flags, [string]$dir, [string]$prefix, [string[]]$exclude = @()) {
+    if (-not (Test-Path $dir)) { return }
+    $base = (Resolve-Path $dir).Path.TrimEnd('\')
+    Get-ChildItem $base -Recurse -File | Sort-Object FullName | ForEach-Object {
+        $rel = $_.FullName.Substring($base.Length + 1)
+        foreach ($x in $exclude) { if ($rel -like $x) { return } }
+        Add-File $flags $_.FullName ($prefix + $rel)
+    }
+}
+
+# our files first (a name is taken once: ours win over EA's)
+Add-File ($F_EXTRACT -bor $F_MOD) $gameExe 'generalszh.exe'
+Get-ChildItem $GameDir -Filter *.dll -File -ErrorAction SilentlyContinue | ForEach-Object { Add-File ($F_EXTRACT -bor $F_MOD) $_.FullName $_.Name }
+
+# EA's programs and the files the game opens with Windows calls (not through its file system): as files
+foreach ($f in 'mss32.dll', 'binkw32.dll', 'Install_Final.bmp') { Add-File $F_EXTRACT (Join-Path $SteamDir $f) $f }
+Add-Tree $F_EXTRACT (Join-Path $SteamDir 'MSS') 'MSS\'
+
+# EA's data: read from the exe by the game (engine ZhoPak.cpp)
+$dataFlags = if ($ExtractAll) { $F_EXTRACT } else { 0 }
+# Only the archives Steam ships: tools such as GenPatcher leave extra ones (310_ExpandedLANLobbyMenu.big,
+# 990_DecalsZH.big, CustomContentMaps.big) that Steam keeps after a reinstall; they change the game.
+$vanillaBig = 'AudioEnglishZH', 'AudioZH', 'EnglishZH', 'gensecZH', 'INIZH', 'MapsZH', 'Music', 'MusicZH', 'PatchData',
+    'PatchINI', 'PatchWindow', 'PatchZH', 'ShadersZH', 'SpeechEnglishZH', 'SpeechZH', 'TerrainZH', 'TexturesZH',
+    'W3DEnglishZH', 'W3DZH', 'WindowZH' | ForEach-Object { "$_.big" }
+Get-ChildItem $SteamDir -Filter *.big -File | Sort-Object Name | ForEach-Object {
+    $lang = $_.Name -match '^(Audio|Speech|W3D)?(English|German|French|Spanish|Italian|Korean|Chinese|Brazilian|Polish)ZH\.big$'
+    if ($vanillaBig -contains $_.Name -or $lang) { Add-File $dataFlags $_.FullName $_.Name }
+    else { Write-Warning "not Zero Hour's own, left out: $($_.Name)" }
+}
+foreach ($f in 'langdata.dat') { if (Test-Path (Join-Path $SteamDir $f)) { Add-File $dataFlags (Join-Path $SteamDir $f) $f } }
+# Windows loads the mouse cursors itself (LoadCursorFromFile on data\cursors\*.ani, relative to the run folder)
+# and cannot read them from the pak: they go to disk, or the game has no mouse cursor at all.
+Add-Tree $F_EXTRACT (Join-Path $SteamDir 'Data\Cursors') 'Data\Cursors\'
+Add-Tree $dataFlags (Join-Path $SteamDir 'Data') 'Data\'
+# the original Generals' archives, which Zero Hour needs too, where Steam has them (the engine's recursive *.big search)
+Get-ChildItem (Join-Path $SteamDir 'ZH_Generals') -Filter *.big -File | Sort-Object Name | ForEach-Object { Add-File $dataFlags $_.FullName ('ZH_Generals\' + $_.Name) }
+Add-Tree $dataFlags (Join-Path $SteamDir 'ZH_Generals\Data') 'ZH_Generals\Data\'
+
+# custom maps bundled with the mod (mod/maps/fetch-maps.ps1 puts them in build\bundled-maps; the game
+# copies missing ones to the profile's Maps folder at start)
+Add-Tree $dataFlags (Join-Path $repo 'build\bundled-maps') 'BundledMaps\'
+# textures and models some bundled maps need (fetch-maps.ps1 converts them into build\bundled-art\Art\...);
+# the game reads them from the pak as Art\Terrain\..., Art\Textures\..., Art\W3D\...
+Add-Tree $dataFlags (Join-Path $repo 'build\bundled-art') ''
+# where the maps of the mapset come from (URLs + sha256, no map files): ours, so it also goes into the update pak.
+# An exe that updated itself downloads the maps of a newer mapset from there (engine MapDownloads.cpp).
+$mapSources = Join-Path $repo 'build\map-sources\maps.sources'
+if (Test-Path $mapSources) { Add-File $F_MOD $mapSources 'BundledMaps\maps.sources' }
+else { Write-Warning "no $mapSources (run mod\maps\fetch-maps.ps1): exes that update themselves will not download new maps" }
+
+$list = Join-Path $Out 'generals.list'
+[IO.File]::WriteAllLines($list, $lines)
+"$($lines.Count) files"
+
+# ---- the one-file game
+$full = Join-Path $Out 'generals.exe'
+$packArgs = @('pack', $full, $list, '--stub', $launcher, '--version', $version)
+if ($ExtractAll) { $packArgs += '--extract-all' }
+& $zhopack @packArgs
+if ($LASTEXITCODE) { throw 'zhopack failed (full exe)' }
+
+# ---- the update pak: our files only (+ the launcher), never EA's
+$ulines = New-Object System.Collections.Generic.List[string]
+foreach ($l in $lines) { $p = $l.Split("`t"); if ([int]$p[0] -band $F_MOD) { $ulines.Add($l) } }
+$ulines.Add("$($F_MOD -bor $F_LAUNCHER)`t$launcher`tzho-launcher.exe")
+$ulist = Join-Path $Out 'update.list'
+[IO.File]::WriteAllLines($ulist, $ulines)
+$upd = Join-Path $Out "zh-online-$version.pak"
+& $zhopack pack $upd $ulist --version $version
+if ($LASTEXITCODE) { throw 'zhopack failed (update pak)' }
+"built $full and $upd (version $version)"

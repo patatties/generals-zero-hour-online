@@ -392,6 +392,7 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 
 	m_locoInfo = nullptr;
 	m_physicsXform = nullptr;
+	m_renderInterp = nullptr;
 
 	// sanity
 	if( TheGameClient == nullptr || thingTemplate == nullptr )
@@ -570,6 +571,7 @@ Drawable::~Drawable()
 	m_locoInfo = nullptr;
 
 	delete m_physicsXform;
+	delete m_renderInterp;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1392,6 +1394,77 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 		mtx->Rotate_X( -interpRoll );
 		mtx->Rotate_Z( interpYaw );
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+// GZHO @feature Render interpolation. The logic moves objects 30 times per second. When the render
+// rate is higher, draw the transform between the previous and the current logic frame, at the phase
+// the render time has reached into the logic frame. Only the rendered matrix changes: the object and
+// everything the logic reads stay as they are, so this cannot affect determinism. It adds up to one
+// logic frame (33 ms) of visual latency.
+//-------------------------------------------------------------------------------------------------
+void Drawable::applyRenderInterpolation(Matrix3D* mtx)
+{
+	// Only drawables of logic objects move in logic steps. Client-only drawables already move per render update.
+	if (!TheFramePacer->isRenderInterpolationEnabled() || getObject() == nullptr)
+	{
+		if (m_renderInterp != nullptr)
+			m_renderInterp->m_syncTime = ~0u;
+		return;
+	}
+
+	if (m_renderInterp == nullptr)
+		m_renderInterp = new RenderInterpInfo;
+
+	RenderInterpInfo& info = *m_renderInterp;
+	const UnsignedInt syncTime = WW3D::Get_Sync_Time();
+
+	if (info.m_syncTime != syncTime)
+	{
+		// A new logic frame. If this drawable was not drawn in the previous one (new, off screen,
+		// hidden), there is no previous state to come from, so it snaps to the current one.
+		if (info.m_syncTime == WW3D::Get_Previous_Sync_Time())
+			info.m_prevMtx = info.m_currMtx;
+		else
+			info.m_prevMtx = *mtx;
+
+		info.m_syncTime = syncTime;
+	}
+
+	// Keep the newest logic transform, also when the logic moves the object outside of a logic update.
+	info.m_currMtx = *mtx;
+	info.m_drawOffset.zero();
+
+	const Real t = TheFramePacer->getLogicFramePhase();
+	if (t >= 1.0f)
+		return;
+
+	// Teleports, respawns and other jumps must not glide across the map.
+	const Real MAX_INTERPOLATION_DISTANCE = 100.0f;
+	const Vector3 delta = info.m_currMtx.Get_Translation() - info.m_prevMtx.Get_Translation();
+	if (delta.Length2() > MAX_INTERPOLATION_DISTANCE * MAX_INTERPOLATION_DISTANCE)
+	{
+		info.m_prevMtx = info.m_currMtx;
+		return;
+	}
+
+	Matrix3D::Lerp(info.m_prevMtx, info.m_currMtx, max(0.0f, t), *mtx);
+
+	const Vector3 drawn = mtx->Get_Translation();
+	const Vector3 logic = info.m_currMtx.Get_Translation();
+	info.m_drawOffset.set(drawn.X - logic.X, drawn.Y - logic.Y, drawn.Z - logic.Z);
+}
+
+//-------------------------------------------------------------------------------------------------
+void Drawable::addRenderInterpolationOffset(Coord3D& pos) const
+{
+	// Only valid when this drawable was drawn in the current render update of this logic frame.
+	if (m_renderInterp == nullptr || m_renderInterp->m_syncTime != WW3D::Get_Sync_Time())
+		return;
+
+	pos.x += m_renderInterp->m_drawOffset.x;
+	pos.y += m_renderInterp->m_drawOffset.y;
+	pos.z += m_renderInterp->m_drawOffset.z;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2627,6 +2700,10 @@ void Drawable::draw()
 
 	// call the database defined draw action method
 	Matrix3D transformMtx = *getTransformMatrix();
+
+	// GZHO @feature Draw the logic transform between the previous and the current logic frame.
+	applyRenderInterpolation(&transformMtx);
+
 	if (!isInstanceIdentity())
 	{
 #ifdef ALLOW_TEMPORARIES
@@ -2664,6 +2741,7 @@ static Bool computeHealthRegion( const Drawable *draw, IRegion2D& region )
 
 	Coord3D p;
 	obj->getHealthBoxPosition(p);
+	draw->addRenderInterpolationOffset(p); // GZHO
 	ICoord2D screenCenter;
 	if( !TheTacticalView->worldToScreen( &p, &screenCenter ) )
 		return FALSE;
@@ -2884,6 +2962,7 @@ void Drawable::drawAmmo( const IRegion2D *healthBarRegion )
 	pos.x += TheGlobalData->m_ammoPipWorldOffset.x;
 	pos.y += TheGlobalData->m_ammoPipWorldOffset.y;
 	pos.z += TheGlobalData->m_ammoPipWorldOffset.z + obj->getGeometryInfo().getMaxHeightAbovePosition();
+	addRenderInterpolationOffset(pos); // GZHO
 	if( !TheTacticalView->worldToScreen( &pos, &screenCenter ) )
 		return;
 
@@ -2951,6 +3030,7 @@ void Drawable::drawContained( const IRegion2D *healthBarRegion )
 	pos.x += TheGlobalData->m_containerPipWorldOffset.x;
 	pos.y += TheGlobalData->m_containerPipWorldOffset.y;
 	pos.z += TheGlobalData->m_containerPipWorldOffset.z + obj->getGeometryInfo().getMaxHeightAbovePosition();
+	addRenderInterpolationOffset(pos); // GZHO
 	if( !TheTacticalView->worldToScreen( &pos, &screenCenter ) )
 		return;
 
@@ -3132,6 +3212,7 @@ void Drawable::drawUIText()
 		Coord3D p;
 		ICoord2D screenCenter;
 		obj->getHealthBoxPosition(p);
+		addRenderInterpolationOffset(p); // GZHO
 		if( ! TheTacticalView->worldToScreen( &p, &screenCenter ) )
 			return;
 
@@ -3665,6 +3746,7 @@ void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 	ICoord2D screen;
 	Coord3D pos;
 	getDrawableGeometryInfo().getCenterPosition(*getPosition(), pos);
+	addRenderInterpolationOffset(pos); // GZHO
 
 	// convert drawable center position to screen coords
 	TheTacticalView->worldToScreen( &pos, &screen );
@@ -3692,6 +3774,7 @@ void Drawable::drawCaption( const IRegion2D *healthBarRegion )
 	ICoord2D screen;
 	Coord3D pos;
 	getDrawableGeometryInfo().getCenterPosition(*getPosition(), pos);
+	addRenderInterpolationOffset(pos); // GZHO
 
 	// convert drawable center position to screen coords
 	TheTacticalView->worldToScreen( &pos, &screen );
@@ -3754,6 +3837,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	Coord3D p;
 	ICoord2D screenCenter;
 	obj->getHealthBoxPosition(p);
+	addRenderInterpolationOffset(p); // GZHO
 	if( !TheTacticalView->worldToScreen( &p, &screenCenter ) )
 		return;
 

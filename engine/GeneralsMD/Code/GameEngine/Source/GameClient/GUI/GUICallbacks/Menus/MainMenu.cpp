@@ -50,6 +50,7 @@
 #include "GameClient/HeaderTemplate.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
+#include "GameNetwork/NetTest.h"
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
@@ -62,6 +63,8 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/Steam/SteamService.h"
+#include "GameNetwork/Steam/SteamSocket.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/ChallengeGenerals.h"
 
@@ -73,6 +76,8 @@
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
 
 #include "GameClient/InGameUI.h"
+
+#include "ZhoVersion.h"   // ZHO_MOD_VERSION, generated from mod/VERSION
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -424,6 +429,71 @@ static void initLabelVersion()
 			labelVersion->winHide( TRUE );
 		}
 	}
+
+	// Zero Hour Online: the mod's version, small in the bottom-left corner (for troubleshooting and tests).
+	// The vanilla MainMenu.wnd has no label for it, so it is made here.
+	if (parentMainMenu)
+	{
+		Int width = 0, height = 0;
+		parentMainMenu->winGetSize( &width, &height );
+		WinInstanceData instData;
+		instData.init();
+		instData.m_style = GWS_STATIC_TEXT;
+		TextData textData;
+		memset( &textData, 0, sizeof(textData) );
+		GameFont *font = TheWindowManager->winFindFont( "Arial", 10, FALSE );
+		GameWindow *label = TheWindowManager->gogoGadgetStaticText( parentMainMenu,
+			WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT | WIN_STATUS_NO_FOCUS,
+			6, height - 18, 420, 16, &instData, &textData, font, TRUE );
+		if (label)
+		{
+			label->winSetEnabledTextColors( GameMakeColor( 190, 190, 190, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+			AsciiString text;
+			text.format( "Zero Hour Online %s", ZHO_MOD_VERSION );
+			if (TheVersion)
+			{
+				text.concat( " (" );
+				text.concat( TheVersion->getAsciiGitShortHash() );
+				text.concat( ")" );
+			}
+			UnicodeString utext;
+			utext.translate( text );
+			GadgetStaticTextSetText( label, utext );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Mod: shows why Online (Steam) cannot open. Returns TRUE when Steam is unavailable. */
+//-------------------------------------------------------------------------------------------------
+static Bool showSteamUnavailable()
+{
+	if (TheSteam != nullptr && TheSteam->isAvailable())
+		return FALSE;
+
+	UnicodeString body;
+	body.translate(TheSteam != nullptr ? TheSteam->getLastError() : AsciiString("Steam is not available"));
+	body.concat(L".\n\nStart Steam and log in to play online. Network (LAN) play still works without Steam.");
+	MessageBoxOk(UnicodeString(L"Online (Steam)"), body, nullptr);
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Mod: a Steam "Join game" arrived while we are in the main menu: open Online straight away. */
+//-------------------------------------------------------------------------------------------------
+static void checkSteamPendingJoin()
+{
+	if (TheSteam == nullptr || TheSteam->getPendingJoin() == 0 || buttonPushed || dontAllowTransitions)
+		return;
+	if (!TheSteam->isAvailable())
+	{
+		TheSteam->clearPendingJoin();
+		return;
+	}
+	buttonPushed = TRUE;
+	dontAllowTransitions = TRUE;
+	SteamLAN_SetActive(TRUE);
+	TheShell->push( "Menus/LanLobbyMenu.wnd" );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -431,6 +501,9 @@ static void initLabelVersion()
 //-------------------------------------------------------------------------------------------------
 void MainMenuInit( WindowLayout *layout, void *userData )
 {
+	// Mod: back in the main menu means out of Online (Steam) play.
+	SteamLAN_SetActive(FALSE);
+
 	TheWritableGlobalData->m_breakTheMovie = FALSE;
 
 	TheShell->showShellMap(TRUE);
@@ -821,6 +894,11 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 
 	if(dontAllowTransitions && TheTransitionHandler->isFinished())
 		dontAllowTransitions = FALSE;
+
+	// ZHO: unattended network test goes straight to the LAN lobby.
+	if (!justEntered && !dontAllowTransitions && NetTest_IsActive())
+		NetTest_MainMenuUpdate();
+	checkSteamPendingJoin();
 
 	if(showLogo && dontAllowTransitions == FALSE)
 	{
@@ -1416,13 +1494,18 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				if(dontAllowTransitions)
 					break;
-				dontAllowTransitions = TRUE;
-				buttonPushed = TRUE;
-				dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
-				TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
-
-				StartPatchCheck();
-//				localAnimateWindowManager->reverseAnimateWindow();
+				// Mod: Online = internet play over Steam (GameSpy is gone). It uses the LAN screens,
+				// with a shared Steam room in place of the local network.
+				if (!showSteamUnavailable())
+				{
+					dontAllowTransitions = TRUE;
+					buttonPushed = TRUE;
+					dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
+					TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
+					SteamLAN_SetActive(TRUE);
+					TheShell->push( "Menus/LanLobbyMenu.wnd" );
+					TheScriptEngine->signalUIInteract(TheShellHookNames[SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED]);
+				}
 				dropDown = DROPDOWN_NONE;
 
 			}
@@ -1434,6 +1517,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				buttonPushed = TRUE;
 				dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
 				TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
+				SteamLAN_SetActive(FALSE);
 				TheShell->push( "Menus/LanLobbyMenu.wnd" );
 
 				TheScriptEngine->signalUIInteract(TheShellHookNames[SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED]);
