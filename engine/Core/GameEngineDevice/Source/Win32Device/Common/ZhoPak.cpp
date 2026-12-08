@@ -31,6 +31,7 @@
 #include "Common/File.h"
 #include "Common/RAMFile.h"
 #include "Win32Device/Common/ZhoPak.h"
+#include "Common/ZhoRealUnits.h"
 #include "Compression.h"
 
 #include "zhopak.h"   // mod/pak: the format, shared with the launcher
@@ -589,7 +590,9 @@ void ZhoPak::init()
 			char *end = strchr(p, ';');
 			if (end)
 				*end = 0;
-			if (*p)
+			if (*p && zhoIsRealUnitsPak(p) && !zhoRealUnits())
+				log("Real-units off (ZHO_REALISM/-realUnits): %s not mounted", p);
+			else if (*p)
 				mount(p, FALSE);
 			if (!end)
 				break;
@@ -597,6 +600,7 @@ void ZhoPak::init()
 		}
 	}
 	useHdTextures();
+	log("Real-units: %s", zhoRealUnits() ? "on" : "off");
 }
 
 Bool ZhoPak::isActive()

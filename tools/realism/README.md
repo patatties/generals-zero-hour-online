@@ -9,16 +9,31 @@ No model or texture is downloaded or copied. EA's files are only **read** at bui
 the bone table of the model being replaced. Generated `.w3d`, `.dds`, `.big` and `.pak` files never
 go into git; `build.ps1` makes them again.
 
-This is not part of `mod\pack.ps1` or the release yet. Load it locally only.
+## Real-units (the switch)
 
-## Build
+The pre-launcher has a checkbox **Real-units** (Launcher.ini `RealUnits`, default off). On, it starts the
+game with `ZHO_REALISM=1` and the game mounts `zh-content-realism.pak`; off (`ZHO_REALISM=0`), the game does
+not mount it at all and reads exactly the files it read before (engine `Common/ZhoRealUnits.h`, used by
+`ZhoPak.cpp` and `BIGFileSystem.cpp`; `zho-files.log` says `Real-units: on/off`). The launcher downloads the
+pak from the GitHub release "content" only while the switch is on. A normal install (no pre-launcher) uses
+`RealismMod.big` in the game folder only with `-realUnits` on the command line (or `ZHO_REALISM=1`).
+
+Test runs (`-background`) skip the pre-launcher: set `ZHO_REALISM=1` yourself (`stillshots.ps1` and
+`showcase.ps1` do).
+
+## Build and release
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Render
 powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Units f16 -Out %USERPROFILE%\GeneralsBuild\realism-f16 -Render
 ```
 
-`-Units` picks units from the table `$allUnits` in `build.ps1` (default: all); the packs then hold only those.
+The release builds it too: `mod\release-full.ps1` runs `build.ps1 -IfChanged` (it only bakes again when a script
+in `tools\realism` changed: `realism-source.txt` in the output holds their hash) and `mod\pack.ps1` copies
+`zh-content-realism.pak` next to `generals.exe` (`-RealismDir`, `-NoRealism`; a warning when it is missing or
+older than the scripts). From there it goes the way of every content pak: next to the exe on W:\ and to the
+GitHub release "content" with `-Publish`. `-Units abrams,f16` (the table `$allUnits`, default all) builds some units only (for trying; such a build
+is not stamped as the release's).
 
 Needs Blender 4.2 LTS, the OpenSAGE W3D plugin and Python 3.12 under `%USERPROFILE%\GeneralsBuild\tools`,
 and a Zero Hour install (found through Steam, or pass `-SteamDir`). Blender bakes with Cycles on the
@@ -30,8 +45,8 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | file | use |
 |---|---|
 | `out\Art\W3D\avleopard*.w3d`, `out\Art\Textures\RM_*.dds` | the loose files |
-| `RealismMod.big` | a normal Zero Hour install: put it in the game folder |
-| `zh-content-realism.pak` | the one-file `generals.exe`: put it next to the exe |
+| `RealismMod.big` | a normal Zero Hour install: put it in the game folder, start with `-realUnits` |
+| `zh-content-realism.pak` | the one-file `generals.exe`: `mod\pack.ps1` puts it next to the exe |
 | `renders\abrams_*.png` | turntable renders of the exported files (`-Render`) |
 | `out\build-report.txt`, `out\abrams.blend` | triangle counts; the scene, for inspection |
 | `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |

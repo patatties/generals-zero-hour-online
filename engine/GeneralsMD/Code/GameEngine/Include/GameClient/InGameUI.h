@@ -498,6 +498,9 @@ public:  // ********************************************************************
 
 	//Provides a global way to determine whether or not we can issue orders to what we have selected.
 	Bool areSelectedObjectsControllable() const;
+	// ZHO: formation drag (right-drag with ground units selected) and its slot preview.
+	Bool canFormationDrag() const;
+	void setFormationDragPreview( Bool on, const Coord3D *start = nullptr, const Coord3D *end = nullptr );
 	//Wrapper function that includes any non-attack canSelectedObjectsXXX checks.
 	Bool canSelectedObjectsNonAttackInteractWithObject( const Object *objectToInteractWith, SelectionRules rule ) const;
 	//Wrapper function that checks a specific action.
@@ -958,6 +961,10 @@ protected:
 	Bool												m_forceAttackMode;		///< are we in force attack mode?
 	Bool												m_forceMoveToMode;		///< are we in force move mode?
 	Bool												m_attackMoveToMode;	///< are we in attack move mode?
+	Bool												m_formationDragPreview;	///< ZHO: draw the formation drag slots
+	Coord3D											m_formationDragStart;
+	Coord3D											m_formationDragEnd;
+	void drawFormationDragPreview();
 	Bool												m_preferSelection;		///< the shift key has been depressed.
 
 	Bool												m_cameraRotatingLeft;

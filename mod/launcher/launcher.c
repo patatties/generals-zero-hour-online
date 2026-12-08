@@ -1181,7 +1181,8 @@ static void content_what(const char *leaf, char what[64])
  * files whose SHA-256 changed (fetch_incremental, base: the kept copy), and checked against GitHub's digest of
  * the whole asset. <kept>.sha256 holds the digest of what is kept, so an unchanged asset costs one API call.
  * A pak of the same name next to the exe wins (no download). Off like the self-update; the HD textures are not
- * downloaded while the pre-launcher's HD switch is off (ZHO_HDTEX=0). Test server: ZHO_CONTENT_URL (test mode). */
+ * downloaded while the pre-launcher's HD switch is off (ZHO_HDTEX=0), the realism models (zh-content-realism.pak)
+ * only while Real-units is on (ZHO_REALISM=1; the game mounts that pak only then too). Test server: ZHO_CONTENT_URL (test mode). */
 #define CONTENT_API "https://api.github.com/repos/patatties/generals-zero-hour-online/releases/tags/content"
 
 static void content_remote(const char *src_dir)
@@ -1217,6 +1218,7 @@ static void content_remote(const char *src_dir)
         snprintf(sp, sizeof sp, "%s\\%s", src_dir, leaf);
         if (src_dir[0] && file_exists(sp)) continue;   /* the one next to the exe is used */
         if (!_strnicmp(leaf + pl, "hdtex", 5) && env_is("ZHO_HDTEX", "0")) { logf_("content: %s: HD textures are off, not downloaded", leaf); continue; }
+        if (!_strnicmp(leaf + pl, "realism", 7) && !env_is("ZHO_REALISM", "1")) { logf_("content: %s: Real-units is off, not downloaded", leaf); continue; }
         if (!sha[0]) { logf_("content: %s has no digest on the server, skipped", leaf); continue; }
         snprintf(dst, sizeof dst, "%s\\%s", g_content, leaf);
         snprintf(side, sizeof side, "%s.sha256", dst);

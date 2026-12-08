@@ -1748,6 +1748,13 @@ void AIGroup::groupMoveToPosition( const Coord3D *pos, Bool addWaypoint, Command
 }
 
 //-------------------------------------------------------------------------------------------------
+/** ZHO: formation moves are a Zero Hour feature; Generals keeps the classic group move. */
+void AIGroup::groupMoveInFormation( const Coord3D *pos, CommandSourceType cmdSource, const Coord3D *, const Coord3D * )
+{
+	groupMoveToPosition( pos, false, cmdSource );
+}
+
+//-------------------------------------------------------------------------------------------------
 // AI Command Interface implementation for AIGroup
 //
 
