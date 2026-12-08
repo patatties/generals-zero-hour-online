@@ -238,6 +238,7 @@ static void status_close(void) { if (g_wnd) { DestroyWindow(g_wnd); g_wnd = NULL
 /* ------------------------------------------------------------------------------------------- http */
 
 static BOOL g_allow_http;   /* test servers (ZHO_UPDATE_URL in test mode) may be plain http */
+static uint64_t g_range_total;   /* the last 206 answer's whole-file size (Content-Range), 0: none */
 
 typedef struct { uint8_t *data; size_t len, cap; size_t limit; HANDLE file; BCRYPT_HASH_HANDLE hash; } sink;
 
@@ -266,7 +267,8 @@ static BOOL sink_put(sink *s, const void *p, DWORD n)
 }
 
 /* GET url into s; FALSE on any failure (logged). timeout_ms: for each of resolve/connect/send/receive.
- * range: NULL, or a Range value ("bytes=10-99", "bytes=-64"); then only 206 counts (a server without ranges: FALSE) */
+ * range: NULL, or a Range value ("bytes=10-99"; no suffix ranges: GitHub's CDN refuses them); then only 206 counts
+ * (a server without ranges: FALSE) and g_range_total is the file's size */
 static BOOL http_req(const char *url, sink *s, int timeout_ms, const char *range)
 {
     wchar_t wurl[2048];
@@ -296,6 +298,14 @@ static BOOL http_req(const char *url, sink *s, int timeout_ms, const char *range
         WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &cl, NULL);
         if (code == (range ? 206u : 200u)) {
             ok = TRUE;
+            if (range) {   /* "Content-Range: bytes 0-0/<size>": the whole file's size */
+                wchar_t cr[128]; DWORD crl = sizeof cr;
+                g_range_total = 0;
+                if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CUSTOM, L"Content-Range", cr, &crl, NULL)) {
+                    const wchar_t *sl = wcschr(cr, L'/');
+                    if (sl) g_range_total = _wcstoui64(sl + 1, NULL, 10);
+                }
+            }
             uint8_t buf[16384];
             for (;;) {
                 DWORD got = 0;
@@ -546,8 +556,15 @@ static BOOL fetch_incremental(const char *url, const char *version, const char *
         pak_close(&base); man_free(&bm);
     }
     zho_pak_footer ft;
+    /* the file's size first (byte 0, its Content-Range), then the footer at its end: GitHub's CDN refuses
+     * suffix ranges ("bytes=-64": 501 Unsupported client range), explicit ones it serves */
+    sink probe = { 0 }; probe.limit = 1;
+    BOOL sized = http_req(url, &probe, 20000, "bytes=0-0") && probe.len == 1 && g_range_total > sizeof ft;
+    uint64_t asset_size = g_range_total;
+    free(probe.data);
+    if (!sized) { logf_("update: the server sends no parts (or no size)"); goto done; }
     fs.limit = sizeof ft;
-    char r[32]; snprintf(r, sizeof r, "bytes=-%u", (unsigned)sizeof ft);
+    char r[64]; snprintf(r, sizeof r, "bytes=%llu-%llu", (unsigned long long)(asset_size - sizeof ft), (unsigned long long)(asset_size - 1));
     if (!http_req(url, &fs, 20000, r) || fs.len != sizeof ft) { logf_("update: the server sends no parts"); goto done; }
     memcpy(&ft, fs.data, sizeof ft);
     ft.version[sizeof ft.version - 1] = 0;
@@ -556,6 +573,7 @@ static BOOL fetch_incremental(const char *url, const char *version, const char *
     }
     uint64_t tsize = (uint64_t)ft.count * sizeof(zho_pak_entry);
     *total = ft.entries + tsize + sizeof ft;
+    if (*total != asset_size) { logf_("update: the release's pak has the wrong size"); goto done; }
     tb.limit = (size_t)tsize;
     if (!range_get(url, ft.entries, tsize, &tb)) goto done;
     const zho_pak_entry *ent = (const zho_pak_entry *)tb.data;
