@@ -1237,6 +1237,10 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();
 	TheWritableGlobalData->m_textureAnisotropyLevel = optionPref.getTextureAnisotropyLevel();
 
+	// GZHO @feature Full viewport, see OptionPreferences::getFullViewportEnabled.
+	if (optionPref.getFullViewportEnabled())
+		TheWritableGlobalData->m_viewportHeightScale = 1.0f;
+
 	Int val=optionPref.getGammaValue();
 	//generate a value between 0.6 and 2.0.
 	if (val < 50)

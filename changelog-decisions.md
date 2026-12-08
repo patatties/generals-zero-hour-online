@@ -1,5 +1,16 @@
 # Changelog and decisions
 
+## 2026-12-08 (world behind the control bar)
+- Peter (0.5.2, 3440x1440): black areas left and right of the control bar. Cause: the engine draws the world only
+  in the top 80% of the screen while the control bar is up (GlobalData `ViewportHeightScale` 0.8, made for the
+  800x600 bar that covered the whole bottom). Since anchored UI scaling the bar only covers the middle, so the
+  cut-off strip showed as black beside it.
+- Decision: the world is drawn on the whole screen and the bar is an overlay, like the Control Bar Pro addons
+  (GenTool) did. The bar's windows still take the clicks on the bar; clicks beside it go to the world. Same scale
+  and Hor+ width as before; the screen center (and so "jump to" targets) moves down by 10% of the screen height.
+  Options.ini `FullViewport = no` restores the old cut. When scrolled fully south, the last strip of the map can
+  sit behind the bar (maps have an unplayable border there, and GenTool users played this way for years).
+
 ## 2026-12-08 (1000-unit stress test, plan step 0)
 - Peter: the bar is AoE2 DE, smooth with ~1000 units, very stable in single and multiplayer.
 - `-autoSkirmishStress <n>`: at 1 s every player with a command center gets n units that attack-move as one

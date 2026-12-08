@@ -135,6 +135,7 @@ public:
 
 	Real getUIScale() const; ///< GZHO "UIScale" in percent, default 80: size of the menus and control bar compared to filling the screen height.
 	Bool getAnchoredUIScalingEnabled() const; ///< GZHO "AnchoredUIScaling", default yes: no stretched UI on wide displays.
+	Bool getFullViewportEnabled() const; ///< GZHO "FullViewport", default yes: the world is drawn behind and beside the control bar.
 	// GZHO @feature Render rate settings, stored in Options.ini.
 	Bool getDecoupledRenderFpsEnabled() const; ///< "DecoupledRenderFps", default yes.
 	Int getMaxRenderFps() const; ///< "MaxRenderFps", default 0 (display refresh rate), "uncapped" for no limit.
