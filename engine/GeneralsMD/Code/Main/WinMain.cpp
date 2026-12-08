@@ -925,6 +925,16 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
 		CommandLine::parseCommandLineForStartup();
 
+		// ZHO: exclusive fullscreen is gone (Peter, 2026-12-08). A start without -win (generalszh.exe started by hand,
+		// -fullscreen, an old Launcher.ini) runs borderless on the main screen, at that screen's size (W3DDisplay).
+		if (!TheGlobalData->m_windowed && !TheGlobalData->m_headless)
+		{
+			TheWritableGlobalData->m_windowed = TRUE;
+			SetEnvironmentVariableA("ZHO_BORDERLESS", "1");
+			SetEnvironmentVariableA("ZHO_BORDERLESS_FILL", "1");
+			ZHO_LOG(ZHO_LOG_NORMAL, ("start: fullscreen asked for, running borderless instead"));
+		}
+
 		{
 			char ver[32] = "?";
 			GetEnvironmentVariableA("ZHO_VERSION", ver, sizeof(ver));

@@ -861,6 +861,19 @@ void W3DDisplay::init()
 			{
 			case 0:
 			{
+				// ZHO: a start that asked for fullscreen runs borderless (WinMain): at the main screen's size
+				{
+					char fill[8] = "";
+					if (::GetEnvironmentVariableA("ZHO_BORDERLESS_FILL", fill, sizeof(fill)) > 0 && fill[0] == '1')
+					{
+						MONITORINFO mi = { sizeof(MONITORINFO) };
+						if (::GetMonitorInfo(::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTOPRIMARY), &mi))
+						{
+							TheWritableGlobalData->m_xResolution = mi.rcMonitor.right - mi.rcMonitor.left;
+							TheWritableGlobalData->m_yResolution = mi.rcMonitor.bottom - mi.rcMonitor.top;
+						}
+					}
+				}
 				// set our default width and height and bit depth
 				setWidth( TheGlobalData->m_xResolution );
 				setHeight( TheGlobalData->m_yResolution );

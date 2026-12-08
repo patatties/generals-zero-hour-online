@@ -25,7 +25,8 @@
  * What it gives the game:
  *   borderless  -win -xres W -yres H (the chosen screen's size) + ZHO_BORDERLESS=1 + ZHO_BORDERLESS_RECT="l t r b"
  *               (some PCs lose exclusive fullscreen several times a second: borderless never has it)
- *   fullscreen  Options.ini Resolution; window: -win + Options.ini Resolution
+ *   window      -win + Options.ini Resolution (exclusive fullscreen is no longer offered; an old "fullscreen"
+ *               setting becomes borderless, and the engine runs any start without -win borderless)
  *   arguments   -nologo (no intro movies; the EA logo is where some PCs hang), -noshellmap
  *   env         ZHO_LOG_LEVEL 0/1/2 (engine: Lib/ZhoLog.h, <profile>\Logs\game.log), ZHO_NO_MAP_DOWNLOAD=1
  *   ini         Options.ini FPSLimit or MaxRenderFps + DecoupledRenderFps, AntiAliasing, TextureFilter,
@@ -267,8 +268,8 @@ static void pl_load(void)
 
     g_pl.mode = MODE_BORDERLESS;
     if (ini_get(g_pl_ini, "DisplayMode", v, sizeof v)) {
-        if (!_stricmp(v, "fullscreen")) g_pl.mode = MODE_FULLSCREEN;
-        else if (!_stricmp(v, "window")) g_pl.mode = MODE_WINDOW;
+        /* "fullscreen" (exclusive) is gone since 0.7.x: it becomes borderless */
+        if (!_stricmp(v, "window")) g_pl.mode = MODE_WINDOW;
     } else if (ini_bool(g_pl_ini, "Windowed", FALSE)) g_pl.mode = MODE_WINDOW;   /* the first window's setting */
     if (!ini_get(g_pl_ini, "Screen", g_pl.screen, sizeof g_pl.screen)) g_pl.screen[0] = 0;
     g_pl.resw = g_pl.resh = 0;
@@ -634,7 +635,7 @@ static void pl_fill_res(void)
 
 static void pl_mode_changed(void)
 {
-    for (int i = 0; i < 3; i++) InvalidateRect(GetDlgItem(g_pl_wnd, ID_MODE + i), NULL, FALSE);
+    for (int i = 0; i < 3; i++) { HWND b = GetDlgItem(g_pl_wnd, ID_MODE + i); if (b) InvalidateRect(b, NULL, FALSE); }
     pl_fill_res();
     EnableWindow(GetDlgItem(g_pl_wnd, ID_SCREEN), g_pl.mode != MODE_FULLSCREEN || g_nscr < 2);
     InvalidateRect(g_pl_wnd, NULL, FALSE);
@@ -1181,11 +1182,14 @@ static BOOL pl_window(void)
 
     /* display */
     if (g_pl.mode == MODE_BORDERLESS && !g_has[HAS_BORDERLESS]) g_pl.mode = MODE_FULLSCREEN;
-    const char *md[3] = { T->borderless, T->fullscreen, T->window };
-    int sw = (ctl_w + 2) / 3;
-    for (int i = 0; i < 3; i++) {
-        HWND b = pl_button(g_pl_wnd, ID_MODE + i, md[i], ctl_x + i * (sw - 1), y_mode, i == 2 ? ctl_w - 2 * (sw - 1) : sw, S(28));
-        if (i == MODE_BORDERLESS && !g_has[HAS_BORDERLESS]) EnableWindow(b, FALSE);
+    /* two buttons: exclusive fullscreen is gone (it kept getting lost on some PCs; borderless looks the same).
+       The button ids stay ID_MODE + mode. MODE_FULLSCREEN only remains for a game too old for borderless. */
+    const int shown[2] = { MODE_BORDERLESS, MODE_WINDOW };
+    const char *md[2] = { T->borderless, T->window };
+    int sw = (ctl_w + 1) / 2;
+    for (int i = 0; i < 2; i++) {
+        HWND b = pl_button(g_pl_wnd, ID_MODE + shown[i], md[i], ctl_x + i * (sw - 1), y_mode, i == 1 ? ctl_w - (sw - 1) : sw, S(28));
+        if (shown[i] == MODE_BORDERLESS && !g_has[HAS_BORDERLESS]) EnableWindow(b, FALSE);
     }
     pl_combo(g_pl_wnd, ID_SCREEN, ctl_x, y_scr, ctl_w);
     pl_combo(g_pl_wnd, ID_RES, ctl_x, y_res, ctl_w);
