@@ -19,6 +19,10 @@
   system-memory copy of each managed texture, and 2x textures take four times as much.
 - Not yet: terrain. Terrain tiles are 64 px fixed in the engine (TILE_PIXEL_EXTENT, TileData, the 2048 atlas);
   HD terrain needs that made variable (follow-up).
+- Pre-launcher: a "Menu size" slider under DISPLAY for Options.ini UIScale (percent, 50-100 in steps of 5,
+  default 80; the engine side is the 60 fps thread's). Written only when changed, and only when the game exe
+  holds the whole string "UIScale" (else greyed, "coming soon"). Own owner-drawn control in the game's colours
+  (mouse and arrow keys) instead of the Windows trackbar, so no comctl32.
 ## 2026-12-07 (UI scaling)
 - Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
   scale uniformly with the display height. Top level windows anchor left/center/right by their position,
