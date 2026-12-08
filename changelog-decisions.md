@@ -8,6 +8,12 @@
   (gather) keep the classic move. Options.ini `GroupFormationMove = no` turns it off; the issuing player's
   setting travels with the move order (extra boolean argument of MSG_DO_MOVETO), so every machine and the
   replay move the group the same way.
+- Peter: formation drag like BFME2 (card: right-drag). With two or more ground units selected (and no command
+  mode), holding the right button and dragging lays the formation out along the dragged line: its width is the
+  line, it faces across the line away from the group, front row on the line. Green markers preview every slot
+  (InGameUI runs the logic's own AIGroup::computeFormationLayout). On release one MSG_DO_MOVETO goes out with the
+  line (middle, TRUE, start, end), so it stays lockstep-safe. A short right-click keeps its old meaning; with
+  nothing (or aircraft) selected, right-drag still scrolls. Zero Hour only; Generals keeps right-drag scrolling.
 - Group attack-move: every unit used to get the exact same goal, so big groups funnelled into one point. Ground
   units now keep their offset from the group center (as a normal group move) and reserve their own goal cell.
   1000-unit test: stuck unit-seconds -18% (s4242) and -6% (s777).
