@@ -56,6 +56,11 @@ namespace TickProfile
 		CNT_QUEUED_CELLS,		// cells examined by those paths
 		CNT_ALL_CELLS,			// cells examined by every path search, queued or direct
 		CNT_ZONE_CALCS,			// full zone recalculations
+		CNT_LINE_CELLS,			// cells visited by the straight-line expansion towards the goal
+		CNT_FOUND_PATHS,		// successful findPath searches
+		CNT_FOUND_LENGTH,		// summed world length of those paths
+		CNT_FOUND_STRAIGHT,		// summed straight-line distance start-goal of those paths
+		CNT_FAILED_PATHS,		// findPath searches that found no path
 		CNT_COUNT
 	};
 

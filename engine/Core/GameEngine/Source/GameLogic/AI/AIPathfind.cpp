@@ -2294,11 +2294,31 @@ struct ExamineCellsStruct
 	PathfindCell				*goalCell;
 };
 
+// ZHO experiment (benchmark only, read once from ZHO_PF_LINEMODE): 0 = original line expansion,
+// 1 = stop the line at a closed cell that is already as cheap (it cast its own line to the goal),
+// 2 = also stop at such an open cell (it will cast its own line when expanded).
+static Int pathLineMode()
+{
+	static Int mode = -1;
+	if (mode < 0) {
+		const char* env = getenv("ZHO_PF_LINEMODE");
+		mode = env ? atoi(env) : 0;
+	}
+	return mode;
+}
+
 /*static*/ Int Pathfinder::examineCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData)
 {
 	ExamineCellsStruct* d = (ExamineCellsStruct*)userData;
 	DEBUG_ASSERTCRASH(!d->thePathfinder->m_isTunneling, ("Line-of-sight expansion must not run while tunneling."));
 	if (from && to) {
+			if (TickProfile::s_enabled)
+				TickProfile::addCount(TickProfile::CNT_LINE_CELLS, 1);
+			const Int lineMode = pathLineMode();
+			if (lineMode > 0 && to->hasInfo() && (to->getClosed() || (lineMode > 1 && to->getOpen()))
+				&& to->getCostSoFar() <= from->getCostSoFar() + 0.5f*COST_ORTHOGONAL) {
+				return 1; // this cell already searched (or will search) towards the goal at least as cheaply
+			}
 			if (!d->thePathfinder->validMovementPosition( d->isCrusher, d->theLoco->getValidSurfaces(), to, from )) {
 				return 1;
 			}
@@ -2853,6 +2873,20 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 			m_isTunneling = false;
 			// construct and return path
 			Path *path =  buildActualPath( obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, false );
+			if (TickProfile::s_enabled && path) {
+				Real length = 0;
+				const PathNode *prev = path->getFirstNode();
+				for (const PathNode *n = prev ? prev->getNext() : nullptr; n; prev = n, n = n->getNext()) {
+					const Real dx = n->getPosition()->x - prev->getPosition()->x;
+					const Real dy = n->getPosition()->y - prev->getPosition()->y;
+					length += sqrtf(dx*dx + dy*dy);
+				}
+				const Real sx = to->x - from->x;
+				const Real sy = to->y - from->y;
+				TickProfile::addCount(TickProfile::CNT_FOUND_PATHS, 1);
+				TickProfile::addCount(TickProfile::CNT_FOUND_LENGTH, (Int)length);
+				TickProfile::addCount(TickProfile::CNT_FOUND_STRAIGHT, (Int)sqrtf(sx*sx + sy*sy));
+			}
 #if RETAIL_COMPATIBLE_PATHFINDING
 			if (!s_useFixedPathfinding)
 			{
@@ -2879,6 +2913,8 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	}
 
 	// failure - goal cannot be reached
+	if (TickProfile::s_enabled)
+		TickProfile::addCount(TickProfile::CNT_FAILED_PATHS, 1);
 #if defined(RTS_DEBUG)
 #ifdef INTENSE_DEBUG
 	DEBUG_LOG(("internal find path FAILURE..."));

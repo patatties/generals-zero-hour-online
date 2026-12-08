@@ -64,7 +64,7 @@ namespace TickProfile
 	enum { WORST_KEPT = 12 };
 
 	static const char* s_sectionNames[SEC_COUNT] = { "scripts", "terrain", "crc", "commands", "object_updates", "ai", "pathfind_queue", "pathfind_zones", "pf_find", "pf_closest", "pf_attack", "pf_safe", "pf_hier", "pf_build", "pf_other", "partition", "end_of_frame" };
-	static const char* s_countNames[CNT_COUNT] = { "queued_paths", "queued_cells", "all_cells", "zone_calcs" };
+	static const char* s_countNames[CNT_COUNT] = { "queued_paths", "queued_cells", "all_cells", "zone_calcs", "line_cells", "found_paths", "found_length", "found_straight", "failed_paths" };
 
 	long long nowTicks()
 	{
