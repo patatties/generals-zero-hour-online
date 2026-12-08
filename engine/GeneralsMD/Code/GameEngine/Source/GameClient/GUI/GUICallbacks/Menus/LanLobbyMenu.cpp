@@ -458,7 +458,7 @@ static void updateSteamLobby()
 // look (images, colors, fonts) of the existing ones.
 //-------------------------------------------------------------------------------------------------
 enum MPColumn { MP_COL_GAME, MP_COL_MAP, MP_COL_PLAYERS, MP_COL_PING, MP_COL_STATUS, MP_NUM_COLUMNS };
-static const Int mpColumnPercent[MP_NUM_COLUMNS] = { 27, 39, 11, 10, 13 };
+static const Int mpColumnPercent[MP_NUM_COLUMNS] = { 25, 38, 13, 11, 13 };
 static const WideChar *mpColumnTitle[MP_NUM_COLUMNS] = { L"Game", L"Map", L"Players", L"Ping", L"Status" };
 static const Int MP_MAX_FRIENDS = 200;
 static const Int MP_MAX_GAMES = 128;
@@ -494,6 +494,7 @@ static GameWindow *mpButtonFriendsOnly = nullptr;
 static GameWindow *mpButtonTabLobby = nullptr;
 static GameWindow *mpButtonTabFriends = nullptr;
 static GameWindow *mpListboxFriends = nullptr;
+static GameWindow *mpTitle = nullptr;
 static GameWindow *mpHeader[MP_NUM_COLUMNS] = { nullptr, nullptr, nullptr, nullptr, nullptr };
 
 static const Color mpColorOpen = GameMakeColor(255, 255, 255, 255);
@@ -760,7 +761,9 @@ static void mpHideOldCaptions(GameWindow *window, Int depth)
 			child->winGetScreenPosition(&sx, &sy);
 			Real x = (sx - mpOffsetX) / mpScaleX;
 			Real y = (sy - mpOffsetY) / mpScaleY;
-			if (y >= 95.0f && y <= 125.0f && x < 500.0f)
+			if (y >= 38.0f && y <= 60.0f && x < 120.0f && mpTitle == nullptr)
+				mpTitle = child;	// "LAN LOBBY"
+			else if (y >= 95.0f && y <= 125.0f && x < 500.0f)
 			{
 				GadgetStaticTextSetText(child, UnicodeString::TheEmptyString);
 				child->winHide(TRUE);
@@ -1130,7 +1133,7 @@ static void mpApplySource()
 	mpShowChoice(mpButtonLan, !steam);
 	if (mpButtonFriendsOnly)
 		mpButtonFriendsOnly->winHide(!steam);
-	mpShowToggle(mpButtonFriendsOnly, mpFriendsOnly, L"Host for friends only");
+	mpShowToggle(mpButtonFriendsOnly, mpFriendsOnly, L"Friends only");
 	mpShowToggle(mpButtonHideFull, mpHideFull, L"Hide full");
 	mpShowToggle(mpButtonHideStarted, mpHideStarted, L"Hide in game");
 
@@ -1146,6 +1149,8 @@ static void mpApplySource()
 
 	if (steam)
 		TheSteam->setMemberData(MP_VISIBILITY_KEY, mpFriendsOnly ? "friends" : "public");
+	if (mpTitle)
+		GadgetStaticTextSetText(mpTitle, steam ? UnicodeString(L"MULTIPLAYER - ONLINE") : UnicodeString(L"MULTIPLAYER - LAN"));
 	if (buttonDirectConnect)
 		GadgetButtonSetText(buttonDirectConnect, steam ? UnicodeString(L"Invite Friend") : mpDirectConnectText);
 
@@ -1166,6 +1171,7 @@ static void mpBuildScreen()
 	GameFont *smallFont = smallTemplate ? smallTemplate->winGetFont() : nullptr;
 	GameFont *listFont = listboxGames->winGetFont();
 
+	mpTitle = nullptr;
 	mpHideOldCaptions(parentLanLobby ? parentLanLobby : parent, 0);
 
 	// Row 1, right: where to play.
@@ -1176,7 +1182,7 @@ static void mpBuildScreen()
 	mpButtonHideFull = mpMakeButton(parent, smallTemplate, "ZHOButtonHideFull", L"Hide full", 53, 108, 148, 127, listFont, FALSE);
 	mpButtonHideStarted = mpMakeButton(parent, smallTemplate, "ZHOButtonHideInGame", L"Hide in game", 151, 108, 266, 127, listFont, FALSE);
 	mpButtonRefresh = mpMakeButton(parent, smallTemplate, "ZHOButtonRefresh", L"Refresh", 269, 108, 354, 127, listFont, FALSE);
-	mpButtonFriendsOnly = mpMakeButton(parent, smallTemplate, "ZHOButtonFriendsOnly", L"Host for friends only", 357, 108, 516, 127, listFont, FALSE);
+	mpButtonFriendsOnly = mpMakeButton(parent, smallTemplate, "ZHOButtonFriendsOnly", L"Friends only", 357, 108, 516, 127, listFont, FALSE);
 
 	// The browser: wide, with columns.
 	mpPlace(listboxGames, 53, 148, 516, 311);
@@ -1830,7 +1836,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					mpFriendsOnly = !mpFriendsOnly;
 					mpSavePrefs();
 					mpApplySource();
-					mpChat(mpFriendsOnly ? UnicodeString(L"Games you host are shown to your Steam friends only.")
+					mpChat(mpFriendsOnly ? UnicodeString(L"Games you host are shown to your Steam friends only (Friends only).")
 						: UnicodeString(L"Games you host are shown to everybody."));
 				}
 				else if (controlID == mpButtonRefreshID)

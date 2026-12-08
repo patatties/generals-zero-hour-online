@@ -484,9 +484,12 @@ static Bool showSteamUnavailable()
 //-------------------------------------------------------------------------------------------------
 /** Mod: a Steam "Join game" arrived while we are in the main menu: open Online straight away. */
 //-------------------------------------------------------------------------------------------------
+static Bool steamJoinPushed = FALSE;	// reset by MainMenuInit
 static void checkSteamPendingJoin()
 {
-	if (TheSteam == nullptr || TheSteam->getPendingJoin() == 0 || buttonPushed || dontAllowTransitions)
+	// Own flag, not buttonPushed: MainMenuShutdown -> CancelPatchCheckCallback -> HandleCanceledDownload clears
+	// buttonPushed, so the push repeated every frame and restarted the menu's exit animation forever.
+	if (TheSteam == nullptr || TheSteam->getPendingJoin() == 0 || steamJoinPushed || buttonPushed || dontAllowTransitions)
 		return;
 	if (!TheSteam->isAvailable())
 	{
@@ -497,6 +500,7 @@ static void checkSteamPendingJoin()
 	// Like the network test: open the lobby straight away, without the menu's button transitions.
 	ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: Steam join of %u, opening Online", TheSteam->getPendingJoin()));
 	buttonPushed = TRUE;
+	steamJoinPushed = TRUE;
 	SteamLAN_SetActive(TRUE);
 	TheShell->push( "Menus/LanLobbyMenu.wnd" );
 }
@@ -509,6 +513,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: init"));
 	// Mod: back in the main menu means out of Online (Steam) play.
 	SteamLAN_SetActive(FALSE);
+	steamJoinPushed = FALSE;
 
 	TheWritableGlobalData->m_breakTheMovie = FALSE;
 
