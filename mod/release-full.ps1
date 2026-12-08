@@ -57,6 +57,21 @@ if (Test-Path $target) {
 Move-Item $tmp $target
 "copied generals.exe $version to $Dest"
 
+# ---- content paks (HD textures, ...) next to the exe: EA-derived, so LOCAL ONLY like the exe. Each generals.exe
+# started from $Dest copies them into the player's profile at start, only what changed (launcher.c).
+foreach ($c in Get-ChildItem $dist -Filter 'zh-content-*.pak' -File) {
+    $ct = Join-Path $Dest $c.Name
+    if ((Test-Path $ct) -and (Get-Item $ct).Length -eq $c.Length -and (Get-FileHash $ct).Hash -eq (Get-FileHash $c.FullName).Hash) {
+        "$($c.Name) on $Dest is current"; continue
+    }
+    Copy-Item $c.FullName "$ct.copying" -Force
+    Move-Item "$ct.copying" $ct -Force
+    "copied $($c.Name) ({0:N0} MB) to $Dest" -f ($c.Length / 1MB)
+}
+if (-not (Get-ChildItem $dist -Filter 'zh-content-hdtex.pak' -File)) {
+    Write-Warning "no zh-content-hdtex.pak built (mod\hdtex\build-hdtex.ps1): the one on $Dest, if any, stays as it is"
+}
+
 # ---- the public update (our files only)
 if ($Publish) {
     $head = git -C $repo rev-parse HEAD

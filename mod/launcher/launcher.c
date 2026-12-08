@@ -8,6 +8,7 @@
  * as in Steam's install; the engine finds them by its recursive *.big search):
  *   ZHO_PAK          this exe
  *   ZHO_PAK_OVERLAY  a newer mod version kept in the update folder (its files go over the exe's own)
+ *   ZHO_PAK_EXTRA    content paks kept in <profile>\content (HD textures; see "content paks" below)
  *   ZHO_USERDATA     <profile> = Documents\My Games\Command and Conquer Generals Zero Hour\ (options, saves,
  *                    replays, custom maps, logs)
  * Nothing is written anywhere but <profile> (user's rule, 2026-12-07): no registry, no %TEMP%, no files next
@@ -938,6 +939,194 @@ static BOOL fill_run(const char *dir, BOOL all)
     return TRUE;
 }
 
+/* ------------------------------------------------------------------------------------- content paks */
+
+/* Big extras such as the HD textures are not inside generals.exe: Windows does not start an exe of 4 GB or more.
+ * Each is a zh-content-<name>.pak (zhopack, no stub) lying next to generals.exe where it was delivered
+ * (W:\..., like the exe itself: EA-derived, never on GitHub). At every start each one is brought into
+ * <profile>\content\: when its manifest differs from the kept copy, only the files whose SHA-256 changed are
+ * read from the source, the rest is copied from the kept copy. The game reads them from there
+ * (ZHO_PAK_EXTRA, ';'-separated). Without the source (offline, the exe copied elsewhere) the kept copies are used
+ * as they are. ZHO_CONTENT_DIR: another source folder (tests). The user only ever handles generals.exe. */
+#define CONTENT_PREFIX "zh-content-"
+static char g_content[MAX_PATH];   /* <profile>\content */
+static char g_extra[4096];         /* ZHO_PAK_EXTRA */
+
+static char *entry_bytes(const pak *p, int k, size_t max, size_t *len)
+{
+    if (k < 0 || p->ent[k].size == 0 || p->ent[k].size > max) return NULL;
+    char *b = malloc((size_t)p->ent[k].size);
+    if (b && !pak_read(p, p->ent[k].data_off, b, (DWORD)p->ent[k].size)) { free(b); b = NULL; }
+    if (b) *len = (size_t)p->ent[k].size;
+    return b;
+}
+
+/* n bytes at off of p into out; with alg: checked against hex. done/total: progress window when large */
+static BOOL content_copy(const pak *p, uint64_t off, uint64_t n, HANDLE out, BCRYPT_ALG_HANDLE alg, const char *hex,
+                         uint64_t *done, uint64_t total, const char *what)
+{
+    static uint8_t *buf;
+    if (!buf && !(buf = malloc(COPYBUF))) return FALSE;
+    BCRYPT_HASH_HANDLE h = NULL;
+    if (alg && BCryptCreateHash(alg, &h, NULL, 0, NULL, 0, 0)) return FALSE;
+    BOOL ok = TRUE;
+    while (ok && n) {
+        DWORD k = n > COPYBUF ? COPYBUF : (DWORD)n, w = 0;
+        ok = pak_read(p, off, buf, k) && WriteFile(out, buf, k, &w, NULL) && w == k && (!h || !BCryptHashData(h, buf, k, 0));
+        off += k; n -= k;
+        if (done) {
+            uint64_t before = *done; *done += k;
+            if (total > (64u << 20) && before * 100 / total != *done * 100 / total)
+                status_window("Getting %s ... %d%%", what, (int)(*done * 100 / total));
+        }
+    }
+    if (h) {
+        char got[65] = "";
+        if (ok) ok = sha256_hex(h, got) && !strcmp(got, hex);
+        BCryptDestroyHash(h);
+    }
+    return ok;
+}
+
+/* brings src (a content pak next to the exe) to dst (its kept copy); FALSE: dst is left as it was */
+static BOOL content_sync(const char *src_path, const char *dst_path, const char *what)
+{
+    BOOL ok = FALSE, same = FALSE;
+    pak src, old; memset(&src, 0, sizeof src); memset(&old, 0, sizeof old);
+    char *sm = NULL, *om = NULL; size_t sml = 0, oml = 0;
+    manifest rm = { 0 }, bm = { 0 };
+    uint32_t *order = NULL;
+    HANDLE out = INVALID_HANDLE_VALUE;
+    BCRYPT_ALG_HANDLE alg = NULL;
+    char tmp[MAX_PATH]; snprintf(tmp, sizeof tmp, "%s.%lu.tmp", dst_path, GetCurrentProcessId());
+
+    if (!pak_open(&src, src_path)) goto done;
+    if (!(sm = entry_bytes(&src, pak_find(&src, ZHO_PAK_MANIFEST), 64u << 20, &sml)) || !man_parse(sm, sml, &rm)) {
+        logf_("content: %s has no manifest", src_path); goto done;
+    }
+    if (file_exists(dst_path) && pak_open(&old, dst_path)) {
+        om = entry_bytes(&old, pak_find(&old, ZHO_PAK_MANIFEST), 64u << 20, &oml);
+        /* the same files (a new release with the same textures differs only in the footer's version) */
+        if (om && old.size == src.size && oml == sml && !memcmp(om, sm, sml)) {
+            same = TRUE; ok = TRUE; goto done;
+        }
+        if (om) man_parse(om, oml, &bm);
+    }
+
+    /* the layout zhopack writes: data back to back from 0, then names, table, footer */
+    if (!(order = malloc((src.ft.count ? src.ft.count : 1) * sizeof *order))) goto done;
+    for (uint32_t i = 0; i < src.ft.count; i++) order[i] = i;
+    g_inc_ent = src.ent;
+    qsort(order, src.ft.count, sizeof *order, inc_by_offset);
+    uint64_t at = 0;
+    for (uint32_t i = 0; i < src.ft.count; i++) { if (src.ent[order[i]].data_off != at) { logf_("content: %s: odd layout", src_path); goto done; } at += src.ent[order[i]].size; }
+
+    /* what has to come from the source */
+    uint64_t total = 0, done_b = 0;
+    int mi = pak_find(&src, ZHO_PAK_MANIFEST);
+    int *from_old = calloc(src.ft.count ? src.ft.count : 1, sizeof *from_old);
+    if (!from_old) goto done;
+    uint32_t kept = 0, got = 0;
+    for (uint32_t i = 0; i < src.ft.count; i++) {
+        from_old[i] = -1;
+        if ((int)i == mi || !src.ent[i].size) continue;
+        const man_line *rl = man_find(&rm, src.name[i]), *bl = old.f ? man_find(&bm, src.name[i]) : NULL;
+        if (!rl || rl->size != src.ent[i].size) { logf_("content: %s is not in the manifest of %s", src.name[i], src_path); free(from_old); goto done; }
+        int k = bl ? pak_find(&old, src.name[i]) : -1;
+        if (k >= 0 && !strcmp(bl->hex, rl->hex) && old.ent[k].size == src.ent[i].size) { from_old[i] = k; kept++; }
+        else { total += src.ent[i].size; got++; }
+    }
+    logf_("content: %s: %u files kept, %u to copy (%.1f MB)", what, kept, got, total / 1048576.0);
+
+    out = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (out == INVALID_HANDLE_VALUE || BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0)) { free(from_old); goto done; }
+    BOOL fine = TRUE;
+    for (uint32_t o = 0; fine && o < src.ft.count; o++) {
+        uint32_t i = order[o];
+        if (!src.ent[i].size) continue;
+        if (from_old[i] >= 0) fine = content_copy(&old, old.ent[from_old[i]].data_off, src.ent[i].size, out, NULL, NULL, NULL, 0, what);
+        else if ((int)i == mi) fine = content_copy(&src, src.ent[i].data_off, src.ent[i].size, out, NULL, NULL, NULL, 0, what);
+        else {
+            fine = content_copy(&src, src.ent[i].data_off, src.ent[i].size, out, alg, man_find(&rm, src.name[i])->hex, &done_b, total, what);
+            if (!fine) logf_("content: copying %s failed (or its SHA-256 is wrong)", src.name[i]);
+        }
+    }
+    free(from_old);
+    /* names, table and footer as they are */
+    ok = fine && content_copy(&src, at, src.size - at, out, NULL, NULL, NULL, 0, what) && FlushFileBuffers(out);
+
+done:
+    status_close();
+    if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    free(order); free(sm); free(om); man_free(&rm); man_free(&bm);
+    pak_close(&old); pak_close(&src);
+    if (same) return TRUE;
+    if (ok && !MoveFileExA(tmp, dst_path, MOVEFILE_REPLACE_EXISTING)) { logf_("content: cannot replace %s (error %lu)", dst_path, GetLastError()); ok = FALSE; }
+    if (!ok) DeleteFileA(tmp);
+    else logf_("content: %s is up to date (%s)", dst_path, src_path);
+    return ok;
+}
+
+/* the folder generals.exe was delivered in: where it was started from (also via the local copy) */
+static void content_source(char dir[MAX_PATH])
+{
+    if (GetEnvironmentVariableA("ZHO_CONTENT_DIR", dir, MAX_PATH) && dir[0]) return;
+    if (!GetEnvironmentVariableA("ZHO_ORIGIN", dir, MAX_PATH) || !dir[0]) snprintf(dir, MAX_PATH, "%s", g_self);
+    char *s = strrchr(dir, '\\'); if (s) *s = 0; else dir[0] = 0;
+}
+
+static void content_update(void)
+{
+    snprintf(g_content, sizeof g_content, "%s\\content", g_saves);
+    CreateDirectoryA(g_content, NULL);
+    char src_dir[MAX_PATH]; content_source(src_dir);
+
+    /* bring each zh-content-*.pak next to the exe into the profile */
+    if (src_dir[0] && _stricmp(src_dir, g_content)) {
+        char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\" CONTENT_PREFIX "*.pak", src_dir);
+        WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                char sp[MAX_PATH], dp[MAX_PATH], what[64];
+                snprintf(sp, sizeof sp, "%s\\%s", src_dir, fd.cFileName);
+                snprintf(dp, sizeof dp, "%s\\%s", g_content, fd.cFileName);
+                size_t n = strlen(fd.cFileName) - strlen(CONTENT_PREFIX) - 4;
+                snprintf(what, sizeof what, "%.*s", (int)(n < sizeof what ? n : sizeof what - 1), fd.cFileName + strlen(CONTENT_PREFIX));
+                if (!_strnicmp(what, "hdtex", 5)) snprintf(what, sizeof what, "HD textures");
+                if (!content_sync(sp, dp, what)) logf_("content: %s not updated, using what is kept", fd.cFileName);
+            } while (FindNextFileA(h, &fd));
+            FindClose(h);
+        }
+    }
+
+    /* every kept content pak goes to the game; leftovers of a copy that was cut off are removed */
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\*", g_content);
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    g_extra[0] = 0;
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", g_content, fd.cFileName);
+        size_t n = strlen(fd.cFileName);
+        if (n > 4 && !_stricmp(fd.cFileName + n - 4, ".tmp")) {
+            const char *s = fd.cFileName + n - 4; while (s > fd.cFileName && s[-1] != '.') s--;
+            DWORD pid = strtoul(s, NULL, 10);
+            HANDLE ph = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : NULL;
+            BOOL alive = ph && WaitForSingleObject(ph, 0) == WAIT_TIMEOUT;
+            if (ph) CloseHandle(ph);
+            if (!alive) DeleteFileA(p);
+        } else if (n > 4 && !_stricmp(fd.cFileName + n - 4, ".pak") && !_strnicmp(fd.cFileName, CONTENT_PREFIX, strlen(CONTENT_PREFIX))) {
+            if (strlen(g_extra) + strlen(p) + 2 >= sizeof g_extra) { logf_("content: too many paks, %s left out", p); continue; }
+            if (g_extra[0]) strcat(g_extra, ";");
+            strcat(g_extra, p);
+            logf_("content: using %s", p);
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+
 /* ------------------------------------------------------------------------------------------- focus */
 
 /* Windows lets only the process the user just started take the foreground. The game is our child (or our
@@ -1122,6 +1311,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
     BOOL test = env_is("ZHO_TEST", "1");
     BOOL all = (g_self_pak.ft.flags & ZHO_PAK_EXTRACT_ALL) != 0;
+    if (!all) content_update();                 /* the HD textures etc. next to the exe -> <profile>\content */
     HANDLE held = INVALID_HANDLE_VALUE;
     if (all) {
         /* the game cannot read the pak: the whole game as files, kept (only changed files are written again) */
@@ -1151,6 +1341,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     char ud[MAX_PATH]; snprintf(ud, sizeof ud, "%s\\", g_saves);
     SetEnvironmentVariableA("ZHO_PAK", all ? NULL : g_self);
     SetEnvironmentVariableA("ZHO_PAK_OVERLAY", (!all && g_upd_pak.f) ? g_upd_pak.path : NULL);
+    SetEnvironmentVariableA("ZHO_PAK_EXTRA", (!all && g_extra[0]) ? g_extra : NULL);
     SetEnvironmentVariableA("ZHO_USERDATA", ud);
     SetEnvironmentVariableA("ZHO_VERSION", g_upd_pak.f ? g_upd_pak.ft.version : g_own_ver);
     SetEnvironmentVariableA("ZHO_UPDATE_STATUS", g_upd_status);

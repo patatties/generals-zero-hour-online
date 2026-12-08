@@ -132,23 +132,29 @@ if (Test-Path $mapSources) { Add-File $F_MOD $mapSources 'BundledMaps\maps.sourc
 else { Write-Warning "no $mapSources (run mod\maps\fetch-maps.ps1): exes that update themselves will not download new maps" }
 
 # HD textures (mod/hdtex/build-hdtex.ps1, outside the repo): EA's textures upscaled, as HDTextures\Art\Textures\x.dds.zl.
-# The game uses them unless the pre-launcher's switch is off (ZHO_HDTEX=0, engine ZhoPak.cpp).
+# They are NOT in the exe (Windows does not start an exe of 4 GB or more) but in their own content pak,
+# zh-content-hdtex.pak, delivered next to generals.exe (EA-derived: like the exe, never on GitHub). The launcher
+# copies it into the profile, only what changed (launcher.c "content paks"); the game reads it from there and uses
+# the textures unless the pre-launcher's switch is off (ZHO_HDTEX=0, engine ZhoPak.cpp).
 if (-not $HdTexDir) { $HdTexDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\out' }
-$hdFirst = $lines.Count
+$hdPak = Join-Path $Out 'zh-content-hdtex.pak'
+$hdLines = New-Object System.Collections.Generic.List[string]
 if (-not $NoHdTextures -and -not $ExtractAll -and (Test-Path (Join-Path $HdTexDir 'HDTextures'))) {
+    $hdFirst = $lines.Count
     Add-Tree 0 (Join-Path $HdTexDir 'HDTextures') 'HDTextures\'
-    "HD textures: $($lines.Count - $hdFirst) from $HdTexDir"
-} elseif (-not $NoHdTextures) { Write-Warning "no HD textures in $HdTexDir (mod\hdtex\build-hdtex.ps1): packed without" }
+    $hdLines.AddRange($lines.GetRange($hdFirst, $lines.Count - $hdFirst))
+    $lines.RemoveRange($hdFirst, $lines.Count - $hdFirst)
+    "HD textures: $($hdLines.Count) from $HdTexDir -> $hdPak"
+} else {
+    if (-not $NoHdTextures) { Write-Warning "no HD textures in $HdTexDir (mod\hdtex\build-hdtex.ps1): no zh-content-hdtex.pak" }
+    if (Test-Path $hdPak) { Remove-Item -LiteralPath $hdPak }   # not an old one next to a new exe
+}
 
-# Windows does not start an exe file of 4 GB or more ("not a valid application for this OS platform"): leave the
-# HD textures out rather than build an exe that does not run
+# Windows does not start an exe file of 4 GB or more ("not a valid application for this OS platform")
 $limit = 4294967295 - 64MB   # room for the launcher stub and the pak's tables
 $total = (Get-Item $launcher).Length
 foreach ($l in $lines) { $total += (Get-Item -LiteralPath $l.Split("`t")[1]).Length }
-if ($total -gt $limit -and $lines.Count -gt $hdFirst) {
-    Write-Warning ("the exe would be {0:N0} MB, over Windows' 4 GB limit: packed WITHOUT the HD textures" -f ($total / 1MB))
-    $lines.RemoveRange($hdFirst, $lines.Count - $hdFirst)
-} elseif ($total -gt $limit) { throw ("the exe would be {0:N0} MB: Windows does not run an exe of 4 GB or more" -f ($total / 1MB)) }
+if ($total -gt $limit) { throw ("the exe would be {0:N0} MB: Windows does not run an exe of 4 GB or more (big extras go in a content pak)" -f ($total / 1MB)) }
 "exe about {0:N0} MB" -f ($total / 1MB)
 
 $list = Join-Path $Out 'generals.list'
@@ -171,4 +177,12 @@ $ulist = Join-Path $Out 'update.list'
 $upd = Join-Path $Out "zh-online-$version.pak"
 & $zhopack pack $upd $ulist --version $version
 if ($LASTEXITCODE) { throw 'zhopack failed (update pak)' }
-"built $full and $upd (version $version)"
+
+# ---- content paks: big extras next to the exe (no stub, any size)
+if ($hdLines.Count) {
+    $hlist = Join-Path $Out 'hdtex.list'
+    [IO.File]::WriteAllLines($hlist, $hdLines)
+    & $zhopack pack $hdPak $hlist --version $version
+    if ($LASTEXITCODE) { throw 'zhopack failed (HD textures content pak)' }
+}
+"built $full and $upd (version $version)$(if ($hdLines.Count) { " and $hdPak" })"

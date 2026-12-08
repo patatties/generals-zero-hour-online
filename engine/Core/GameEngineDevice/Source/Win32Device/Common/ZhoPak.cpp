@@ -578,6 +578,24 @@ void ZhoPak::init()
 	if (overlay[0])
 		mount(overlay, TRUE);
 	mount(pak, FALSE);
+
+	// content paks (launcher: zh-content-*.pak kept in the profile, e.g. the HD textures), ';'-separated.
+	// They come after the exe's own files, so they add files and never replace the game's.
+	char extra[4096] = "";
+	if (GetEnvironmentVariableA("ZHO_PAK_EXTRA", extra, sizeof(extra)) < sizeof(extra))
+	{
+		for (char *p = extra; *p; )
+		{
+			char *end = strchr(p, ';');
+			if (end)
+				*end = 0;
+			if (*p)
+				mount(p, FALSE);
+			if (!end)
+				break;
+			p = end + 1;
+		}
+	}
 	useHdTextures();
 }
 
