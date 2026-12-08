@@ -42,9 +42,9 @@ $trails = @(
        Colors = @('R:180 G:240 B:100 0', 'R:92 G:128 B:54 6', 'R:105 G:124 B:90 120') },
     @{ Name = 'ZHO_SpikeTrailAnthrax';  Life = 135; Size = 0.55; Rate = 0.075; Damp = 0.985; Alpha = 0.78
        Colors = @('R:140 G:135 B:240 0', 'R:72 G:70 B:130 6', 'R:84 G:70 B:125 120') },
-    # Ultra: dirt thrown up by shell and missile impacts, a short pale dust line
-    @{ Name = 'ZHO_SpikeTrailDirt';     Life = 55;  Size = 0.45; Rate = 0.070; Damp = 0.975; Alpha = 0.62
-       Colors = @('R:140 G:122 B:100 0', 'R:132 G:116 B:96 50') }
+    # shell and missile impacts: shorter, dark smoke too (the rocket's own trail is light; what it blows up is dark)
+    @{ Name = 'ZHO_SpikeTrailDirt';     Life = 80;  Size = 0.45; Rate = 0.060; Damp = 0.980; Alpha = 0.85
+       Colors = @('R:170 G:120 B:70 0', 'R:52 G:47 B:42 5', 'R:72 G:67 B:61 80') }
 )
 L ''
 L '; ---- trails: one continuous ribbon each (Type = STREAK, a point every frame) ----'
@@ -74,11 +74,11 @@ foreach ($t in $trails) {
     L '  BurstDelay = 0.00 0.00'
     L '  BurstCount = 1.00 1.00'
     L "  $wind"
-    # a tiny random drift per point: the ribbon breaks up a little as it ages instead of staying ruler straight
+    # a very small random drift per point: the ribbon loosens a little as it ages (more makes it zigzag up close)
     L '  VelocityType = ORTHO'
-    L '  VelOrthoX = -0.03 0.03'
-    L '  VelOrthoY = -0.03 0.03'
-    L '  VelOrthoZ = 0.00 0.03'
+    L '  VelOrthoX = -0.01 0.01'
+    L '  VelOrthoY = -0.01 0.01'
+    L '  VelOrthoZ = 0.00 0.01'
     L '  VolumeType = POINT'
     L '  IsGroundAligned = No'
     L 'End'
@@ -113,7 +113,7 @@ $spikes = @(
        Count = '5.00 7.00';  Radial = '7.00 10.00';  Up = '2.40 4.20'; Damp = '0.918 0.926'; Life = '22.00 32.00'
        Size = '1.60 2.20'; SizeRate = '-0.03'; Radius = 3; Grav = '-0.006'
        Colors = @('R:165 G:140 B:255 0', 'R:90 G:121 B:220 8', 'R:30 G:60 B:110 22', 'R:0 G:0 B:0 32') },
-    # Ultra: dirt and shrapnel thrown up by shell and missile impacts (dark chunks, these do drop a little)
+    # shell and missile impacts (High and Ultra): dark chunks of dirt and shrapnel, these do drop a little
     @{ Name = 'ZHO_SpikeSmall';      Tex = 'ZHOfx_Debris.tga';   Shader = 'ALPHA';    Trail = 'ZHO_SpikeTrailDirt'
        Count = '3.00 5.00';  Radial = '4.50 6.50';   Up = '2.00 3.20'; Damp = '0.920 0.930'; Life = '14.00 20.00'
        Size = '0.70 1.20'; SizeRate = '0.00'; Radius = 1.5; Grav = '-0.03'; Spin = $true; Solid = $true

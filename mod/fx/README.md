@@ -6,7 +6,8 @@ style of World in Conflict burning fragments that shoot out in a flat fan of str
 braking hard, and burn out while still flying (they never fall back down), each leaving one continuous ribbon of dark
 smoke that stays as a straight line for 4-5 seconds and slowly widens (`gen-trails.ps1`, see below), and a thick cloud of
 smoke that hangs over the wreck for 10-15 seconds and slowly blows away with one steady wind (all smoke on the map
-drifts the same way). Ultra adds smoke columns, dirt spikes on impacts and more embers. EA's own effects stay as
+drifts the same way). Small impacts (shells, rockets) get a few short dark spikes at High; Ultra adds smoke
+columns, more impact spikes and more embers. EA's own effects stay as
 they are; ours are added on top.
 
 `gen-fxlist.ps1` sorts every explosion by size (S impact, M vehicle/aircraft, L building, XL huge bombs) and kind
@@ -93,6 +94,20 @@ frame and one draw call per trail. `ZHOfx_Trail.tga` (make-textures.ps1) gives t
 the renderer maps U across the band and keeps V at 0, so only the profile across matters. Every point of a trail
 has the same lifetime, so the points die in order and the ribbon shortens from its tail. Widths grow with age
 (SizeRate), so a trail is thin where it is made and spreads as it drifts.
+
+Soft ends: a bare band has square-cut ends, at full width and full alpha right up to the last point. Where a
+spike brakes to a stop, its points also pile up so close together that the band's direction flips between them
+and it twists into a dark angular knot. For trails that use `ZHOfx_Trail.tga` only, `zhoShapeTrail` in
+W3DParticleSys.cpp does two things:
+- It drops points closer than about 0.6x the width to the last point it kept.
+- It tapers both ends with a smoothstep. The oldest 35% (at most 45 units) and the newest 20% (at most 20 units)
+  fade to zero alpha and narrow to a quarter width.
+
+It only changes what is drawn, never the particles, so it cannot desync. The per-point jitter on the ribbons
+(VelOrtho) is kept very low so they stay straight lines.
+
+Rocket impacts: the missile's own ribbon is light grey, but what it hits gets dark smoke spikes at High and Ultra
+(`ZHO_SpikeSmall`, `ZHO_SpikeTrailDirt`). These are separate systems, so an impact never takes the rocket's colour.
 
 Test aid: a `ps:<ParticleSystem>` entry in `ZHO_FX_DEMO` flies that system across the view like a missile
 (e.g. `ps:MissileExhaust`: at High/Ultra the engine swaps in our `ZHO_HIGH_`/`ZHO_ULTRA_` version), and
