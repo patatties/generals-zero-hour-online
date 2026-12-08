@@ -28,6 +28,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/AudioAffect.h"
 #include "Common/AudioHandleSpecialValues.h"
@@ -1160,6 +1161,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	// reset the frame counter
 	m_frame = 0;
 	m_hasUpdated = FALSE;
+	MatchStats::onNewGame();
 
 #ifdef DEBUG_CRC
 	// TheSuperHackers @info helmutbuhler 04/09/2025
@@ -2631,6 +2633,7 @@ void GameLogic::processCommandList( CommandList *list )
 #ifdef RTS_DEBUG
 		DEBUG_ASSERTCRASH(msg != nullptr && msg != (GameMessage*)0xdeadbeef, ("bad msg"));
 #endif
+		MatchStats::onCommand(msg);
 		logicMessageDispatcher( msg, nullptr );
 	}
 
@@ -4030,6 +4033,7 @@ void GameLogic::update()
 	if (!m_startNewGame)
 	{
 		m_frame++;
+		MatchStats::onLogicFrame(m_frame);
 		if (TheNetwork && NetTest_IsActive())
 			NetTest_OnLogicFrame(m_frame);
 		m_hasUpdated = TRUE;

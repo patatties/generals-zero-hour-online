@@ -366,6 +366,50 @@ void AudioEventRTS::generateFilename()
 	// Note: Also generate Delay when generating a filename, cause
 	// we want delay to apply between every loop of a sound.
 	m_delay = GameAudioRandomValueReal(m_eventInfo->m_delayMin, m_eventInfo->m_delayMax);
+
+	// ZHO: our own explosion sound layers (events named ZHO_*) reach a far-away listener later, like real sound.
+	// Client-side only: these events are never logical audio, and nothing in the simulation waits on them.
+	if (!m_isLogicalAudio && m_eventName.startsWith("ZHO_") && TheAudio)
+	{
+		const Coord3D *pos = getCurrentPosition();
+		if (pos)
+			m_delay += zhoDistanceDelayMsec(zhoListenerDistance(pos));
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Real AudioEventRTS::zhoListenerDistance( const Coord3D *pos )
+{
+	const Coord3D *mic = TheAudio->getListenerPosition();
+	Real dx = pos->x - mic->x, dy = pos->y - mic->y, dz = pos->z - mic->z;
+	return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+//-------------------------------------------------------------------------------------------------
+// ZHO: speed of sound is ~1.1 world units (feet) per msec. Nothing is delayed inside the usual view, and the delay
+// is capped so a distant blast still feels connected to its flash.
+Real AudioEventRTS::zhoDistanceDelayMsec( Real dist )
+{
+	const Real NEAR_DIST = 220.0f;
+	const Real UNITS_PER_MSEC = 1.1f;
+	const Real MAX_DELAY = 900.0f;
+	if (dist <= NEAR_DIST)
+		return 0.0f;
+	Real d = (dist - NEAR_DIST) / UNITS_PER_MSEC;
+	return d > MAX_DELAY ? MAX_DELAY : d;
+}
+
+//-------------------------------------------------------------------------------------------------
+// ZHO: far-away blasts sound duller (high frequencies die out over distance). 0 = clear, 1 = fully muffled.
+Real AudioEventRTS::zhoDistanceMuffle( Real dist )
+{
+	const Real NEAR_DIST = 250.0f;
+	const Real FAR_DIST = 1400.0f;
+	const Real MAX_MUFFLE = 0.75f;
+	if (dist <= NEAR_DIST)
+		return 0.0f;
+	Real t = (dist - NEAR_DIST) / (FAR_DIST - NEAR_DIST);
+	return (t > 1.0f ? 1.0f : t) * MAX_MUFFLE;
 }
 
 //-------------------------------------------------------------------------------------------------

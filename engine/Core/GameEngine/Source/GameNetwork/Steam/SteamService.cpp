@@ -360,12 +360,88 @@ UnsignedInt SteamService::ipFromSteamID(SteamU64 steamID)
 }
 
 //-------------------------------------------------------------------------------------------------
+// Where steam_api.dll can be: next to our exe (the packed generals.exe extracts it into its run folder),
+// the working directory, and the Steam install of Zero Hour (EA ships a 32-bit copy there). Old packs
+// and anti-virus quarantine can leave the run folder without it, so the Steam install is the fallback.
+//-------------------------------------------------------------------------------------------------
+static const char *ZH_STEAM_FOLDER = "steamapps\\common\\Command & Conquer Generals - Zero Hour";
+
+static Bool readRegString(HKEY root, const char *key, const char *value, REGSAM view, char *out, DWORD size)
+{
+	HKEY h;
+	if (RegOpenKeyExA(root, key, 0, KEY_READ | view, &h) != ERROR_SUCCESS)
+		return FALSE;
+	DWORD type = 0, len = size - 1;
+	LONG r = RegQueryValueExA(h, value, nullptr, &type, (LPBYTE)out, &len);
+	RegCloseKey(h);
+	if (r != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ) || len == 0)
+		return FALSE;
+	out[len] = 0;
+	for (char *c = out; *c; ++c)
+		if (*c == '/')
+			*c = '\\';
+	return TRUE;
+}
+
+static void addCandidate(char (*list)[MAX_PATH], Int &count, Int max, const char *dir, const char *sub)
+{
+	if (count >= max || dir == nullptr || dir[0] == 0)
+		return;
+	char path[MAX_PATH];
+	size_t n = strlen(dir);
+	const char *sep = (n > 0 && dir[n - 1] == '\\') ? "" : "\\";
+	if (sub && sub[0])
+		snprintf(path, MAX_PATH, "%s%s%s\\steam_api.dll", dir, sep, sub);
+	else
+		snprintf(path, MAX_PATH, "%s%ssteam_api.dll", dir, sep);
+	for (Int i = 0; i < count; ++i)
+		if (_stricmp(list[i], path) == 0)
+			return;
+	strncpy(list[count], path, MAX_PATH - 1);
+	list[count][MAX_PATH - 1] = 0;
+	++count;
+}
+
+/// Steam library folders from <Steam>\steamapps\libraryfolders.vdf ("path" lines).
+static void addSteamLibraries(char (*list)[MAX_PATH], Int &count, Int max, const char *steamDir)
+{
+	char vdf[MAX_PATH];
+	snprintf(vdf, MAX_PATH, "%s\\steamapps\\libraryfolders.vdf", steamDir);
+	FILE *f = fopen(vdf, "rb");
+	if (f == nullptr)
+		return;
+	char line[1024];
+	while (fgets(line, sizeof(line), f))
+	{
+		char *key = strstr(line, "\"path\"");
+		if (key == nullptr)
+			continue;
+		char *open = strchr(key + 6, '"');
+		char *close = open ? strchr(open + 1, '"') : nullptr;
+		if (close == nullptr)
+			continue;
+		*close = 0;
+		// vdf escapes backslashes: "C:\\SteamLibrary"
+		char dir[MAX_PATH];
+		Int n = 0;
+		for (const char *c = open + 1; *c && n < MAX_PATH - 1; ++c)
+		{
+			if (c[0] == '\\' && c[1] == '\\')
+				++c;
+			dir[n++] = *c;
+		}
+		dir[n] = 0;
+		addCandidate(list, count, max, dir, ZH_STEAM_FOLDER);
+	}
+	fclose(f);
+}
+
 Bool SteamService::loadLibrary()
 {
-	// Prefer a steam_api.dll next to our exe, then the one in the game folder (working directory).
-	char path[MAX_PATH];
-	char candidates[2][MAX_PATH];
+	enum { MAX_CANDIDATES = 12 };
+	char candidates[MAX_CANDIDATES][MAX_PATH];
 	Int numCandidates = 0;
+	char path[MAX_PATH];
 
 	if (GetModuleFileNameA(nullptr, path, MAX_PATH) > 0)
 	{
@@ -373,23 +449,95 @@ Bool SteamService::loadLibrary()
 		if (slash)
 		{
 			slash[1] = 0;
-			snprintf(candidates[numCandidates++], MAX_PATH, "%ssteam_api.dll", path);
+			addCandidate(candidates, numCandidates, MAX_CANDIDATES, path, nullptr);
 		}
 	}
 	if (GetCurrentDirectoryA(MAX_PATH, path) > 0)
+		addCandidate(candidates, numCandidates, MAX_CANDIDATES, path, nullptr);
+
+	// Steam's own install of Zero Hour (app 2732960), then every Steam library.
+	if (readRegString(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App 2732960",
+			"InstallLocation", KEY_WOW64_64KEY, path, MAX_PATH))
+		addCandidate(candidates, numCandidates, MAX_CANDIDATES, path, nullptr);
+	char steamDir[MAX_PATH];
+	if (readRegString(HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath", 0, steamDir, MAX_PATH)
+		|| readRegString(HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath", KEY_WOW64_32KEY, steamDir, MAX_PATH))
 	{
-		snprintf(candidates[numCandidates++], MAX_PATH, "%s\\steam_api.dll", path);
+		addCandidate(candidates, numCandidates, MAX_CANDIDATES, steamDir, ZH_STEAM_FOLDER);
+		addSteamLibraries(candidates, numCandidates, MAX_CANDIDATES, steamDir);
 	}
 
+	Int found = 0;
+	DWORD loadError = 0;
+	AsciiString failedPath;
 	for (Int i = 0; i < numCandidates && m_dll == nullptr; ++i)
 	{
-		if (GetFileAttributesA(candidates[i]) != INVALID_FILE_ATTRIBUTES)
+		if (GetFileAttributesA(candidates[i]) == INVALID_FILE_ATTRIBUTES)
 		{
-			m_dll = LoadLibraryA(candidates[i]);
-			DEBUG_LOG(("SteamService: loading %s -> %s", candidates[i], m_dll ? "ok" : "failed"));
+			ZHO_LOG(ZHO_LOG_NORMAL, ("steam: no %s (error %lu)", candidates[i], GetLastError()));
+			continue;
+		}
+		++found;
+		// Full path, and the DLL's own folder for its dependencies.
+		m_dll = LoadLibraryExA(candidates[i], nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+		if (m_dll)
+		{
+			ZHO_LOG(ZHO_LOG_NORMAL, ("steam: loaded %s", candidates[i]));
+		}
+		else
+		{
+			loadError = GetLastError();
+			if (failedPath.isEmpty())
+				failedPath = candidates[i];
+			ZHO_LOG(ZHO_LOG_NORMAL, ("steam: cannot load %s (error %lu)", candidates[i], loadError));
 		}
 	}
-	return m_dll != nullptr;
+	if (m_dll != nullptr)
+		return TRUE;
+
+	if (found == 0)
+	{
+		m_lastError = "steam_api.dll is missing: it is not next to the game nor in a Steam install of Zero Hour";
+	}
+	else
+	{
+		char reason[256] = "";
+		FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, loadError, 0, reason, sizeof(reason), nullptr);
+		for (char *c = reason; *c; ++c)
+			if (*c == '\r' || *c == '\n')
+				*c = ' ';
+		m_lastError.format("steam_api.dll could not be loaded (Windows error %lu: %s) from %s", loadError, reason, failedPath.str());
+	}
+	return FALSE;
+}
+
+/// The packed generals.exe runs the game from its run folder in the user profile: put steam_appid.txt there
+/// too (Steam reads it from the working directory), next to the SteamAppId variables. Never in a game
+/// folder: the Steam install of Zero Hour has its own (2732960).
+static void writeAppIdFile(const char *appID)
+{
+	char exeDir[MAX_PATH], cwd[MAX_PATH];
+	if (GetEnvironmentVariableA("ZHO_USERDATA", cwd, MAX_PATH) == 0)
+		return;
+	if (GetModuleFileNameA(nullptr, exeDir, MAX_PATH) == 0 || GetCurrentDirectoryA(MAX_PATH, cwd) == 0)
+		return;
+	char *slash = strrchr(exeDir, '\\');
+	if (slash == nullptr)
+		return;
+	*slash = 0;
+	size_t n = strlen(cwd);
+	if (n > 0 && cwd[n - 1] == '\\')
+		cwd[n - 1] = 0;
+	if (_stricmp(exeDir, cwd) != 0)
+		return;
+	char file[MAX_PATH];
+	snprintf(file, MAX_PATH, "%s\\steam_appid.txt", cwd);
+	FILE *f = fopen(file, "wb");
+	if (f)
+	{
+		fputs(appID, f);
+		fclose(f);
+	}
 }
 
 static void *findAccessor(HMODULE dll, const char *format, Int fromVersion, Int toVersion)
@@ -524,10 +672,7 @@ Bool SteamService::initSteam()
 	m_appID = (UnsignedInt)prefs.getInt("AppID", 480);
 
 	if (!loadLibrary())
-	{
-		m_lastError = "steam_api.dll not found";
-		return FALSE;
-	}
+		return FALSE;	// loadLibrary says why
 
 	HMODULE dll = (HMODULE)m_dll;
 	s_api.Init = (PFN_Init)GetProcAddress(dll, "SteamAPI_InitSafe");
@@ -544,10 +689,34 @@ Bool SteamService::initSteam()
 	snprintf(appID, sizeof(appID), "%u", m_appID);
 	SetEnvironmentVariableA("SteamAppId", appID);
 	SetEnvironmentVariableA("SteamGameId", appID);
+	writeAppIdFile(appID);
 
 	if (!s_api.Init())
 	{
-		m_lastError = "Steam is not running or you are not logged in";
+		// Steam keeps its pid and the logged-in account in the registry: tell the two cases apart.
+		DWORD pid = 0, user = 0, size = sizeof(DWORD);
+		HKEY h;
+		if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Valve\\Steam\\ActiveProcess", 0, KEY_READ, &h) == ERROR_SUCCESS)
+		{
+			RegQueryValueExA(h, "pid", nullptr, nullptr, (LPBYTE)&pid, &size);
+			size = sizeof(DWORD);
+			RegQueryValueExA(h, "ActiveUser", nullptr, nullptr, (LPBYTE)&user, &size);
+			RegCloseKey(h);
+		}
+		HANDLE steam = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : nullptr;
+		Bool running = FALSE;
+		if (steam)
+		{
+			running = WaitForSingleObject(steam, 0) == WAIT_TIMEOUT;
+			CloseHandle(steam);
+		}
+		if (!running)
+			m_lastError = "Steam is not running";
+		else if (user == 0)
+			m_lastError = "Steam is running but you are not logged in";
+		else
+			m_lastError.format("Steam is running, but did not let the game in (SteamAPI_Init failed, app %u)", m_appID);
+		ZHO_LOG(ZHO_LOG_NORMAL, ("steam: init failed, steam pid %lu running %d, active user %lu", pid, (Int)running, user));
 		return FALSE;
 	}
 

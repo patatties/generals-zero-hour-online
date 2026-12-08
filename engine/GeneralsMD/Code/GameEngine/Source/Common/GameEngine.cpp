@@ -1002,6 +1002,7 @@ void GameEngine::execute()
 			if (TheGlobalData->m_autoSkirmishMap.isNotEmpty())
 			{
 				static Bool s_autoSkirmishStarted = FALSE;
+				static const Bool s_statsShots = getenv("ZHO_STATS_SHOTS") != nullptr && *getenv("ZHO_STATS_SHOTS") != '0';
 				if (TheGameLogic->isInGame() && !TheGameLogic->isLoadingMap())
 				{
 					s_autoSkirmishStarted = TRUE;
@@ -1018,11 +1019,17 @@ void GameEngine::execute()
 					{
 						if (TheRecorder->getMode() == RECORDERMODETYPE_RECORD)
 							TheRecorder->stopRecording();
-						TheGameLogic->clearGameData();
-						TheGameEngine->setQuitting(TRUE);
+						// ZHO_STATS_SHOTS: end on the score screen, which takes its screenshots and quits by itself
+						if (s_statsShots)
+							TheGameLogic->clearGameData(TRUE);
+						else
+						{
+							TheGameLogic->clearGameData();
+							TheGameEngine->setQuitting(TRUE);
+						}
 					}
 				}
-				else if (s_autoSkirmishStarted)
+				else if (s_autoSkirmishStarted && !s_statsShots)
 				{
 					TheGameEngine->setQuitting(TRUE);
 				}

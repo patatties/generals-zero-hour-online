@@ -44,6 +44,7 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
   - [ ] Step 3: hierarchical pathfinder + shared group paths; then deterministic parallel pathfinding
 
 ## Quality of life
+- [x] Detailed post-game statistics (AoE2 DE style): tabs Summary, Military, Economy, Technology, Timeline, Charts on the score screen
 - [ ] Modern resolutions + high fps: check what the engine already has, make it the default
 - [x] Multiplayer screen (AoE2-DE style): Online/LAN switch, server browser with sort/filters/ping, Steam friends panel, friends-only hosting
 - [ ] Multiplayer interface: game setup screen (ready/start) in the same modern style

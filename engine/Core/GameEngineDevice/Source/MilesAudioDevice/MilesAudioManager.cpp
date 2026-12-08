@@ -1357,6 +1357,13 @@ void MilesAudioManager::initFilters3D( H3DSAMPLE sample, AudioEventRTS *event, c
 	if (event->getAudioEventInfo()->m_lowPassFreq > 0 && !isOnScreen(pos) ) {
 		AIL_set_3D_sample_occlusion(sample, 1.0f - event->getAudioEventInfo()->m_lowPassFreq);
 	}
+
+	// ZHO: our explosion layers get duller with distance, on screen too
+	if (pos && event->getEventName().startsWith("ZHO_")) {
+		Real muffle = AudioEventRTS::zhoDistanceMuffle(AudioEventRTS::zhoListenerDistance(pos));
+		if (muffle > 0.0f)
+			AIL_set_3D_sample_occlusion(sample, muffle);
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

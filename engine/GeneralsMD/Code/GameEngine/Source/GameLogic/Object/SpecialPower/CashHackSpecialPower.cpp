@@ -29,6 +29,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/Player.h"
 #include "Common/Team.h"
@@ -156,6 +157,7 @@ void CashHackSpecialPower::doSpecialPowerAtObject( Object *victim, UnsignedInt c
 			targetMoney->withdraw( cash );
 			selfMoney->deposit( cash );
 			self->getControllingPlayer()->getScoreKeeper()->addMoneyEarned( cash );
+			MatchStats::onMoneyEarned( self->getControllingPlayer(), cash, MatchStats::INC_OTHER );
 
 			//Display cash income floating over the blacklotus
 			UnicodeString moneyString;

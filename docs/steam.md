@@ -14,8 +14,13 @@ Main menu: Online ──> LanLobbyMenu in Steam mode        Network ──> LanL
                      SteamService: steam_api.dll (flat C API), the room, rich presence
 ```
 
-- **steam_api.dll is loaded at run time** (next to our exe, else the game folder: EA ships a 32-bit
-  copy there). Only the flat C API is used, declared in `SteamService.cpp`; no Steamworks SDK header is
+- **steam_api.dll is loaded at run time** with its full path (`LoadLibraryEx`): next to our exe (the packed
+  generals.exe extracts it into its run folder in the profile, with `steam_appid.txt` = 480), else the working
+  directory, else a Steam install of Zero Hour (registry `Steam App 2732960`, `SteamPath` and every library in
+  `libraryfolders.vdf`; EA ships a 32-bit copy there). `game.log` lists every place tried (`steam: no ...`,
+  `steam: cannot load ... (error N)`, `steam: loaded ...`), and Online names the real problem: DLL missing,
+  DLL not loadable (Windows error), Steam not running, not logged in, or `SteamAPI_Init` refused.
+  `pack.ps1` fails without the DLL (or when it is not 32-bit) unless `-NoSteam`. Only the flat C API is used, declared in `SteamService.cpp`; no Steamworks SDK header is
   compiled in and nothing from Valve is shipped. Checked on the Steam install (DLL from 2024-06-18):
   all functions used exist (`SteamAPI_InitSafe`, manual dispatch, `SteamUser_v023`, `SteamFriends_v017`,
   `SteamMatchmaking_v009`, `SteamNetworkingMessages_SteamAPI_v002`, `SteamNetworkingUtils_SteamAPI_v004`).

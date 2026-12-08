@@ -29,6 +29,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/CRCDebug.h"
 #include "Common/FramePacer.h"
@@ -364,6 +365,8 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 		DEBUG_CRASH(("We tried to clear the game data when we weren't in a game"));
 		return;
 	}
+
+	MatchStats::onGameEnd();
 
 	setClearingGameData( TRUE );
 

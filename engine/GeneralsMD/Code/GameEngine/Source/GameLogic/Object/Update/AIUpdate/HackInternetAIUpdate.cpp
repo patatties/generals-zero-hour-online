@@ -27,6 +27,7 @@
 // Desc:   State machine that handles internet hacking (free cash)
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/Player.h"
 #include "Common/ThingFactory.h"
@@ -547,6 +548,7 @@ StateReturnType HackInternetState::update()
 				}
 				money->deposit( amount );
 				owner->getControllingPlayer()->getScoreKeeper()->addMoneyEarned( amount );
+				MatchStats::onMoneyEarned( owner->getControllingPlayer(), amount, MatchStats::INC_HACKER );
 
 				//Grant the unit some experience for a successful hack.
 				xp->addExperiencePoints( ai->getXpPerCashUpdate() );

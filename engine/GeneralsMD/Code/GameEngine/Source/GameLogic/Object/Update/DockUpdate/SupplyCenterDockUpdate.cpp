@@ -28,6 +28,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/Player.h"
 #include "Common/Xfer.h"
@@ -124,6 +125,7 @@ Bool SupplyCenterDockUpdate::action( Object* docker, Object *drone )
 		Money *ownerPlayerMoney = ownerPlayer->getMoney();
 		ownerPlayerMoney->deposit(value);
 		ownerPlayer->getScoreKeeper()->addMoneyEarned(value);
+		MatchStats::onMoneyEarned( ownerPlayer, value, MatchStats::INC_SUPPLY );
 
 
 		if( data->m_grantTemporaryStealthFrames > 0 )

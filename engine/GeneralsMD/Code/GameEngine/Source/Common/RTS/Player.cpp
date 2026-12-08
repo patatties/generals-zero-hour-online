@@ -43,6 +43,7 @@
 //-----------------------------------------------------------------------------
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 #include "Common/TickProfile.h"
 
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
@@ -1560,6 +1561,7 @@ void Player::onUnitCreated( Object *factory, Object *unit )
 
 	// increment our scorekeeper
 	m_scoreKeeper.addObjectBuilt(unit);
+	MatchStats::onUnitBuilt(this, unit);
 
 	// ai notification callback
 	if( m_ai )
@@ -1649,6 +1651,7 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 	if (isRebuild == FALSE) {
 		m_scoreKeeper.addObjectBuilt(structure);
 		m_scoreKeeper.addMoneySpent(structure->getTemplate()->calcCostToBuild(this));
+		MatchStats::onStructureBuilt(this, structure);
 	}
 
 	structure->friend_adjustPowerForPlayer(TRUE);
@@ -2482,6 +2485,7 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 
 		getMoney()->deposit( bounty );
 		m_scoreKeeper.addMoneyEarned( bounty );
+		MatchStats::onMoneyEarned(this, bounty, MatchStats::INC_OTHER);
 
 		//Display cash income floating over the recipient.
 		UnicodeString moneyString;
@@ -2576,6 +2580,7 @@ Bool Player::addScience(ScienceType science)
 	//DEBUG_LOG(("Adding Science %s",TheScienceStore->getInternalNameForScience(science).str()));
 
 	m_sciences.push_back(science);
+	MatchStats::onScience(this, (Int)science);
 
 	// 'wake up' any special powers controlled by, well, stuff
 	for (PlayerTeamList::iterator it = m_playerTeamPrototypes.begin();

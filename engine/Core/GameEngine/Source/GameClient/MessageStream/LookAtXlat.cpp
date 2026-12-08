@@ -119,7 +119,7 @@ Bool LookAtTranslator::canScrollAtScreenEdge() const
 	if (!TheMouse->isCursorCaptured())
 		return false;
 
-	if (!ZhoIsFullscreenForInput()) // ZHO: borderless counts as fullscreen
+	if (!ZhoIsFullscreenForInput()) // ZHO: edge scrolling in every display mode (ZhoBorderless.h)
 	{
 		if ((m_screenEdgeScrollMode & ScreenEdgeScrollMode_EnabledInWindowedApp) == 0)
 			return false;

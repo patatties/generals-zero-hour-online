@@ -26,6 +26,50 @@
   ticks >33 ms drop 1050 -> 29, but contact pairs +53% and stuck time +34% (very large tight blocks). LAN 2 x 500
   in formation: 0 desyncs, 28 fps.
 
+## 2026-12-08 (mouse always in the window, no exclusive fullscreen)
+- Peter: the mouse must stay in the game window in every display mode, and the fullscreen option may go.
+- The cursor is confined to the game window in Borderless and Window, in game and in menus (Mouse::canCapture),
+  whatever Options.ini CursorCaptureEnabledIn* says; Alt-Tab, pause and losing focus still free it. Edge
+  scrolling works in both modes (unless ScreenEdgeScrollEnabledInFullscreenApp = no).
+- Pre-launcher: display mode is Borderless or Window; an old Launcher.ini "fullscreen" becomes Borderless. The
+  engine runs any start without -win (generalszh.exe by hand, -fullscreen) borderless on the main screen at its
+  size (ZHO_BORDERLESS_FILL), so exclusive fullscreen and its lost-device trouble are gone.
+
+## 2026-12-08 (feedback button)
+- Pre-launcher (Peter: players can always send feedback or bugs, a message AND their logs, to his Discord): a
+  FEEDBACK section with a "Send feedback..." button. Its window takes a message and an optional name; it posts them
+  with launcher.log, game.log, game-prev.log, the crash info and the ini files (newest 3 MB of each, 8 MB in all,
+  under Discord's 10 MB) to a Discord webhook. Mentions are switched off (allowed_mentions), so a message cannot
+  ping the channel; a message over 1500 bytes goes along whole as message.txt.
+- The webhook URL is never in the public repo: mod\tools.ps1 reads it from $env:ZHO_FEEDBACK_WEBHOOK or
+  %USERPROFILE%\GeneralsBuild\feedback-webhook.txt and writes it XOR-masked into a generated zho_feedback.h next to
+  the built tools. Without one there is no button. It does end up inside the released exe (masked, not secret):
+  if the channel gets abused, make a new webhook in Discord and rebuild.
+
+## 2026-12-08 (detailed post-game statistics)
+- Peter found the Generals score screen thin and wanted AoE2 DE style statistics. The score screen gets a
+  DETAILED STATS button (in the bottom row, where the defunct GameSpy buddy button was) that opens tabs over
+  the original screen: SCORE (the original, unchanged) | SUMMARY | MILITARY | ECONOMY | TECHNOLOGY | TIMELINE |
+  CHARTS. Drawn in the screen's own style (copied button look, Generals/Arial fonts, player colours).
+- Summary: game time, winner, score with Military / Economy / Buildings (these add up to the original score)
+  and Technology (100 per upgrade and general's power, 200 per rank, 300 per superweapon), APM avg/peak.
+  Military: built/killed/lost per infantry/vehicles/aircraft, K/D, peak army value, buildings
+  built/destroyed/lost/captured, vehicles hijacked, most built unit and unit with most kills.
+  Economy: money earned by source (supplies, oil derricks, black market etc., hackers, crates, other), spent
+  on units/buildings/upgrades, peak collectors, crates. Technology: rank, upgrades (list), general's powers
+  chosen, superweapons built/fired, powers used (top 3), map scouted. Timeline: per player a bar with
+  promotions, powers chosen, superweapon built/launch, Command Center lost, eliminated. Charts: army value,
+  income per minute, money earned, units alive, score; sampled every 10 s of game time.
+- Decision: a pure observer (Common/MatchStats). Hooks sit next to the ScoreKeeper calls and a few logic events
+  and only read; the data lives outside the logic (not xfer'd, not CRC'd, not saved, not sent). No logic random.
+  The simulation does not change: patch version. A replay played back gives exactly the same numbers.
+  After loading a savegame only what happens after the load is counted.
+- "Map explored" would always be 100%: Zero Hour reveals the map as fog at the start of skirmish/MP games. It
+  counts the cells the player actually had in view at one of the 10 s samples ("map scouted").
+- APM counts the network commands each player sends (also in replays); AI players send none, so they show "AI".
+- Test aid: env ZHO_STATS_SHOTS=1 with -autoSkirmish (or a replay) ends on the score screen, screenshots every
+  tab and chart into <profile>\Screenshots and quits.
+
 ## 2026-12-08 (pathfinding, plan step 2)
 - Found with new counters: the block-level ("hierarchical") path search of Zero Hour never left the start block.
   processHierarchicalCell skipped every cell without pathfind info, i.e. every cell the search had not touched yet.

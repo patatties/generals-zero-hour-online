@@ -101,6 +101,7 @@ set(GAMEENGINE_SRC
     Include/Common/ResourceGatheringManager.h
     Include/Common/Science.h
     Include/Common/ScopedMutex.h
+    Include/Common/MatchStats.h
     Include/Common/ScoreKeeper.h
 #    Include/Common/simpleplayer.h
     Include/Common/SkirmishBattleHonors.h
@@ -619,6 +620,7 @@ set(GAMEENGINE_SRC
     Source/Common/RTS/ProductionPrerequisite.cpp
     Source/Common/RTS/ResourceGatheringManager.cpp
     Source/Common/RTS/Science.cpp
+    Source/Common/RTS/MatchStats.cpp
     Source/Common/RTS/ScoreKeeper.cpp
     Source/Common/RTS/SpecialPower.cpp
     Source/Common/RTS/Team.cpp
@@ -763,6 +765,7 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/ReplayMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreen.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/ScoreScreenStats.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/SinglePlayerMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/SkirmishGameOptionsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/SkirmishMapSelectMenu.cpp

@@ -25,13 +25,16 @@
  * What it gives the game:
  *   borderless  -win -xres W -yres H (the chosen screen's size) + ZHO_BORDERLESS=1 + ZHO_BORDERLESS_RECT="l t r b"
  *               (some PCs lose exclusive fullscreen several times a second: borderless never has it)
- *   fullscreen  Options.ini Resolution; window: -win + Options.ini Resolution
+ *   window      -win + Options.ini Resolution (exclusive fullscreen is no longer offered; an old "fullscreen"
+ *               setting becomes borderless, and the engine runs any start without -win borderless)
  *   arguments   -nologo (no intro movies; the EA logo is where some PCs hang), -noshellmap
  *   env         ZHO_LOG_LEVEL 0/1/2 (engine: Lib/ZhoLog.h, <profile>\Logs\game.log), ZHO_NO_MAP_DOWNLOAD=1
  *   ini         Options.ini FPSLimit or MaxRenderFps + DecoupledRenderFps, AntiAliasing, TextureFilter,
  *               AnisotropyLevel (default anisotropic 16x), FXQuality, UIScale (menu size in percent, 50-100,
  *               default 80), AnchoredUIScaling; Steam.ini Enabled;
  *               ZHO_HDTEX=1/0 (HD textures in the pak)
+ * Feedback: a button opens a window for a message (and an optional name); it goes with the logs (the newest 3 MB of
+ * each, 8 MB in all) to the mod's Discord channel through a webhook that mod\tools.ps1 builds in (never in git).
  * While the game runs a thread copies the logs every 2 s to <LogCopy>\<computer name>\ and notes in
  * launcher.log when the game window is minimized, loses the foreground or stops answering.
  */
@@ -49,7 +52,9 @@ typedef struct {
                *mode, *borderless, *fullscreen, *window, *screen, *resolution, *fps, *aa, *filter,
                *native, *screen_item, *mainscreen, *fullscreen_main,
                *fps_old[2], *fps_new[6], *aa_items[4], *filter_items[6],
-               *upd_check, *upd_found, *upd_dl, *upd_done, *upd_none, *upd_noanswer, *upd_failed, *hdtex, *fx, *fx_items[3], *menusize;
+               *upd_check, *upd_found, *upd_dl, *upd_done, *upd_none, *upd_noanswer, *upd_failed, *hdtex, *fx, *fx_items[3], *menusize,
+               *feedback, *fb_intro, *fb_button, *fb_name, *fb_msg, *fb_files, *fb_send, *fb_cancel, *fb_sending, *fb_sent,
+               *fb_failed, *fb_empty;
 } pl_text;
 
 static const pl_text PL_EN = {
@@ -70,7 +75,10 @@ static const pl_text PL_EN = {
     { "Bilinear", "Trilinear", "Anisotropic 2x", "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x" },
     "Checking for updates...", "UPDATE TO %s", "Downloading... %.1f MB", "Updated to %s", "Up to date",
     "No connection to GitHub", "Update failed (see launcher.log)", "HD textures", "Effects", { "Classic", "High", "Ultra" },
-    "Menu size"
+    "Menu size",
+    "FEEDBACK", "Patatties is always looking for feedback and bugs. Send a message and your logs go along with it.",
+    "Send feedback...", "Your name (optional)", "What happened, or what could be better?", "Sent along: %s", "SEND", "CANCEL",
+    "Sending...", "Sent. Thank you!", "Sending failed (see launcher.log). Try again?", "Write a message first."
 };
 
 static const pl_text PL_NL = {
@@ -91,7 +99,10 @@ static const pl_text PL_NL = {
     { "Bilineair", "Trilineair", "Anisotroop 2x", "Anisotroop 4x", "Anisotroop 8x", "Anisotroop 16x" },
     "Zoeken naar updates...", "UPDATE NAAR %s", "Downloaden... %.1f MB", "Bijgewerkt naar %s", "Up-to-date",
     "Geen verbinding met GitHub", "Update mislukt (zie launcher.log)", "HD-textures", "Effecten", { "Origineel", "Hoog", "Ultra" },
-    "Menugrootte"
+    "Menugrootte",
+    "FEEDBACK", "Patatties is altijd op zoek naar feedback en bugs. Stuur een bericht, dan gaan je logs mee.",
+    "Feedback sturen...", "Je naam (mag leeg)", "Wat ging er mis, of wat kan beter?", "Gaat mee: %s", "VERSTUREN", "ANNULEREN",
+    "Versturen...", "Verstuurd, bedankt!", "Versturen mislukt (zie launcher.log). Opnieuw proberen?", "Schrijf eerst een bericht."
 };
 
 static const pl_text *T = &PL_EN;
@@ -257,8 +268,8 @@ static void pl_load(void)
 
     g_pl.mode = MODE_BORDERLESS;
     if (ini_get(g_pl_ini, "DisplayMode", v, sizeof v)) {
-        if (!_stricmp(v, "fullscreen")) g_pl.mode = MODE_FULLSCREEN;
-        else if (!_stricmp(v, "window")) g_pl.mode = MODE_WINDOW;
+        /* "fullscreen" (exclusive) is gone since 0.7.x: it becomes borderless */
+        if (!_stricmp(v, "window")) g_pl.mode = MODE_WINDOW;
     } else if (ini_bool(g_pl_ini, "Windowed", FALSE)) g_pl.mode = MODE_WINDOW;   /* the first window's setting */
     if (!ini_get(g_pl_ini, "Screen", g_pl.screen, sizeof g_pl.screen)) g_pl.screen[0] = 0;
     g_pl.resw = g_pl.resh = 0;
@@ -383,7 +394,8 @@ static const char *pl_version(void)
 #define PL_DIM     RGB(118, 122, 128)
 
 enum { ID_TOGGLE = 100, ID_LEVEL = 120, ID_MODE = 125, ID_COPYTO = 130, ID_BROWSE, ID_OPENLOGS, ID_UPDATE,
-       ID_SCREEN = 140, ID_RES, ID_FPS, ID_AA, ID_FILTER, ID_FX, ID_UISCALE };
+       ID_SCREEN = 140, ID_RES, ID_FPS, ID_AA, ID_FILTER, ID_FX, ID_UISCALE,
+       ID_FEEDBACK = 160, ID_FB_NAME, ID_FB_MSG };
 
 static HWND g_pl_wnd, g_pl_edit;
 static HFONT g_f_title, g_f_sub, g_f_body, g_f_label, g_f_button;
@@ -396,6 +408,8 @@ static int g_shot_stage;            /* test "update": 0 first picture, 1 waiting
 typedef struct { const char *s; int x, y, w; BOOL gold; } pl_label;
 static pl_label g_lab[24]; static int g_nlab;
 static int g_hint_x, g_hint_y, g_hint_w, g_note_y;
+static int g_fb_y, g_fb_x, g_fb_w, g_fb_btn_y;   /* the feedback section's text (g_fb_w 0: no feedback) */
+static volatile LONG g_fb_state;          /* feedback: 0 nothing yet, 1 sending, 2 sent, 3 failed, 4 empty message */
 static char g_upd_text[96]; static int g_upd_state;   /* 0 hidden, 1 busy/info, 2 can update */
 
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
@@ -450,6 +464,16 @@ static void pl_paint(HWND h)
     if (g_pl.mode == MODE_FULLSCREEN && g_nscr > 1) {
         RECT nr = { S(30), g_note_y, S(30) + S(400), g_note_y + S(20) };
         DrawTextA(dc, T->fullscreen_main, -1, &nr, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
+    }
+    if (g_fb_w) {                /* feedback: the invitation, and the thanks once sent */
+        SelectObject(dc, g_f_body); SetTextColor(dc, PL_TEXT);
+        RECT fr = { g_fb_x, g_fb_y, g_fb_x + g_fb_w, g_fb_y + S(44) };
+        DrawTextA(dc, T->fb_intro, -1, &fr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+        if (g_fb_state == 2 || g_fb_state == 1) {
+            SelectObject(dc, g_f_label); SetTextColor(dc, PL_GOLD);
+            RECT sr = { g_fb_x, g_fb_btn_y, g_fb_x + g_fb_w - S(180), g_fb_btn_y + S(28) };
+            DrawTextA(dc, g_fb_state == 2 ? T->fb_sent : T->fb_sending, -1, &sr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        }
     }
     EndPaint(h, &ps);
 }
@@ -611,7 +635,7 @@ static void pl_fill_res(void)
 
 static void pl_mode_changed(void)
 {
-    for (int i = 0; i < 3; i++) InvalidateRect(GetDlgItem(g_pl_wnd, ID_MODE + i), NULL, FALSE);
+    for (int i = 0; i < 3; i++) { HWND b = GetDlgItem(g_pl_wnd, ID_MODE + i); if (b) InvalidateRect(b, NULL, FALSE); }
     pl_fill_res();
     EnableWindow(GetDlgItem(g_pl_wnd, ID_SCREEN), g_pl.mode != MODE_FULLSCREEN || g_nscr < 2);
     InvalidateRect(g_pl_wnd, NULL, FALSE);
@@ -718,6 +742,258 @@ static void pl_save_shot(HWND h, const char *file)
     free(px); DeleteObject(bmp); DeleteDC(mdc); ReleaseDC(h, wdc);
 }
 
+/* --------------------------------------------------------------------------------------- feedback */
+/* A message plus the logs to the mod's Discord channel (a webhook). The webhook is never in the public source:
+ * mod\tools.ps1 writes it XOR-masked into zho_feedback.h next to the built tools; without one there is no button.
+ * Test runs (ZHO_TEST=1) may point it elsewhere with ZHO_FEEDBACK_URL (a local server). */
+#ifdef ZHO_FEEDBACK_H
+#include "zho_feedback.h"
+#else
+#define ZHO_FEEDBACK_LEN 0
+static const unsigned char ZHO_FEEDBACK_URL[] = { 0 };
+#endif
+
+#define FB_FILE_MAX  (3u << 20)   /* the newest 3 MB of each log */
+#define FB_TOTAL_MAX (8u << 20)   /* Discord takes 10 MB per message */
+#define WM_FB_DONE   (WM_APP + 7)
+
+static HWND g_fb_wnd, g_fb_name_ed, g_fb_msg_ed;
+static HANDLE g_fb_thread;
+static char g_fb_name[192], g_fb_text[24576];   /* UTF-8 */
+static char g_fb_list[400];               /* the files that go along, for the window */
+
+static const char *FB_FILES[] = { "launcher.log", "Logs\\game.log", "Logs\\game-prev.log", "ReleaseCrashInfo.txt",
+                                  "ReleaseCrashInfoPrev.txt", "zho-files.log", "Options.ini", "Launcher.ini", "Steam.ini" };
+
+static const char *fb_url(void)
+{
+    static char u[600];
+    if (env_is("ZHO_TEST", "1") && GetEnvironmentVariableA("ZHO_FEEDBACK_URL", u, sizeof u) && u[0]) { g_allow_http = TRUE; return u; }
+    int n = ZHO_FEEDBACK_LEN;
+    if (n <= 0 || n >= (int)sizeof u) return NULL;
+    for (int i = 0; i < n; i++) u[i] = (char)(ZHO_FEEDBACK_URL[i] ^ ZHO_FEEDBACK_URL[n]);
+    u[n] = 0;
+    return u;
+}
+
+static uint64_t fb_size(const char *rel)
+{
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", g_saves, rel);
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExA(p, GetFileExInfoStandard, &a) || (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return 0;
+    return ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+}
+
+static const char *fb_base(const char *rel) { const char *b = strrchr(rel, '\\'); return b ? b + 1 : rel; }
+
+typedef struct { char *d; size_t n, cap; BOOL bad; } fb_buf;
+
+static void fb_add(fb_buf *b, const void *p, size_t n)
+{
+    if (b->bad) return;
+    if (b->n + n + 1 > b->cap) {
+        size_t c = b->cap ? b->cap * 2 : 65536;
+        while (c < b->n + n + 1) c *= 2;
+        char *d = realloc(b->d, c); if (!d) { b->bad = TRUE; return; }
+        b->d = d; b->cap = c;
+    }
+    memcpy(b->d + b->n, p, n); b->n += n; b->d[b->n] = 0;
+}
+
+static void fb_adds(fb_buf *b, const char *s) { fb_add(b, s, strlen(s)); }
+
+static void fb_json(fb_buf *b, const char *s)
+{
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s; char e[8];
+        if (c == '"' || c == '\\') { e[0] = '\\'; e[1] = (char)c; fb_add(b, e, 2); }
+        else if (c == '\n') fb_adds(b, "\\n");
+        else if (c == '\t') fb_adds(b, "\\t");
+        else if (c < 0x20) { if (c != '\r') { snprintf(e, sizeof e, "\\u%04x", c); fb_adds(b, e); } }
+        else fb_add(b, &c, 1);
+    }
+}
+
+static void fb_part(fb_buf *b, const char *bnd, int i, const char *name)
+{
+    char h[300];
+    snprintf(h, sizeof h, "--%s\r\nContent-Disposition: form-data; name=\"files[%d]\"; filename=\"%s\"\r\n"
+             "Content-Type: text/plain\r\n\r\n", bnd, i, name);
+    fb_adds(b, h);
+}
+
+/* the newest max bytes of <profile>\rel into b; the bytes added */
+static size_t fb_file(fb_buf *b, const char *rel, size_t max)
+{
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\%s", g_saves, rel);
+    HANDLE f = CreateFileA(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    LARGE_INTEGER sz; size_t added = 0;
+    if (GetFileSizeEx(f, &sz)) {
+        if ((uint64_t)sz.QuadPart > max) {
+            char note[96]; snprintf(note, sizeof note, "[... the first %llu KB are left out ...]\n", (unsigned long long)((sz.QuadPart - max) / 1024));
+            fb_adds(b, note);
+            LARGE_INTEGER at; at.QuadPart = sz.QuadPart - max; SetFilePointerEx(f, at, NULL, FILE_BEGIN);
+        }
+        char buf[65536]; DWORD got;
+        while (added < max && ReadFile(f, buf, sizeof buf, &got, NULL) && got) {
+            if (added + got > max) got = (DWORD)(max - added);
+            fb_add(b, buf, got); added += got;
+        }
+    }
+    CloseHandle(f);
+    return added;
+}
+
+static DWORD WINAPI fb_thread(void *arg)
+{
+    (void)arg;
+    const char *url = fb_url();
+    fb_buf b = { 0 };
+    char bnd[48]; snprintf(bnd, sizeof bnd, "zhofeedback%08lx%08lx", GetTickCount(), GetCurrentProcessId());
+    /* the text: Discord takes 2000 characters; a longer message goes along as message.txt */
+    size_t ml = strlen(g_fb_text), cut = ml;
+    if (cut > 1500) { cut = 1500; while (cut && ((unsigned char)g_fb_text[cut] & 0xC0) == 0x80) cut--; }
+    char head[300];
+    snprintf(head, sizeof head, "**Feedback**, version %s%s%s\n", pl_version(), g_fb_name[0] ? ", from " : "", g_fb_name);
+    fb_adds(&b, "--"); fb_adds(&b, bnd);
+    fb_adds(&b, "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n"
+                "{\"username\":\"ZH Online feedback\",\"allowed_mentions\":{\"parse\":[]},\"content\":\"");
+    fb_json(&b, head);
+    char *msg = malloc(cut + 1);
+    if (msg) { memcpy(msg, g_fb_text, cut); msg[cut] = 0; fb_json(&b, msg); free(msg); }
+    if (cut < ml) fb_json(&b, "\n(the whole message is in message.txt)");
+    fb_adds(&b, "\"}\r\n");
+    int nf = 0; size_t total = 0;
+    if (cut < ml) { fb_part(&b, bnd, nf++, "message.txt"); fb_add(&b, g_fb_text, ml); fb_adds(&b, "\r\n"); }
+    for (int i = 0; i < (int)(sizeof FB_FILES / sizeof *FB_FILES) && nf < 10; i++) {
+        if (!fb_size(FB_FILES[i]) || total + 4096 > FB_TOTAL_MAX) continue;
+        size_t room = FB_TOTAL_MAX - total;
+        fb_part(&b, bnd, nf++, fb_base(FB_FILES[i]));
+        total += fb_file(&b, FB_FILES[i], room < FB_FILE_MAX ? room : FB_FILE_MAX);
+        fb_adds(&b, "\r\n");
+    }
+    fb_adds(&b, "--"); fb_adds(&b, bnd); fb_adds(&b, "--\r\n");
+    DWORD code = 0;
+    if (url && !b.bad) {
+        char ct[96]; snprintf(ct, sizeof ct, "multipart/form-data; boundary=%s", bnd);
+        code = http_post(url, ct, b.d, (DWORD)b.n, 30000);
+    }
+    BOOL ok = code >= 200 && code < 300;
+    logf_("feedback: %s (%d files, %u KB, answer %lu)", ok ? "sent" : "NOT sent", nf, (unsigned)(b.n / 1024), code);
+    free(b.d);
+    g_fb_state = ok ? 2 : 3;
+    HWND w = g_fb_wnd;
+    if (w) PostMessageA(w, WM_FB_DONE, ok, 0);
+    if (g_pl_wnd) InvalidateRect(g_pl_wnd, NULL, FALSE);
+    return 0;
+}
+
+static void fb_send(void)
+{
+    if (g_fb_state == 1) return;
+    wchar_t wn[64], wm[8192];
+    GetWindowTextW(g_fb_name_ed, wn, 64); GetWindowTextW(g_fb_msg_ed, wm, 8192);
+    if (!WideCharToMultiByte(CP_UTF8, 0, wn, -1, g_fb_name, sizeof g_fb_name, NULL, NULL)) g_fb_name[0] = 0;
+    if (!WideCharToMultiByte(CP_UTF8, 0, wm, -1, g_fb_text, sizeof g_fb_text, NULL, NULL)) g_fb_text[0] = 0;
+    const char *p = g_fb_text; while (*p == ' ' || *p == '\r' || *p == '\n' || *p == '\t') p++;
+    if (!*p) { g_fb_state = 4; InvalidateRect(g_fb_wnd, NULL, FALSE); SetFocus(g_fb_msg_ed); return; }
+    g_fb_state = 1;
+    EnableWindow(GetDlgItem(g_fb_wnd, IDOK), FALSE);
+    InvalidateRect(g_fb_wnd, NULL, FALSE);
+    if (g_fb_thread) CloseHandle(g_fb_thread);
+    g_fb_thread = CreateThread(NULL, 0, fb_thread, NULL, 0, NULL);
+    if (!g_fb_thread) { g_fb_state = 3; EnableWindow(GetDlgItem(g_fb_wnd, IDOK), TRUE); }
+}
+
+static LRESULT CALLBACK fb_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    switch (m) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
+        RECT cr; GetClientRect(h, &cr);
+        FillRect(dc, &cr, g_b_bg);
+        int x = S(20), wdt = cr.right - S(40);
+        text(dc, g_f_label, PL_GOLD, x, S(16), T->feedback, DT_LEFT, wdt);
+        SIZE sz; SelectObject(dc, g_f_label); GetTextExtentPoint32A(dc, T->feedback, (int)strlen(T->feedback), &sz);
+        fill(dc, x + sz.cx + S(10), S(25), wdt - sz.cx - S(10), S(1), PL_BORDER);
+        SelectObject(dc, g_f_body); SetTextColor(dc, PL_TEXT); SetBkMode(dc, TRANSPARENT);
+        RECT ir = { x, S(42), x + wdt, S(86) };
+        DrawTextA(dc, T->fb_intro, -1, &ir, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+        text(dc, g_f_body, PL_TEXT, x, S(94), T->fb_name, DT_LEFT, wdt);
+        text(dc, g_f_body, PL_TEXT, x, S(154), T->fb_msg, DT_LEFT, wdt);
+        char fl[600]; snprintf(fl, sizeof fl, T->fb_files, g_fb_list);
+        SelectObject(dc, g_f_label); SetTextColor(dc, PL_DIM);
+        RECT fr = { x, S(336), x + wdt, S(372) };
+        DrawTextA(dc, fl, -1, &fr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+        const char *st = g_fb_state == 1 ? T->fb_sending : g_fb_state == 3 ? T->fb_failed : g_fb_state == 4 ? T->fb_empty : "";
+        RECT sr = { x, S(380), cr.right - S(20) - S(150) - S(10) - S(130) - S(10), S(418) };
+        SetTextColor(dc, g_fb_state == 1 ? PL_GOLD : RGB(230, 90, 70));
+        DrawTextA(dc, st, -1, &sr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+        EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_ERASEBKGND: return 1;
+    case WM_DRAWITEM: pl_draw_item((const DRAWITEMSTRUCT *)l); return TRUE;
+    case WM_CTLCOLOREDIT:
+        SetTextColor((HDC)w, PL_TEXT); SetBkColor((HDC)w, PL_PANEL); return (LRESULT)g_b_panel;
+    case WM_COMMAND:
+        if (LOWORD(w) == IDOK) { fb_send(); return 0; }
+        if (LOWORD(w) == IDCANCEL) { DestroyWindow(h); return 0; }
+        break;
+    case WM_FB_DONE:
+        if (w) { DestroyWindow(h); return 0; }
+        EnableWindow(GetDlgItem(h, IDOK), TRUE); InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_CLOSE: DestroyWindow(h); return 0;
+    case WM_DESTROY:
+        g_fb_wnd = NULL;
+        EnableWindow(g_pl_wnd, TRUE); SetActiveWindow(g_pl_wnd);
+        InvalidateRect(g_pl_wnd, NULL, FALSE);
+        return 0;
+    }
+    return DefWindowProcA(h, m, w, l);
+}
+
+static void fb_open(void)
+{
+    if (g_fb_wnd) return;
+    g_fb_list[0] = 0;
+    for (int i = 0; i < (int)(sizeof FB_FILES / sizeof *FB_FILES); i++) {
+        if (!fb_size(FB_FILES[i])) continue;
+        size_t n = strlen(g_fb_list);
+        snprintf(g_fb_list + n, sizeof g_fb_list - n, "%s%s", n ? ", " : "", fb_base(FB_FILES[i]));
+    }
+    if (g_fb_state != 1) g_fb_state = 0;
+    int cw = S(560), ch = S(430);
+    RECT wr = { 0, 0, cw, ch }; DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    AdjustWindowRect(&wr, style, FALSE);
+    RECT pr; GetWindowRect(g_pl_wnd, &pr);
+    int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
+    char title[96]; snprintf(title, sizeof title, GAME_TITLE " - %s", T->feedback);
+    g_fb_wnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "ZhoFeedback", title, style, pr.left + (pr.right - pr.left - ww) / 2,
+                               pr.top + (pr.bottom - pr.top - wh) / 2, ww, wh, g_pl_wnd, NULL, GetModuleHandleA(NULL), NULL);
+    if (!g_fb_wnd) return;
+    int x = S(20), w = cw - S(40);
+    g_fb_name_ed = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
+                                   x, S(116), S(280), S(28), g_fb_wnd, (HMENU)ID_FB_NAME, NULL, NULL);
+    g_fb_msg_ed = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | WS_VSCROLL | ES_MULTILINE
+                                  | ES_WANTRETURN | ES_AUTOVSCROLL, x, S(176), w, S(150), g_fb_wnd, (HMENU)ID_FB_MSG, NULL, NULL);
+    SendMessageW(g_fb_name_ed, EM_LIMITTEXT, 40, 0);
+    SendMessageW(g_fb_msg_ed, EM_LIMITTEXT, 8000, 0);
+    pl_button(g_fb_wnd, IDCANCEL, T->fb_cancel, cw - S(20) - S(150) - S(10) - S(130), S(380), S(130), S(38));
+    HWND send = pl_button(g_fb_wnd, IDOK, T->fb_send, cw - S(20) - S(150), S(380), S(150), S(38));
+    if (g_fb_state == 1) EnableWindow(send, FALSE);
+    for (HWND c = GetWindow(g_fb_wnd, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) SendMessageA(c, WM_SETFONT, (WPARAM)g_f_body, FALSE);
+    SendMessageW(g_fb_name_ed, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(6), S(6)));
+    SendMessageW(g_fb_msg_ed, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(6), S(6)));
+    EnableWindow(g_pl_wnd, FALSE);
+    if (g_pl_shot[0]) {          /* test: off-screen like the main window */
+        SetWindowPos(g_fb_wnd, NULL, -10000 - ww, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ShowWindow(g_fb_wnd, SW_SHOWNOACTIVATE);
+    } else { ShowWindow(g_fb_wnd, SW_SHOWNORMAL); SetFocus(g_fb_msg_ed); }
+}
+
 static LRESULT CALLBACK pl_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     switch (m) {
@@ -747,6 +1023,7 @@ static LRESULT CALLBACK pl_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         else if (id == ID_UPDATE) { if (g_go_download && g_found) { SetEvent(g_go_download); pl_update_state(); } }
         else if (id == ID_BROWSE) pl_browse();
         else if (id == ID_OPENLOGS) pl_open_logs();
+        else if (id == ID_FEEDBACK) fb_open();
         else if (id == IDOK) {
             pl_read_controls();
             char d[MAX_PATH], msg[MAX_PATH + 200];
@@ -763,6 +1040,30 @@ static LRESULT CALLBACK pl_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (w == 2) { pl_update_state(); return 0; }
         if (w == 1 && g_pl_shot[0]) {
             char act[16] = ""; GetEnvironmentVariableA("ZHO_PRELAUNCH_SHOT_ACTION", act, sizeof act);
+            if (!_stricmp(act, "feedback")) {   /* test: open the feedback window, fill it in, send, picture each step */
+                char f2[MAX_PATH + 16]; int bl = (int)(strlen(g_pl_shot) > 4 ? strlen(g_pl_shot) - 4 : strlen(g_pl_shot));
+                if (g_shot_stage == 0) {
+                    pl_save_shot(h, g_pl_shot);
+                    if (!fb_url()) { KillTimer(h, 1); g_pl_result = 0; DestroyWindow(h); return 0; }
+                    fb_open();
+                    SetWindowTextW(g_fb_name_ed, L"Test");
+                    SetWindowTextW(g_fb_msg_ed, L"Test from the pre-launcher: \u00e9\u00eb \"quotes\" and a\r\nsecond line.");
+                    g_shot_stage = 2; return 0;
+                }
+                if (g_shot_stage == 2) {
+                    snprintf(f2, sizeof f2, "%.*s-dialog.bmp", bl, g_pl_shot); pl_save_shot(g_fb_wnd, f2);
+                    fb_send(); g_shot_stage = 3; return 0;
+                }
+                if (g_fb_state == 1 && GetTickCount() - (DWORD)GetWindowLongPtrA(h, GWLP_USERDATA) < 90000) return 0;
+                if (g_fb_wnd) {
+                    RedrawWindow(g_fb_wnd, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+                    snprintf(f2, sizeof f2, "%.*s-dialog2.bmp", bl, g_pl_shot); pl_save_shot(g_fb_wnd, f2);
+                    DestroyWindow(g_fb_wnd);
+                }
+                RedrawWindow(h, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+                snprintf(f2, sizeof f2, "%.*s-sent.bmp", bl, g_pl_shot); pl_save_shot(h, f2);
+                KillTimer(h, 1); g_pl_result = 0; DestroyWindow(h); return 0;
+            }
             if (g_shot_stage == 0) {
                 pl_save_shot(h, g_pl_shot);
                 if (!_stricmp(act, "update")) {
@@ -820,6 +1121,10 @@ static BOOL pl_window(void)
     WNDCLASSA sc; memset(&sc, 0, sizeof sc);
     sc.lpfnWndProc = sl_proc; sc.hInstance = wc.hInstance; sc.lpszClassName = "ZhoSlider"; sc.hCursor = LoadCursor(NULL, IDC_HAND);
     RegisterClassA(&sc);
+    WNDCLASSA fc; memset(&fc, 0, sizeof fc);
+    fc.lpfnWndProc = fb_proc; fc.hInstance = wc.hInstance; fc.lpszClassName = "ZhoFeedback"; fc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    fc.hIcon = wc.hIcon;
+    RegisterClassA(&fc);
 
     /* two columns: display on the left, online and logging on the right */
     int cw = S(900), row = S(28), crow = S(36), top = S(76) + S(16);
@@ -851,6 +1156,12 @@ static BOOL pl_window(void)
     int y_edit = y; y += S(36);
     g_hint_x = rx + S(8); g_hint_y = y; g_hint_w = rw - S(8) - S(130);
     int y_open = y; y += S(44);
+    BOOL has_fb = fb_url() != NULL;
+    if (has_fb) {
+        label(T->feedback, rx, y, rw, TRUE); y += S(28);
+        g_fb_x = rx + S(8); g_fb_y = y; g_fb_w = rw - S(8); y += S(46);
+        g_fb_btn_y = y; y += S(36);
+    } else g_fb_w = 0;
     int right_end = y;
 
     y = (left_end > right_end ? left_end : right_end) + S(16);
@@ -871,11 +1182,14 @@ static BOOL pl_window(void)
 
     /* display */
     if (g_pl.mode == MODE_BORDERLESS && !g_has[HAS_BORDERLESS]) g_pl.mode = MODE_FULLSCREEN;
-    const char *md[3] = { T->borderless, T->fullscreen, T->window };
-    int sw = (ctl_w + 2) / 3;
-    for (int i = 0; i < 3; i++) {
-        HWND b = pl_button(g_pl_wnd, ID_MODE + i, md[i], ctl_x + i * (sw - 1), y_mode, i == 2 ? ctl_w - 2 * (sw - 1) : sw, S(28));
-        if (i == MODE_BORDERLESS && !g_has[HAS_BORDERLESS]) EnableWindow(b, FALSE);
+    /* two buttons: exclusive fullscreen is gone (it kept getting lost on some PCs; borderless looks the same).
+       The button ids stay ID_MODE + mode. MODE_FULLSCREEN only remains for a game too old for borderless. */
+    const int shown[2] = { MODE_BORDERLESS, MODE_WINDOW };
+    const char *md[2] = { T->borderless, T->window };
+    int sw = (ctl_w + 1) / 2;
+    for (int i = 0; i < 2; i++) {
+        HWND b = pl_button(g_pl_wnd, ID_MODE + shown[i], md[i], ctl_x + i * (sw - 1), y_mode, i == 1 ? ctl_w - (sw - 1) : sw, S(28));
+        if (shown[i] == MODE_BORDERLESS && !g_has[HAS_BORDERLESS]) EnableWindow(b, FALSE);
     }
     pl_combo(g_pl_wnd, ID_SCREEN, ctl_x, y_scr, ctl_w);
     pl_combo(g_pl_wnd, ID_RES, ctl_x, y_res, ctl_w);
@@ -918,6 +1232,7 @@ static BOOL pl_window(void)
                                 rx + S(8), y_edit, rw - S(8) - S(48), S(28), g_pl_wnd, (HMENU)ID_COPYTO, NULL, NULL);
     pl_button(g_pl_wnd, ID_BROWSE, "...", rx + rw - S(42), y_edit, S(42), S(28));
     pl_button(g_pl_wnd, ID_OPENLOGS, T->openlogs, rx + rw - S(120), y_open, S(120), S(28));
+    if (has_fb) pl_button(g_pl_wnd, ID_FEEDBACK, T->fb_button, rx + rw - S(170), g_fb_btn_y, S(170), S(28));
     /* header: the Update button */
     HWND ub = pl_button(g_pl_wnd, ID_UPDATE, "", cw - S(22) - S(250), S(12), S(250), S(32));
     ShowWindow(ub, SW_HIDE);
@@ -941,18 +1256,22 @@ static BOOL pl_window(void)
     }
     g_pl_result = 0;
     MSG msg;
-    while (GetMessageA(&msg, NULL, 0, 0) > 0) {
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN && msg.hwnd != g_pl_edit) {
             HWND f = GetFocus();
             int id = f ? GetDlgCtrlID(f) : 0;
             char cls[16] = ""; if (f) GetClassNameA(f, cls, sizeof cls);
-            if (f && GetParent(f) == g_pl_wnd && id != IDOK && id != IDCANCEL && id != ID_UPDATE && _stricmp(cls, "ComboBox")) {
+            if (f && GetParent(f) == g_pl_wnd && id != IDOK && id != IDCANCEL && id != ID_UPDATE && id != ID_FEEDBACK && _stricmp(cls, "ComboBox")) {
                 SendMessageA(g_pl_wnd, WM_COMMAND, IDOK, 0); continue;
             }
         }
-        if (!IsDialogMessageA(g_pl_wnd, &msg)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+        if (g_fb_wnd && IsDialogMessageW(g_fb_wnd, &msg)) continue;
+        if (!IsDialogMessageW(g_pl_wnd, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     }
     g_pl_wnd = NULL;
+    if (g_fb_thread) {           /* a message still on its way: let it arrive */
+        WaitForSingleObject(g_fb_thread, 60000); CloseHandle(g_fb_thread); g_fb_thread = NULL;
+    }
     DeleteObject(g_f_title); DeleteObject(g_f_sub); DeleteObject(g_f_body); DeleteObject(g_f_label); DeleteObject(g_f_button);
     DeleteObject(g_b_bg); DeleteObject(g_b_panel);
     CoUninitialize();
