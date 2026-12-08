@@ -29,6 +29,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 #include "Common/BitFlagsIO.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
@@ -111,6 +112,7 @@ void CrateCollide::onCollide( Object *other, const Coord3D *, const Coord3D * )
 	{
 		if( executeCrateBehavior( other ) )
 		{
+			MatchStats::onCrate(other);
 			if( modData->m_executeFX != nullptr )
 			{
 				// Note: We pass in other here, because the crate is owned by the neutral player, and

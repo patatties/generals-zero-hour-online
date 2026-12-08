@@ -51,6 +51,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/BuildAssistant.h"
 #include "Common/Thing.h"
@@ -122,6 +123,7 @@ void AutoDepositUpdate::awardInitialCaptureBonus( Player *player )
 
 	player->getMoney()->deposit( getAutoDepositUpdateModuleData()->m_initialCaptureBonus );
 	player->getScoreKeeper()->addMoneyEarned( getAutoDepositUpdateModuleData()->m_initialCaptureBonus );
+	MatchStats::onMoneyEarned( player, getAutoDepositUpdateModuleData()->m_initialCaptureBonus, MatchStats::autoDepositSource(getObject()) );
 
 	//Display cash income floating over the blacklotus
 	if(getAutoDepositUpdateModuleData()->m_initialCaptureBonus > 0)
@@ -167,6 +169,7 @@ UpdateSleepTime AutoDepositUpdate::update()
 		{
 			getObject()->getControllingPlayer()->getMoney()->deposit( moneyAmount );
 			getObject()->getControllingPlayer()->getScoreKeeper()->addMoneyEarned( modData->m_depositAmount);
+			MatchStats::onMoneyEarned( getObject()->getControllingPlayer(), modData->m_depositAmount, MatchStats::autoDepositSource(getObject()) );
 		}
 
 		if (moneyAmount > 0 && getObject()->isLogicallyVisible())
