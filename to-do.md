@@ -34,7 +34,8 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 
 ## Quality of life
 - [ ] Modern resolutions + high fps: check what the engine already has, make it the default
-- [ ] Multiplayer interface: lobby, player list, ready/start, chat
+- [x] Multiplayer screen (AoE2-DE style): Online/LAN switch, server browser with sort/filters/ping, Steam friends panel, friends-only hosting
+- [ ] Multiplayer interface: game setup screen (ready/start) in the same modern style
 - [ ] Steam: build and test online play on Windows with two Steam accounts (code in `docs/steam.md`)
 - [ ] Steam: launch option or helper so a Steam "Join game" starts our exe when it is not running on the `NetSocket` interface
 

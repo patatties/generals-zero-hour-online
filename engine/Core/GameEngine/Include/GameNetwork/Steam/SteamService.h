@@ -86,7 +86,43 @@ public:
 	// --- friends -----------------------------------------------------------------
 	/// While hosting, friends get "Join game" in their Steam friends list.
 	void setHostingPresence(Bool hosting);
+	/// While in the multiplayer screen, friends get "Join game" to come to the same lobby.
+	void setLobbyPresence();
 	void openFriendsOverlay();
+
+	/// Steam friends for the multiplayer screen's friends panel.
+	enum FriendState
+	{
+		FRIEND_OFFLINE,
+		FRIEND_ONLINE,			///< online, not playing Zero Hour Online
+		FRIEND_AWAY,			///< away or snoozing
+		FRIEND_PLAYING_OTHER,	///< in another game
+		FRIEND_IN_GAME,			///< running Zero Hour Online (not in our room)
+		FRIEND_IN_ROOM,			///< in the multiplayer screen with us
+	};
+	struct FriendInfo
+	{
+		UnsignedInt ip;			///< virtual IP (account ID)
+		UnicodeString name;
+		FriendState state;
+		unsigned __int64 lobby;	///< the room the friend is in, 0 when unknown
+	};
+	/// Fills list with up to maxCount friends that are online, best first. Returns the count.
+	Int getFriends(FriendInfo *list, Int maxCount) const;
+	Bool isFriend(UnsignedInt ip) const;
+	/// Sends a Steam invite; accepting it opens the multiplayer screen and joins us (and our game).
+	Bool inviteFriend(UnsignedInt ip);
+	/// Joins a friend: moves to their room when needed, then joins the game they host.
+	void joinFriend(UnsignedInt ip);
+
+	// --- ping -----------------------------------------------------------------------
+	/// Estimated round trip to a room member in milliseconds, -1 while unknown.
+	Int getPingToIP(UnsignedInt ip);
+
+	// --- room member data -----------------------------------------------------------
+	/// Our own key/value in the room, seen by everybody in it (kept when the room changes).
+	void setMemberData(const char *key, const char *value);
+	AsciiString getMemberData(UnsignedInt ip, const char *key) const;
 
 	/// Host to join after a Steam "Join game" (command line -steamJoin or a Steam callback).
 	void setPendingJoin(UnsignedInt hostIP);
@@ -108,6 +144,14 @@ private:
 	void requestRoomList();
 	void joinRoom(unsigned __int64 lobby);
 	void maybeMergeRooms();
+	void updatePingLocation();
+	void publishMemberData();
+	void moveToLobby(unsigned __int64 lobby);
+public:
+	/// The room a friend running this game is in (Steam rich presence), 0 when unknown.
+	unsigned __int64 getFriendLobby(UnsignedInt ip) const;
+	unsigned __int64 getRoomID() const { return m_room; }
+private:
 	AsciiString getVersionKey() const;
 
 	Bool m_initTried;
@@ -134,6 +178,16 @@ private:
 	UnsignedInt m_nextMergeCheck;
 
 	UnsignedInt m_pendingJoinIP;
+
+	enum { MAX_MEMBER_DATA = 4, MAX_PING_CACHE = 64 };
+	struct MemberData { AsciiString key; AsciiString value; };
+	MemberData m_memberData[MAX_MEMBER_DATA];
+	Int m_numMemberData;
+	AsciiString m_pingLocation;
+	UnsignedInt m_nextPingLocationUpdate;
+	struct PingEntry { UnsignedInt ip; Int ping; UnsignedInt time; };
+	PingEntry m_pingCache[MAX_PING_CACHE];
+	Int m_numPingCache;
 };
 
 extern SteamService *TheSteam;

@@ -1,5 +1,13 @@
 # Changelog and decisions
 
+## 2026-12-08
+- Multiplayer screen like AoE2 DE (Peter: "multiplayer interface zoals AOE2 DE, LAN en Steam, vrienden direct en
+  een server-browser"): the LAN lobby becomes one screen for Online (Steam) and LAN with a source switch, a
+  server browser (Game/Map/Players/Ping/Status, sort by header, Hide full / Hide in game, Refresh), a Steam
+  friends panel (join, follow to their lobby, invite) and "Host for friends only". Decision: EA's
+  LanLobbyMenu.wnd is not edited or shipped; controls are moved and new ones made in code with the look of
+  the existing ones. Ping comes from Steam ping locations in room member data. See `docs/steam.md`.
+
 ## 2026-12-07
 - Settings window, second version (Peter: all display settings there, and an Update button like GTA2 Manager):
   two columns; display mode Borderless (default, needs `ZHO_BORDERLESS` in the engine: `-win -xres -yres` of the

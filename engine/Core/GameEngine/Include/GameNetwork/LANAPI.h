@@ -337,7 +337,8 @@ public:
 	virtual void SetLocalIP( AsciiString localIP ) override;																		///< For multiple NIC machines
 	virtual Bool AmIHost() override;																											///< Am I hosting a game?
 	virtual UnicodeString GetMyName() override { return m_name; }                 ///< What's my name?
-	virtual LANGameInfo* GetMyGame() override { return m_currentGame; }					      ///< What's my Game?
+	virtual LANGameInfo* GetMyGame() override { return m_currentGame; }
+	LANGameInfo *GetGameList() { return m_games; }	///< Mod: the multiplayer browser re-sorts and filters it					      ///< What's my Game?
 	virtual UnsignedInt GetLocalIP() { return m_localIP; }								///< What's my IP?
 	virtual void fillInLANMessage( LANMessage *msg ) override;																	///< Fill in default params
 	virtual void checkMOTD() override;

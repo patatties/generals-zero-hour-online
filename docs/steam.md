@@ -33,7 +33,22 @@ Main menu: Online ──> LanLobbyMenu in Steam mode        Network ──> LanL
 - **Friends**: while hosting, rich presence `connect = -steamJoin <account id>` gives friends
   *Join game* in Steam, and *Invite to game* in the Steam friends list. A join request (Steam callback,
   or `-steamJoin <id>` on the command line) opens Online and joins that host's game when it shows up.
-  In Steam mode the *Direct Connect* button becomes *Invite Friends* (opens the Steam friends overlay).
+  In Steam mode the *Direct Connect* button becomes *Invite Friend* (selected friend, else the Steam overlay).
+- **Multiplayer screen** (AoE2-DE style, `LanLobbyMenu.cpp`, section "the multiplayer screen"): one screen
+  for Online (Steam) and LAN, switched with the *Online* / *LAN* buttons at the top right (recreates `TheLAN`
+  on the other transport). The game list is a server browser with columns Game, Map, Players, Ping, Status;
+  click a header to sort (again: reverse); games in progress always sink to the bottom. Filters *Hide full*
+  and *Hide in game*; *Refresh* asks every host to announce and shows the count. Choices are kept in
+  `Network.ini` (user data folder). Bottom right: tabs *Lobby* (players in the room) and *Friends* (Steam
+  friends that are online: in lobby / hosting / in Zero Hour / online / away). Double-click a friend (or
+  select and press *Invite Friend* or *Join*): joins the game they host, goes to their lobby when they are in
+  another room (`GetFriendGamePlayed` gives their lobby), or sends a Steam invite (`InviteUserToGame` with
+  `-steamJoin <our id>`). *Host for friends only* sets room member data `vis=friends`: other players' browsers
+  hide that host's games. Ping: every member publishes their Steam relay ping location as member data `ping`;
+  the browser estimates the round trip with `EstimatePingTimeFromLocalHost` (no packets sent).
+  EA's `.wnd` is not changed: the existing controls are moved and the new ones are created in code with the
+  look of the existing ones, mapped from the 800x600 layout onto the real screen via two anchor buttons.
+  While in the screen, rich presence `connect` lets friends *Join game* to land in the same lobby.
 - **Off switches**: `-nosteam`, headless runs, or `Enabled = no`. Without Steam, Online shows why and
   LAN works as before.
 
