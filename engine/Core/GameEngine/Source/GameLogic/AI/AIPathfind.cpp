@@ -3322,6 +3322,27 @@ Path *Pathfinder::buildHierarchicalPath( const Coord3D *fromPos, PathfindCell *g
 	}
 #endif
 
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	// Now that the block search really crosses the map, widen its corridor by one block on every side, so the
+	// cell search can still go around units and small obstacles next to the block path.
+	{
+		const Int B = PathfindZoneManager::ZONE_BLOCK_SIZE;
+		for (const PathNode *node = path->getFirstNode(); node; node = node->getNext()) {
+			ICoord2D c;
+			worldToCell(node->getPosition(), &c);
+			for (Int by = -1; by <= 1; ++by) {
+				for (Int bx = -1; bx <= 1; ++bx) {
+					const Int x = c.x + bx*B;
+					const Int y = c.y + by*B;
+					if (x < 0 || y < 0 || x < m_extent.lo.x || x > m_extent.hi.x || y < m_extent.lo.y || y > m_extent.hi.y)
+						continue;
+					m_zoneManager.setPassable(x, y, true);
+				}
+			}
+		}
+	}
+#endif
+
 #if defined(RTS_DEBUG)
 	if (TheGlobalData->m_debugAI==AI_DEBUG_PATHS)
 	{
@@ -3881,12 +3902,11 @@ void Pathfinder::processHierarchicalCell( const ICoord2D &scanCell, const ICoord
 #if RTS_GENERALS && RETAIL_COMPATIBLE_PATHFINDING
 		if (newCell->hasInfo() && (newCell->getOpen() || newCell->getClosed())) return; // already looked at this one.
 #else
-		if( !newCell->hasInfo() )
-		{
- 			return;
-		}
-
-		if( newCell->getOpen() || newCell->getClosed() )
+		// Mod fix: Zero Hour returned here for every cell without pathfind info, i.e. for every cell this search
+		// had not touched yet.  The block search then never left the start block: findPath fell back to an
+		// unrestricted whole-map search, and findClosestPath only searched the blocks around the unit (walk a
+		// bit, repath, repeat).  Skip only cells this search already opened or closed.
+		if( newCell->hasInfo() && (newCell->getOpen() || newCell->getClosed()) )
 			return; // already looked at this one.
 #endif
 
@@ -3926,6 +3946,8 @@ void Pathfinder::processHierarchicalCell( const ICoord2D &scanCell, const ICoord
 		// TheSuperHackers @bugfix Caball009 14/09/2026 Check newCell->m_info before accessing it to prevent a possible crash.
 		// The Zero Hour / non-retail compatible pathfinding code performs this check earlier in the function.
 		if (newCell->allocateInfo(scanCell) && !newCell->getOpen() && !newCell->getClosed())
+#else
+		if (newCell->hasInfo() || newCell->allocateInfo(scanCell))
 #endif
 		{
 			newCell->putOnClosedList(m_closedList);
