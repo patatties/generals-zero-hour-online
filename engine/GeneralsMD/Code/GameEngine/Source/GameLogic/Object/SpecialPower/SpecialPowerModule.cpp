@@ -29,6 +29,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/GameAudio.h"
 #include "Common/GameUtility.h"
@@ -579,6 +580,8 @@ void SpecialPowerModule::markSpecialPowerTriggered( const Coord3D *location )
 //-------------------------------------------------------------------------------------------------
 void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
 {
+	MatchStats::onSpecialPower(getObject(), getSpecialPowerModuleData()->m_specialPowerTemplate);
+
 	// Tell the scripting engine!
 	TheScriptEngine->notifyOfTriggeredSpecialPower(
 		getObject()->getControllingPlayer()->getPlayerIndex(),

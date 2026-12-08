@@ -29,6 +29,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/BitFlagsIO.h"
 #include "Common/BuildAssistant.h"
@@ -857,6 +858,7 @@ UpdateSleepTime ProductionUpdate::update()
 
 			// we finished an upgrade, lets add that money spent on it to the scorekeeper
 			player->getScoreKeeper()->addMoneySpent(upgrade->calcCostToBuild(player));
+			MatchStats::onUpgradeDone(player, upgrade);
 
 			// notify the script engine
 			TheScriptEngine->notifyOfCompletedUpgrade(

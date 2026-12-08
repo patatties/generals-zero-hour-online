@@ -34,6 +34,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/GameAudio.h"
 #include "Common/MiscAudio.h"
@@ -150,6 +151,7 @@ Bool SabotageSupplyCenterCrateCollide::executeCrateBehavior( Object *other )
 			Player* controller = obj->getControllingPlayer();
 			if (controller)
 				controller->getScoreKeeper()->addMoneyEarned( cash );
+				MatchStats::onMoneyEarned( controller, cash, MatchStats::INC_OTHER );
 
 			//Play the "cash stolen" EVA event if the local player is the victim!
 			if( other->isLocallyViewed() )

@@ -100,7 +100,7 @@ if ($List) { $rows | Format-Table -AutoSize | Out-String -Width 200; "$(@($rows)
 
 # ---- our layers per size and kind: "<particle system> <z offset> [ground]" per line, HIGH and ULTRA
 $layers = @{
-    'S:normal:HIGH'  = 'ZHO_SmallFlash 3', 'ZHO_SmallSparks 2', 'ZHO_SmallDustKick 0 ground'
+    'S:normal:HIGH'  = 'ZHO_SmallFlash 3', 'ZHO_SmallSparks 2', 'ZHO_SmallDustKick 0 ground', 'ZHO_SpikeSmall 2'
     'S:normal:ULTRA' = 'ZHO_SpikeSmall 2'
     'S:fire:HIGH'    = 'ZHO_SmallFlash 3', 'ZHO_SmallSparks 2', 'ZHO_FireSplashSmall 2'
     'S:fire:ULTRA'   = 'ZHO_SmallDustKick 0 ground', 'ZHO_SmokeOilySmall 4'

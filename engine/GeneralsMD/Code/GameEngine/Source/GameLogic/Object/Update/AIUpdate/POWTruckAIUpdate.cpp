@@ -29,6 +29,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/MatchStats.h"	// ZHO: post-game statistics (observation only)
 
 #include "Common/ActionManager.h"
 #include "Common/GlobalData.h"
@@ -805,6 +806,7 @@ void POWTruckAIUpdate::unloadPrisonersToPrison( Object *prison )
 				// deposit the money
 				money->deposit( prisonUnloadData.bounty );
 				player->getScoreKeeper()->addMoneyEarned( prisonUnloadData.bounty );
+				MatchStats::onMoneyEarned( player, prisonUnloadData.bounty, MatchStats::INC_OTHER );
 
 				// display text above the building
 				Color moneyColor = TheGlobalData->m_prisonBountyTextColor;

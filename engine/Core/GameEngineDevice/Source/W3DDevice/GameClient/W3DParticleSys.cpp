@@ -97,6 +97,73 @@ static Vector4 getVertexColor(const RGBColor& color, Real alpha, ParticleSystemI
 	return Vector4(color.red, color.green, color.blue, alpha);
 }
 
+// ZHO: shapes one of our smoke ribbons (mod/fx: Type = STREAK with ZHOfx_Trail.tga) before the streak renderer
+// draws it. The points come oldest first (ParticleSystem appends new particles at the tail).
+// 1) Points closer than about half the ribbon width to the last kept point are dropped. Where a spike brakes to a
+//    stop its points pile up, and the renderer takes each segment's direction from two almost equal points, so
+//    the band twisted into dark, angular knots ("stars") at the spike heads.
+// 2) Both ends taper in width and alpha along the ribbon's length (smoothstep), so a ribbon starts and ends soft
+//    and pointed instead of being cut off square: the renderer has no end caps, and the texture's V is always 0,
+//    so the ends cannot be softened in the texture. The oldest end is also where the points die, one per frame.
+// Returns the new point count. Rendering only: nothing here reaches the simulation.
+static UnsignedInt zhoShapeTrail(Vector3 *pos, Real *size, Vector4 *rgba, unsigned int *pers, UnsignedInt n, Bool premultiplied)
+{
+	if (n < 2)
+		return n;
+
+	UnsignedInt kept = 1;
+	for (UnsignedInt i = 1; i < n; ++i)
+	{
+		const Vector3 d = pos[i] - pos[kept - 1];
+		Real minDist = 0.6f * size[i];
+		if (minDist < 0.75f)
+			minDist = 0.75f;
+		if (d.Length2() < minDist * minDist)
+			continue;
+		pos[kept] = pos[i];
+		size[kept] = size[i];
+		rgba[kept] = rgba[i];
+		pers[kept] = pers[i];
+		++kept;
+	}
+	n = kept;
+	if (n < 2)
+		return n;
+
+	static Real s_along[512];	// = W3DParticleSystemManager::MAX_POINTS_PER_GROUP (a streak never has more points)
+	s_along[0] = 0.0f;
+	for (UnsignedInt i = 1; i < n; ++i)
+		s_along[i] = s_along[i - 1] + (pos[i] - pos[i - 1]).Length();
+	const Real total = s_along[n - 1];
+
+	Real tailLen = total * 0.35f;	// the old end, where the explosion or the launch was
+	if (tailLen > 45.0f)
+		tailLen = 45.0f;
+	Real headLen = total * 0.2f;	// the new end, at the spike or the missile
+	if (headLen > 20.0f)
+		headLen = 20.0f;
+
+	for (UnsignedInt i = 0; i < n; ++i)
+	{
+		Real f = 1.0f;
+		if (tailLen > 0.0f && s_along[i] < tailLen)
+			f = s_along[i] / tailLen;
+		if (headLen > 0.0f && total - s_along[i] < headLen)
+		{
+			const Real h = (total - s_along[i]) / headLen;
+			if (h < f)
+				f = h;
+		}
+		f = f * f * (3.0f - 2.0f * f);
+		size[i] *= 0.25f + 0.75f * f;
+		if (premultiplied)
+			rgba[i] *= f;
+		else
+			rgba[i].W *= f;
+	}
+	return n;
+}
+
 W3DParticleSystemManager::W3DParticleSystemManager()
 {
 	m_batchParticleAlignment = ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD;
@@ -380,9 +447,15 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			m_streakLine->Set_Texture( texture.Peek() );
 			m_streakLine->Set_Shader(shader);
 
+			// ZHO: our smoke ribbons (texture ZHOfx_Trail.tga, FX quality High/Ultra) get soft, tapered ends and no knots
+			UnsignedInt drawCount = pointCount;
+			if (sys->getParticleTypeName().compareNoCase("ZHOfx_Trail.tga") == 0)
+				drawCount = zhoShapeTrail(m_posBuffer->Get_Array(), m_sizeBuffer->Get_Array(), m_RGBABuffer->Get_Array(), &personalities[0], pointCount, useSharedBlendMode);
+
 			//UPDATE THE STREAK'S ARRAYS
+			if (drawCount >= 2)
 			m_streakLine->Set_LocsWidthsColors(
-				pointCount,
+				drawCount,
 				m_posBuffer->Get_Array(),
 				m_sizeBuffer->Get_Array(),
 				m_RGBABuffer->Get_Array(),
@@ -399,7 +472,8 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
 
 			//RENDER STREAK!
-			m_streakLine->Render( rinfo );
+			if (drawCount >= 2)
+				m_streakLine->Render( rinfo );
 			m_onScreenParticleCount += (pointCount - startCount);
 			pointCount = startCount;
 		}

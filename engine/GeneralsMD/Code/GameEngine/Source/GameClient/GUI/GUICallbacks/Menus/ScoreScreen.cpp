@@ -154,6 +154,12 @@ static Bool s_needToFinishSinglePlayerInit = FALSE;
 static Bool buttonIsFinishCampaign = FALSE;
 static WindowLayout *s_blankLayout = nullptr;
 
+// ZHO: detailed statistics panel (ScoreScreenStats.cpp)
+void ScoreStatsInit(GameWindow *parent, GameWindow *buttonTemplate, GameWindow *buttonBuddy, GameWindow *topLeftRef);
+Bool ScoreStatsButton(Int controlID);
+void ScoreStatsUpdate();
+void ScoreStatsShutdown();
+
 void initSkirmish();
 void initLANMultiPlayer();
 void initInternetMultiPlayer();
@@ -367,6 +373,9 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	}
 
 
+	// ZHO: tabs with detailed statistics
+	ScoreStatsInit(parent, buttonOk, buttonBuddies, TheWindowManager->winGetWindowFromId(parent, TheNameKeyGenerator->nameToKey("ScoreScreen.wnd:StaticTextPlayerName")));
+
 	// Make Sure the layout is visible
 	layout->hide( FALSE );
 
@@ -395,6 +404,7 @@ void FixupScoreScreenMovieWindow()
 void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
+	ScoreStatsShutdown();
 
 	// hide the layout
 	layout->hide( TRUE );
@@ -410,6 +420,8 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 {
+	ScoreStatsUpdate();
+
 	WindowLayout *popupReplayLayout = TheShell->getPopupReplayLayout();
 	if (popupReplayLayout != nullptr) {
 		if (popupReplayLayout->isHidden() == FALSE) {
@@ -542,6 +554,8 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
+			if (ScoreStatsButton(controlID))
+				break;
 			if( controlID == buttonOkID )
 			{
 				TheShell->pop();
