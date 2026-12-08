@@ -89,7 +89,7 @@ Add-Tree $F_EXTRACT (Join-Path $SteamDir 'MSS') 'MSS\'
 # Valve's steam_api.dll from the Steam install: Online play (engine GameNetwork/Steam) loads it from next to
 # the game exe, i.e. the run folder. Optional: without it Online says Steam is unavailable and LAN still works.
 $steamApi = Join-Path $SteamDir 'steam_api.dll'
-if (Test-Path $steamApi) { Add-File $F_EXTRACT $steamApi 'steam_api.dll' } else { Write-Warning "steam_api.dll not found in $SteamDir: Online (Steam) will not work" }
+if (Test-Path $steamApi) { Add-File $F_EXTRACT $steamApi 'steam_api.dll' } else { Write-Warning "steam_api.dll not found in ${SteamDir}: Online (Steam) will not work" }
 
 # EA's data: read from the exe by the game (engine ZhoPak.cpp)
 $dataFlags = if ($ExtractAll) { $F_EXTRACT } else { 0 }
