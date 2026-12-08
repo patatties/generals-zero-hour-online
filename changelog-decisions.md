@@ -1,5 +1,12 @@
 # Changelog and decisions
 
+## 2026-12-08 (main menu fixes)
+- Main menu without buttons in test shots: retail Zero Hour keeps the menu hidden until the mouse moves
+  (shell map attract mode); -background runs never get mouse input, so they now show the menu right away.
+- Mod version label in the main menu had the gadget default look (a red box); created without it now.
+- Scripted cameras (shell map, cinematics, recorded replay camera) keep the retail 50 degree field of view;
+  Hor+ is for the user camera only. Hor+ showed the black area past the edge of the shell map at 16:9.
+
 ## 2026-12-08 (camera zoom)
 - Peter: the game is zoomed in too far. The user camera now zooms out 1.6x further than retail
   (`ViewMaxCameraHeightScale` on GameData MaxCameraHeight), it starts fully zoomed out and the mouse wheel zooms
