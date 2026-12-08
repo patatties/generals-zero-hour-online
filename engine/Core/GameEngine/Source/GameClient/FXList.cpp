@@ -964,6 +964,38 @@ void FXList::zhoDemoTick()
 	}
 	if (s_state != 2 || !TheTacticalView || !TheGameLogic || !TheGameLogic->isInGame() || !TheFXListStore)
 		return;
+
+	// ZHO_FX_DEMO_ZOOM=<0.2..1>: hold the camera closer than the default height (1 = default)
+	static Real s_zoom = -1.0f;
+	if (s_zoom < 0.0f)
+	{
+		const char *z = getenv("ZHO_FX_DEMO_ZOOM");
+		s_zoom = z && *z ? (Real)atof(z) : 0.0f;
+	}
+	if (s_zoom > 0.0f)
+		TheTacticalView->setZoom(s_zoom);
+
+	// "ps:<ParticleSystem>" entries fly that system across the view like a missile (rocket trail checks):
+	// 40 frames at ~14 units per frame, climbing a little; then it is destroyed and its particles live out.
+	struct Flight { ParticleSystemID id; Coord3D pos; Int left; };
+	static std::vector<Flight> s_flights;
+	for (size_t i = 0; i < s_flights.size(); )
+	{
+		Flight &f = s_flights[i];
+		ParticleSystem *sys = TheParticleSystemManager ? TheParticleSystemManager->findParticleSystem(f.id) : nullptr;
+		if (sys == nullptr || f.left <= 0)
+		{
+			if (sys)
+				sys->destroy();
+			s_flights.erase(s_flights.begin() + i);
+			continue;
+		}
+		f.pos.x += 13.0f; f.pos.y += 4.0f; f.pos.z += 1.0f;
+		sys->setPosition(&f.pos);
+		--f.left;
+		++i;
+	}
+
 	if (++s_frame % (UnsignedInt)s_every != 0)
 		return;
 
@@ -972,6 +1004,22 @@ void FXList::zhoDemoTick()
 	if (TheTerrainLogic)
 		pos.z = TheTerrainLogic->getGroundHeight(pos.x, pos.y);
 	DEBUG_LOG(("ZHO_FX_DEMO: %s at %.0f %.0f (quality %d)", name.str(), pos.x, pos.y, getZhoEffectiveQuality()));
+	if (name.startsWith("ps:"))
+	{
+		const ParticleSystemTemplate *tmpl = TheParticleSystemManager ? TheParticleSystemManager->findTemplate(AsciiString(name.str() + 3)) : nullptr;
+		ParticleSystem *sys = tmpl ? TheParticleSystemManager->createParticleSystem(tmpl) : nullptr;
+		if (sys)
+		{
+			Flight f;
+			f.id = sys->getSystemID();
+			f.pos = pos;
+			f.pos.x -= 260.0f; f.pos.y -= 80.0f; f.pos.z += 30.0f;
+			f.left = 40;
+			sys->setPosition(&f.pos);
+			s_flights.push_back(f);
+		}
+		return;
+	}
 	doFXPos(TheFXListStore->findFXList(name.str()), &pos);
 }
 
