@@ -2701,7 +2701,14 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 	Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 	if (hPat) {
 		deleteInstance(hPat);
-	}	else {
+	}
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	else if (corridorNearObstacleGoal(isHuman, locomotorSet, from, rawTo)) {
+		if (TickProfile::s_enabled)
+			TickProfile::addCount(TickProfile::CNT_FIND_HIER_RETRY, 1);
+	}
+#endif
+	else {
 		m_zoneManager.setAllPassable();
 		if (TickProfile::s_enabled)
 			TickProfile::addCount(TickProfile::CNT_FIND_NOHIER, 1);
@@ -2717,6 +2724,75 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 #if !RETAIL_COMPATIBLE_PATHFINDING
 static const Int FIND_PATH_CELL_BUDGET = 12000;
 #endif
+
+/**
+ * The hierarchical pre-pass compares raw cell zones, so it fails when the goal is an obstacle cell (attacking
+ * or entering a structure, m_ignoreObstacleID) even though the terrain connects.  Without a corridor findPath
+ * searches the whole map.  Aim the hierarchical pass at the nearest free cell of the start's zone around the
+ * goal instead, and open the zone blocks around the goal itself so the cell search can still step onto it.
+ * Leaves the passable flags as they were (cleared) and returns FALSE when that does not work either.
+ */
+Bool Pathfinder::corridorNearObstacleGoal( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to )
+{
+	const LocomotorSurfaceTypeMask surfaces = locomotorSet.getValidSurfaces();
+	PathfindCell *startCell = getClippedCell(TheTerrainLogic->getLayerForDestination(from), from);
+	PathfindCell *goalCell = getClippedCell(TheTerrainLogic->getLayerForDestination(to), to);
+	if (!startCell || !goalCell || goalCell->getLayer() != LAYER_GROUND)
+		return FALSE;
+	if (goalCell->getType() != PathfindCell::CELL_OBSTACLE || startCell->getType() == PathfindCell::CELL_OBSTACLE)
+		return FALSE;
+	const zoneStorageType startZone = m_zoneManager.getEffectiveZone(surfaces, false, startCell->getZone());
+
+	const Int SEARCH_RADIUS = 2*PathfindZoneManager::ZONE_BLOCK_SIZE;
+	ICoord2D center;
+	worldToCell(to, &center);
+	for (Int r = 1; r <= SEARCH_RADIUS; ++r) {
+		Int bestDistSqr = INT_MAX;
+		ICoord2D best;
+		for (Int dy = -r; dy <= r; ++dy) {
+			const Int y = center.y + dy;
+			if (y < m_extent.lo.y || y > m_extent.hi.y) continue;
+			const Int step = (dy == -r || dy == r) ? 1 : 2*r;
+			for (Int dx = -r; dx <= r; dx += step) {
+				const Int x = center.x + dx;
+				if (x < m_extent.lo.x || x > m_extent.hi.x) continue;
+				const Int distSqr = dx*dx + dy*dy;
+				if (distSqr >= bestDistSqr) continue;
+				PathfindCell *cell = getCell(LAYER_GROUND, x, y);
+				if (!cell || cell->getType() == PathfindCell::CELL_OBSTACLE || cell->getType() == PathfindCell::CELL_CLIFF)
+					continue;
+				if (m_zoneManager.getEffectiveZone(surfaces, false, cell->getZone()) != startZone)
+					continue;
+				bestDistSqr = distSqr;
+				best.x = x;
+				best.y = y;
+			}
+		}
+		if (bestDistSqr == INT_MAX)
+			continue;
+		Coord3D freePos;
+		freePos.x = best.x*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+		freePos.y = best.y*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+		freePos.z = to->z;
+		Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, &freePos, false);
+		if (!hPat)
+			return FALSE;
+		deleteInstance(hPat);
+		// Open the blocks from the free cell to the goal (the obstacle may span several blocks).
+		const Int B = PathfindZoneManager::ZONE_BLOCK_SIZE;
+		for (Int by = -SEARCH_RADIUS - B; by <= SEARCH_RADIUS + B; by += B) {
+			for (Int bx = -SEARCH_RADIUS - B; bx <= SEARCH_RADIUS + B; bx += B) {
+				const Int x = center.x + bx;
+				const Int y = center.y + by;
+				if (x < m_extent.lo.x || x > m_extent.hi.x || y < m_extent.lo.y || y > m_extent.hi.y || x < 0 || y < 0)
+					continue;
+				m_zoneManager.setPassable(x, y, TRUE);
+			}
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
 
 /**
  * Find a short, valid path between given locations.
