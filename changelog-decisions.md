@@ -1,5 +1,25 @@
 # Changelog and decisions
 
+## 2026-12-08 (group movement, plan step 3)
+- Peter: groups move in formation by default, at the speed of their slowest unit (like AoE2), with an option.
+  A player move order for a group of ground units now lines them up in a compact block facing the move
+  direction (a bit wider than deep, units nearest the goal in front, rows ordered as they stand), which keeps
+  its shape along the shared group path. Aircraft, held units, single units and a click inside the group
+  (gather) keep the classic move. Options.ini `GroupFormationMove = no` turns it off; the issuing player's
+  setting travels with the move order (extra boolean argument of MSG_DO_MOVETO), so every machine and the
+  replay move the group the same way.
+- Group attack-move: every unit used to get the exact same goal, so big groups funnelled into one point. Ground
+  units now keep their offset from the group center (as a normal group move) and reserve their own goal cell.
+  1000-unit test: stuck unit-seconds -18% (s4242) and -6% (s777).
+- China EMP mine upgrade: all structures replaced all their mines in one tick (175 ms); now structure by
+  structure within half a second.
+- Bench: TickCpuStats (thread CPU time per tick) next to wall time. It does not remove the effect of a busy
+  machine (shared cores, caches), so clean comparisons still need a quiet machine; it does show when a wall-time
+  spike is only waiting.
+- Formation stress test (-stressFormation, 4 x 250 units in one formation each): pathfinding halves and CPU
+  ticks >33 ms drop 1050 -> 29, but contact pairs +53% and stuck time +34% (very large tight blocks). LAN 2 x 500
+  in formation: 0 desyncs, 28 fps.
+
 ## 2026-12-08 (pathfinding, plan step 2)
 - Found with new counters: the block-level ("hierarchical") path search of Zero Hour never left the start block.
   processHierarchicalCell skipped every cell without pathfind info, i.e. every cell the search had not touched yet.
