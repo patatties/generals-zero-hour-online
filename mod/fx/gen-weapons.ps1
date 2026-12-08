@@ -11,16 +11,57 @@ L '; not changed. Rocket trails: thick smoke puffs that grow fast enough to clos
 L '; for 3-5 seconds and drift with the same wind as the explosion smoke. Each keeps EA''s flare at the nozzle.'
 L '; Tank shots: ZHO_TankShot* are added to EA''s tank gun FXLists by Data\INI\FXList\ZHO_Weapons.ini.'
 
-# name, flare slave, head colour (the flame), priority
+# name, flare slave, head colour (the flame)
+# The flare is a slave system, and the engine sizes a slave's particles as master size x slave size. EA's exhausts
+# are thin streaks (size 0.05-0.4) with huge flare sizes; our puffs start at ~1.4, so EA's own flares would be
+# 5-30x too big (a blinding flash at every launch). We use our own ZHO_Flare_* systems, sized so the flare comes out
+# a bit smaller than EA's original.
 $trails = @(
-    @('MissileExhaust',                          'MissileLenzflare',                'R:255 G:200 B:140'),
-    @('InfantryStingerMissileExhaust',           'InfantryStingerMissileLenzflare', 'R:255 G:200 B:140'),
-    @('MissileDefenderMissileExhaust',           'InfantryStingerMissileLenzflare', 'R:255 G:200 B:140'),
-    @('TowMissileExhaust',                       'TowMissleLenzflare',              'R:255 G:200 B:140'),
-    @('AirF_RaptorMissileExhaust',               'HeroicComancheMissileLenzflare',  'R:255 G:230 B:120'),
-    @('Chem_InfantryStingerMissileExhaust',      'MissileLenzflare',                'R:160 G:150 B:255'),
-    @('Chem_InfantryStingerMissileExhaustGamma', 'MissileLenzflare',                'R:255 G:110 B:255')
+    @('MissileExhaust',                          'ZHO_Flare_Missile', 'R:255 G:200 B:140'),
+    @('InfantryStingerMissileExhaust',           'ZHO_Flare_Stinger', 'R:255 G:200 B:140'),
+    @('MissileDefenderMissileExhaust',           'ZHO_Flare_Stinger', 'R:255 G:200 B:140'),
+    @('TowMissileExhaust',                       'ZHO_Flare_Tow',     'R:255 G:200 B:140'),
+    @('AirF_RaptorMissileExhaust',               'ZHO_Flare_Raptor',  'R:255 G:230 B:120'),
+    @('Chem_InfantryStingerMissileExhaust',      'ZHO_Flare_Missile', 'R:160 G:150 B:255'),
+    @('Chem_InfantryStingerMissileExhaustGamma', 'ZHO_Flare_Missile', 'R:255 G:110 B:255')
 )
+# flare name, texture, size factor (x our puff size 1.2-1.6 = on-screen flare size)
+$flares = @(
+    @('ZHO_Flare_Missile', 'EXLnzFlar2.tga', '5.00 6.50'),
+    @('ZHO_Flare_Stinger', 'EXLnzFlar2.tga', '6.50 8.50'),
+    @('ZHO_Flare_Tow',     'EXLnzFlar2.tga', '6.00 6.00'),
+    @('ZHO_Flare_Raptor',  'EXLnzFlar4.tga', '3.50 4.50')
+)
+foreach ($fl in $flares) {
+    L ''
+    L "ParticleSystem $($fl[0])"
+    L '  Priority = WEAPON_TRAIL'
+    L '  IsOneShot = No'
+    L '  Shader = ADDITIVE'
+    L '  Type = PARTICLE'
+    L "  ParticleName = $($fl[1])"
+    L '  AngleZ = 0.00 0.00'
+    L '  VelocityDamping = 1.00 1.00'
+    L '  Gravity = 0.00'
+    L '  Lifetime = 3.00 3.00'
+    L '  SystemLifetime = 0'
+    L "  Size = $($fl[2])"
+    L '  SizeRate = 0.00 0.00'
+    L '  SizeRateDamping = 1.00 1.00'
+    L '  Alpha1 = 1.00 1.00 0'
+    L '  Alpha2 = 0.00 0.00 2'
+    L '  Color1 = R:0 G:0 B:0 0'
+    L '  Color2 = R:255 G:255 B:255 1'
+    L '  Color3 = R:0 G:0 B:0 3'
+    L '  BurstDelay = 0.00 0.00'
+    L '  BurstCount = 1.00 1.00'
+    L '  VelocityType = OUTWARD'
+    L '  VelOutward = 0.00 0.00'
+    L '  VelOutwardOther = 0.00 0.00'
+    L '  VolumeType = POINT'
+    L '  IsGroundAligned = No'
+    L 'End'
+}
 foreach ($q in @(@('HIGH', '75.00 100.00', '0.68 0.72', 100), @('ULTRA', '110.00 150.00', '0.80 0.85', 150))) {
     foreach ($t in $trails) {
         $life = [int]$q[3]
