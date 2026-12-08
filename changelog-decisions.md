@@ -1,5 +1,14 @@
 # Changelog and decisions
 
+## 2026-12-08 (mouse always in the window, no exclusive fullscreen)
+- Peter: the mouse must stay in the game window in every display mode, and the fullscreen option may go.
+- The cursor is confined to the game window in Borderless and Window, in game and in menus (Mouse::canCapture),
+  whatever Options.ini CursorCaptureEnabledIn* says; Alt-Tab, pause and losing focus still free it. Edge
+  scrolling works in both modes (unless ScreenEdgeScrollEnabledInFullscreenApp = no).
+- Pre-launcher: display mode is Borderless or Window; an old Launcher.ini "fullscreen" becomes Borderless. The
+  engine runs any start without -win (generalszh.exe by hand, -fullscreen) borderless on the main screen at its
+  size (ZHO_BORDERLESS_FILL), so exclusive fullscreen and its lost-device trouble are gone.
+
 ## 2026-12-08 (feedback button)
 - Pre-launcher (Peter: players can always send feedback or bugs, a message AND their logs, to his Discord): a
   FEEDBACK section with a "Send feedback..." button. Its window takes a message and an optional name; it posts them

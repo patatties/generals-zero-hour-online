@@ -1076,37 +1076,10 @@ Bool Mouse::canCapture() const
 	if (TheGlobalData && TheGlobalData->m_background)
 		return false;
 
-	DEBUG_ASSERTCRASH(TheDisplay != nullptr, ("The Display is null"));
-	const Bool inInteractiveGame = TheGameLogic && TheGameLogic->isInInteractiveGame();
-
-	if (!ZhoIsFullscreenForInput()) // ZHO: borderless counts as fullscreen
-	{
-		if (inInteractiveGame)
-		{
-			if ((m_cursorCaptureMode & CursorCaptureMode_EnabledInWindowedGame) == 0)
-				return false;
-		}
-		else
-		{
-			if ((m_cursorCaptureMode & CursorCaptureMode_EnabledInWindowedMenu) == 0)
-				return false;
-		}
-	}
-	else
-	{
-		if (inInteractiveGame)
-		{
-			if ((m_cursorCaptureMode & CursorCaptureMode_EnabledInFullscreenGame) == 0)
-				return false;
-		}
-		else
-		{
-			if ((m_cursorCaptureMode & CursorCaptureMode_EnabledInFullscreenMenu) == 0)
-				return false;
-		}
-	}
-
-	return true;
+	// ZHO: the cursor is confined to the game window in every display mode (borderless and Window), in game and in
+	// menus, whatever Options.ini CursorCaptureEnabledIn* says (Peter, 2026-12-08). Alt-Tab, pause and losing
+	// focus still free it (the block reasons above); m_cursorCaptureMode is no longer consulted.
+	return ZhoIsFullscreenForInput();
 }
 
 // ------------------------------------------------------------------------------------------------

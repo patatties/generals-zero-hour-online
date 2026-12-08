@@ -1,26 +1,24 @@
-// Zero Hour Online: borderless fullscreen.
+// Zero Hour Online: display modes and mouse rules.
 //
-// The launcher starts "Borderless" as a windowed game (-win -xres -yres of the monitor) with ZHO_BORDERLESS=1; the
-// renderer then drops the window frame and covers the monitor (dx8wrapper.cpp ZhoBorderless). D3D stays windowed,
-// so TheDisplay->getWindowed() is TRUE, but for the player it is fullscreen. Mouse capture and screen edge scrolling
-// pick their rules from windowed/fullscreen; with this they use the fullscreen rules in borderless, so the cursor
-// is confined to the game's monitor (also with more monitors) and touching the screen edge scrolls the map.
+// Exclusive fullscreen is gone (Peter, 2026-12-08): the game is always a D3D window. "Borderless" (the default)
+// is a frameless window that covers its monitor (ZHO_BORDERLESS=1, dx8wrapper.cpp ZhoBorderless); "Window" is a
+// normal framed window. In both the cursor is confined to the game window (Mouse::canCapture) and touching the
+// edge of the window scrolls the map (LookAtTranslator::canScrollAtScreenEdge), also with more monitors.
 
 #pragma once
 
 #include "Common/GlobalData.h"
 #include "GameClient/Display.h"
 
-// TRUE when the game runs as a borderless fullscreen window: treat it as fullscreen for input rules.
+// TRUE when the game runs as a borderless fullscreen window.
 inline Bool ZhoIsBorderlessFullscreen()
 {
 	if (TheDisplay == nullptr || !TheDisplay->getWindowed())
 		return FALSE;
-	// -background test runs are off-screen and must never confine the user's cursor
 	if (TheGlobalData && TheGlobalData->m_background)
 		return FALSE;
 
-	// Once set it stays set (the fullscreen fallback in dx8wrapper.cpp sets it at run time).
+	// Once set it stays set (WinMain and the fullscreen fallback in dx8wrapper.cpp may set it at run time).
 	static Bool s_on = FALSE;
 	if (!s_on)
 	{
@@ -30,8 +28,9 @@ inline Bool ZhoIsBorderlessFullscreen()
 	return s_on;
 }
 
-// TRUE when input should follow the fullscreen rules: real fullscreen or borderless fullscreen.
+// TRUE when input follows the fullscreen rules (edge scrolling on): in every display mode. Only -background test
+// runs, which never get the user's mouse, keep the window rules.
 inline Bool ZhoIsFullscreenForInput()
 {
-	return (TheDisplay && !TheDisplay->getWindowed()) || ZhoIsBorderlessFullscreen();
+	return !(TheGlobalData && TheGlobalData->m_background);
 }
