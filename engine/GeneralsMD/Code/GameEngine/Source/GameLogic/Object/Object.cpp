@@ -29,6 +29,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/TickProfile.h"
 #define DEFINE_WEAPONCONDITIONMAP
 #include "Common/BitFlagsIO.h"
 #include "Common/BuildAssistant.h"
@@ -2495,7 +2496,10 @@ void Object::onCollide( Object *other, const Coord3D *loc, const Coord3D *normal
 #ifdef DEBUG_CRC
 		//DEBUG_LOG(("Object::onCollide() - calling collide module"));
 #endif
+		const long long collideStart = TickProfile::s_enabled ? TickProfile::nowTicks() : 0;
 		collide->onCollide(other, loc, normal);
+		if (TickProfile::s_enabled)
+			TickProfile::addCollideTime((*m)->getModuleNameKey(), TickProfile::nowTicks() - collideStart);
 	}
 }
 

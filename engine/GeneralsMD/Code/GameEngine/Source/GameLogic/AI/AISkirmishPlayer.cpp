@@ -251,6 +251,12 @@ void AISkirmishPlayer::processBaseBuilding()
 #ifdef USE_DOZER
 			// dozer-construct the building
 			bldg = buildStructureWithDozer(bldgPlan, bldgInfo);
+			if (!bldg && m_placePending)
+			{
+				// ZHO: the spot search continues next tick
+				m_placePending = FALSE;
+				m_buildDelay = 1;
+			}
 			// store the object with the build order
 			if (bldg)
 			{

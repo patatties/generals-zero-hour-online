@@ -48,7 +48,8 @@ namespace TickProfile
 		SEC_PARTITION,
 		SEC_PART_CELLS,			// part of SEC_PARTITION: moved objects update the cells they touch (shroud, threat, value)
 		SEC_PART_COLLIDE,		// part of SEC_PARTITION: gather possible collisions
-		SEC_PART_CONTACTS,		// part of SEC_PARTITION: collision callbacks
+		SEC_PART_CONTACTS,		// part of SEC_PARTITION: collision test + callbacks
+		SEC_CONTACT_TEST,		// part of SEC_PART_CONTACTS: exact geometry test per contact pair
 		SEC_PART_SHROUD,		// part of SEC_PARTITION: pending shroud reveal undo
 		SEC_PLAYERS,			// part of SEC_AI: player and AI player updates
 		SEC_END_OF_FRAME,
@@ -66,6 +67,9 @@ namespace TickProfile
 		CNT_FOUND_LENGTH,		// summed world length of those paths
 		CNT_FOUND_STRAIGHT,		// summed straight-line distance start-goal of those paths
 		CNT_FAILED_PATHS,		// findPath searches that found no path
+		CNT_CONTACT_PAIRS,		// partition contact pairs tested
+		CNT_COLLISIONS,			// pairs that really collide (onCollide called)
+		CNT_PLACE_SPOTS,		// AI build spot tests
 		CNT_COUNT
 	};
 
@@ -74,6 +78,7 @@ namespace TickProfile
 	long long nowTicks();
 	void addSection(Section s, long long ticks);
 	void addModuleTime(Int moduleNameKey, long long ticks);
+	void addCollideTime(Int moduleNameKey, long long ticks);	// onCollide per collide module type
 	void addCount(Counter c, Int n);
 	void noteQueuedPath(Int cells, long long ticks);	// one path from the queue: counts it and keeps the worst
 	void beginTick();

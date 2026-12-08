@@ -43,10 +43,10 @@
 //-----------------------------------------------------------------------------
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/TickProfile.h"
 
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
 
-#include "Common/TickProfile.h"
 #include "Common/ActionManager.h"
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"

@@ -52,6 +52,7 @@ namespace TickProfile
 	static std::map<Int, long long> s_module;
 	static std::map<Int, long long> s_tickModule;
 	static std::map<Int, long long> s_spikeModule;
+	static std::map<Int, long long> s_collide;
 
 	// the worst ticks, with their split
 	struct WorstTick
@@ -66,8 +67,8 @@ namespace TickProfile
 	static std::vector<WorstTick> s_worst;
 	enum { WORST_KEPT = 12 };
 
-	static const char* s_sectionNames[SEC_COUNT] = { "scripts", "terrain", "crc", "commands", "object_updates", "ai", "pathfind_queue", "pathfind_zones", "pf_find", "pf_closest", "pf_attack", "pf_safe", "pf_hier", "pf_build", "pf_other", "partition", "part_cells", "part_collide", "part_contacts", "part_shroud", "players", "end_of_frame" };
-	static const char* s_countNames[CNT_COUNT] = { "queued_paths", "queued_cells", "all_cells", "zone_calcs", "line_cells", "found_paths", "found_length", "found_straight", "failed_paths" };
+	static const char* s_sectionNames[SEC_COUNT] = { "scripts", "terrain", "crc", "commands", "object_updates", "ai", "pathfind_queue", "pathfind_zones", "pf_find", "pf_closest", "pf_attack", "pf_safe", "pf_hier", "pf_build", "pf_other", "partition", "part_cells", "part_collide", "part_contacts", "contact_test", "part_shroud", "players", "end_of_frame" };
+	static const char* s_countNames[CNT_COUNT] = { "queued_paths", "queued_cells", "all_cells", "zone_calcs", "line_cells", "found_paths", "found_length", "found_straight", "failed_paths", "contact_pairs", "collisions", "place_spots" };
 
 	Int keyFor(const char* name) { return (Int)TheNameKeyGenerator->nameToKey(name); }
 
@@ -80,6 +81,7 @@ namespace TickProfile
 
 	void addSection(Section s, long long ticks) { s_section[s] += ticks; s_tickSection[s] += ticks; }
 	void addModuleTime(Int moduleNameKey, long long ticks) { s_module[moduleNameKey] += ticks; s_tickModule[moduleNameKey] += ticks; }
+	void addCollideTime(Int moduleNameKey, long long ticks) { s_collide[moduleNameKey] += ticks; }
 	void addCount(Counter c, Int n) { s_count[c] += n; s_tickCount[c] += n; }
 
 	void noteQueuedPath(Int cells, long long ticks)
@@ -157,6 +159,7 @@ namespace TickProfile
 		s_module.clear();
 		s_tickModule.clear();
 		s_spikeModule.clear();
+		s_collide.clear();
 		s_worst.clear();
 	}
 
@@ -195,6 +198,7 @@ namespace TickProfile
 
 		printModules("TickModules", s_module, toMs);
 		printModules("TickSpikeModules", s_spikeModule, toMs);
+		printModules("TickCollideModules", s_collide, toMs);
 
 		for (size_t w = 0; w < s_worst.size(); ++w)
 		{

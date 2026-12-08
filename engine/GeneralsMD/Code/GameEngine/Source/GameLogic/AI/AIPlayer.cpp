@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "Common/TickProfile.h"
+#include <vector>
 #include "Common/GameMemory.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -73,6 +74,11 @@
 AIPlayer::AIPlayer( Player *p ) :
 m_player(p),
 m_buildDelay(0),
+m_placeInfo(nullptr),
+m_placePlan(nullptr),
+m_placeIndex(0),
+m_placeFrame(0),
+m_placePending(FALSE),
 m_teamDelay(0),
 m_teamTimer(2),	// Important - don't start building teams until frame 1.
 m_structureTimer(2), // Important - don't start building structures until frame 1.
@@ -552,60 +558,71 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 			AsciiString bldgName = bldgPlan->getName();
 			bldgName.concat(" - Dozer unable to place.  Attempting to adjust position.");
 			TheScriptEngine->AppendDebugMessage(bldgName, false);
-			// try to fix.
-			Real posOffset;
-			Bool valid = false;
-			// Wiggle it a little :)
+
+			// Candidate spots in the original search order: rings around pos, widening up to the limit.
 			Real limit = 10*PATHFIND_CELL_SIZE_F;
 			if (isSkirmishAI()) {
 				limit = 120*PATHFIND_CELL_SIZE_F;
 			}
+			std::vector<Coord2D> candidates;
+			{
+				Real posOffset;
+				for (posOffset = 0; posOffset<limit; posOffset += 2*PATHFIND_CELL_SIZE_F) {
+					if (isSkirmishAI()) {
+						posOffset += 2*PATHFIND_CELL_SIZE_F;
+					}
+					Real offset = posOffset/2;
+					Real xPos, yPos;
+					Coord2D c;
+					yPos = pos.y-offset;
+					for (xPos = pos.x-offset; xPos <= pos.x+offset; xPos+=PATHFIND_CELL_SIZE_F) {
+						if (isSkirmishAI()) xPos += PATHFIND_CELL_SIZE_F;
+						c.x = xPos; c.y = yPos; candidates.push_back(c);
+						c.x = xPos; c.y = yPos+posOffset; candidates.push_back(c);
+					}
+					xPos = pos.x-offset;
+					for (yPos = pos.y-offset; yPos <= pos.y+offset; yPos+=PATHFIND_CELL_SIZE_F) {
+						if (isSkirmishAI()) yPos += PATHFIND_CELL_SIZE_F;
+						c.x = xPos; c.y = yPos; candidates.push_back(c);
+						c.x = xPos+posOffset; c.y = yPos; candidates.push_back(c);
+					}
+				}
+			}
+
+			// ZHO @performance Test a budget of spots per tick and resume next tick (see m_placeInfo).
+			const Int SPOTS_PER_TICK = 48;
+			const UnsignedInt now = TheGameLogic->getFrame();
+			if (m_placeInfo != info || m_placePlan != bldgPlan || now > m_placeFrame + 1) {
+				m_placeInfo = info;
+				m_placePlan = bldgPlan;
+				m_placeIndex = 0;
+			}
+			m_placeFrame = now;
+
+			Bool valid = false;
 			Coord3D newPos = pos;
-			for (posOffset = 0; posOffset<limit; posOffset += 2*PATHFIND_CELL_SIZE_F) {
-				if (isSkirmishAI()) {
-					posOffset += 2*PATHFIND_CELL_SIZE_F;
-				}
-				Real offset = posOffset/2;
-				Real xPos, yPos;
-				yPos = pos.y-offset;
-				for (xPos = pos.x-offset; xPos <= pos.x+offset; xPos+=PATHFIND_CELL_SIZE_F) {
-					if (isSkirmishAI()) xPos += PATHFIND_CELL_SIZE_F;
-					newPos.x = xPos;
-					newPos.y = yPos;
-					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
-																							 BuildAssistant::CLEAR_PATH |
-																							 BuildAssistant::TERRAIN_RESTRICTIONS |
-																							 BuildAssistant::NO_OBJECT_OVERLAP,
-																							 dozer, m_player ) == LBC_OK;
-					if (valid) break;
-					newPos.y = yPos+posOffset;
-					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
-																							 BuildAssistant::CLEAR_PATH |
-																							 BuildAssistant::TERRAIN_RESTRICTIONS |
-																							 BuildAssistant::NO_OBJECT_OVERLAP,
-																							 dozer, m_player ) == LBC_OK;
-				}
-				if (valid) break;
-				xPos = pos.x-offset;
-				for (yPos = pos.y-offset; yPos <= pos.y+offset; yPos+=PATHFIND_CELL_SIZE_F) {
-					if (isSkirmishAI()) yPos += PATHFIND_CELL_SIZE_F;
-					newPos.x = xPos;
-					newPos.y = yPos;
-					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
-																							 BuildAssistant::CLEAR_PATH |
-																							 BuildAssistant::TERRAIN_RESTRICTIONS |
-																							 BuildAssistant::NO_OBJECT_OVERLAP,
-																							 dozer, m_player ) == LBC_OK;
-					if (valid) break;
-					newPos.x = xPos+posOffset;
-					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
-																							 BuildAssistant::CLEAR_PATH |
-																							 BuildAssistant::TERRAIN_RESTRICTIONS |
-																							 BuildAssistant::NO_OBJECT_OVERLAP,
-																							 dozer, m_player ) == LBC_OK;
-				}
+			Int tested = 0;
+			while (m_placeIndex < (Int)candidates.size() && tested < SPOTS_PER_TICK) {
+				newPos.x = candidates[m_placeIndex].x;
+				newPos.y = candidates[m_placeIndex].y;
+				++m_placeIndex;
+				++tested;
+				if (TickProfile::s_enabled)
+					TickProfile::addCount(TickProfile::CNT_PLACE_SPOTS, 1);
+				valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
+																						 BuildAssistant::CLEAR_PATH |
+																						 BuildAssistant::TERRAIN_RESTRICTIONS |
+																						 BuildAssistant::NO_OBJECT_OVERLAP,
+																						 dozer, m_player ) == LBC_OK;
 				if (valid) break;
 			}
+			if (!valid && m_placeIndex < (Int)candidates.size()) {
+				// budget used up, spots left: continue next tick
+				TheTerrainVisual->removeAllBibs();
+				m_placePending = TRUE;
+				return nullptr;
+			}
+			m_placeInfo = nullptr;	// search finished, found or not
 			if (valid) pos = newPos;
 			if (!valid) {
 				valid = TheBuildAssistant->isLocationLegalToBuild( &pos, bldgPlan, angle,
@@ -795,6 +812,13 @@ void AIPlayer::processBaseBuilding()
 #ifdef USE_DOZER
 					// dozer-construct the building
 					bldg = buildStructureWithDozer(bldgPlan, info);
+					if (!bldg && m_placePending)
+					{
+						// ZHO: the spot search continues next tick, with this same entry
+						m_placePending = FALSE;
+						m_buildDelay = 1;
+						break;
+					}
 					// store the object with the build order
 					if (bldg)
 					{
@@ -3517,7 +3541,8 @@ void AIPlayer::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIPlayer::loadPostProcess()
 {
-
+	m_placeInfo = nullptr;
+	m_placePending = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -48,8 +48,8 @@
 //         Includes
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
-
 #include "Common/TickProfile.h"
+
 #include "Common/ActionManager.h"
 #include "Common/DiscreteCircle.h"
 #include "Common/GameEngine.h"
@@ -2553,7 +2553,18 @@ void PartitionContactList::processContactList()
 		// we know that their partitions overlap; determine if they REALLY collide
 		// before proceeding...
 		CollideLocAndNormal cinfo;
-		if (!cd->m_obj->friend_collidesWith(cd->m_other, &cinfo))
+		Bool collides;
+		{
+			TICK_PROFILE(SEC_CONTACT_TEST);
+			collides = cd->m_obj->friend_collidesWith(cd->m_other, &cinfo);
+		}
+		if (TickProfile::s_enabled)
+		{
+			TickProfile::addCount(TickProfile::CNT_CONTACT_PAIRS, 1);
+			if (collides)
+				TickProfile::addCount(TickProfile::CNT_COLLISIONS, 1);
+		}
+		if (!collides)
 			continue;
 
 		Object* obj = cd->m_obj->getObject();
