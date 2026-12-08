@@ -461,6 +461,19 @@ Int parseAutoSkirmishSeed(char *args[], int num)
 	return 2;
 }
 
+// ZHO -autoSkirmishStress <units per AI player>: pathfinding stress test. One second into the game every AI
+// player gets this many extra units next to its command center, sent as one group with an attack-move to the
+// command center across the map. Goes through a recorded message, so the replay reproduces it by itself.
+Int parseAutoSkirmishStress(char *args[], int num)
+{
+	if (num > 1)
+	{
+		Int n = atoi(args[1]);
+		TheWritableGlobalData->m_autoSkirmishStress = n < 0 ? 0 : (n > 1000 ? 1000 : n);
+	}
+	return 2;
+}
+
 // ZHO -background: unattended test runs next to the user's own work. The game window is created off-screen,
 // without a taskbar button, and never comes to the front or takes focus, mouse or keyboard (WinMain,
 // dx8wrapper, Mouse). No sound, no crash dialogs (Debug.cpp: logs only), and any number of instances may run
@@ -1260,6 +1273,7 @@ static CommandLineParam paramsForStartup[] =
 	{ "-autoSkirmishAI", parseAutoSkirmishAI },
 	{ "-autoSkirmishMinutes", parseAutoSkirmishMinutes },
 	{ "-autoSkirmishSeed", parseAutoSkirmishSeed },
+	{ "-autoSkirmishStress", parseAutoSkirmishStress },
 
 	// ZHO: unattended LAN match for network tests, see GameNetwork/NetTest.h and mod\test\lan-test.ps1.
 	{ "-netTest", NetTest_ParseRole },

@@ -66,6 +66,8 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/AI.h"
+#include "GameLogic/TerrainLogic.h"
 
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
@@ -210,6 +212,107 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 static Player *getMessagePlayer(GameMessage *msg)
 {
 	return ThePlayerList->getNthPlayer( msg->getPlayerIndex() );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** ZHO stress test (-autoSkirmishStress): every active player with a command center gets unitsPerPlayer
+	* extra units in a block in front of it, sent as one group with an attack-move to the command center of
+	* the player half the list further on, so the armies cross the map and meet. Only in skirmish and
+	* replay, never in a network game. Runs entirely in the logic, so it is deterministic and replayable. */
+// ------------------------------------------------------------------------------------------------
+static void doStressSpawn(Int unitsPerPlayer)
+{
+	if (!TheGameLogic->isInSkirmishGame() && !TheGameLogic->isInReplayGame())
+		return;
+	if (unitsPerPlayer <= 0 || unitsPerPlayer > 1000)
+		return;
+
+	static const char* const s_usa[] = { "AmericaTankCrusader", "AmericaInfantryRanger", "AmericaVehicleHumvee", "AmericaTankPaladin", "AmericaInfantryMissileDefender" };
+	static const char* const s_china[] = { "ChinaTankBattleMaster", "ChinaInfantryRedguard", "ChinaTankGattling", "ChinaInfantryTankHunter", "ChinaTankOverlord" };
+	static const char* const s_gla[] = { "GLATankScorpion", "GLAInfantryRebel", "GLAVehicleTechnical", "GLAInfantryTunnelDefender", "GLATankMarauder" };
+	const Int listSize = 5;
+
+	// players with a command center, in player list order; the first command center in object order
+	Player* players[MAX_PLAYER_COUNT];
+	Coord3D bases[MAX_PLAYER_COUNT];
+	Int count = 0;
+	for (Int i = 0; i < ThePlayerList->getPlayerCount() && count < MAX_PLAYER_COUNT; ++i)
+	{
+		Player *player = ThePlayerList->getNthPlayer(i);
+		if (!player || !player->isPlayerActive())
+			continue;
+		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+		{
+			if (obj->getControllingPlayer() == player && obj->isKindOf(KINDOF_COMMANDCENTER))
+			{
+				players[count] = player;
+				bases[count] = *obj->getPosition();
+				++count;
+				break;
+			}
+		}
+	}
+	if (count < 2)
+		return;
+
+	for (Int k = 0; k < count; ++k)
+	{
+		Player *player = players[k];
+		const Coord3D& base = bases[k];
+		const Coord3D& target = bases[(k + count / 2) % count];
+
+		const AsciiString side = player->getSide();
+		const char* const* names = s_usa;
+		if (side.startsWithNoCase("China"))
+			names = s_china;
+		else if (side.startsWithNoCase("GLA"))
+			names = s_gla;
+
+		// block of rows of 20, its front 200 units from the base towards the target
+		Real dx = target.x - base.x;
+		Real dy = target.y - base.y;
+		const Real len = sqrtf(dx*dx + dy*dy);
+		if (len < 1.0f)
+			continue;
+		dx /= len;
+		dy /= len;
+		const Real spacing = 14.0f;
+		const Int perRow = 20;
+
+		AIGroupPtr group = TheAI->createGroup();
+		if (!group)
+			continue;
+		for (Int u = 0; u < unitsPerPlayer; ++u)
+		{
+			const ThingTemplate *tmpl = TheThingFactory->findTemplate(names[u % listSize]);
+			if (!tmpl)
+				continue;
+			Object *obj = TheThingFactory->newObject(tmpl, player->getDefaultTeam());
+			if (!obj)
+				continue;
+			const Int row = u / perRow;
+			const Real col = (Real)(u % perRow) - (perRow - 1) * 0.5f;
+			Coord3D pos;
+			pos.x = base.x + dx * (200.0f - row * spacing) - dy * col * spacing;
+			pos.y = base.y + dy * (200.0f - row * spacing) + dx * col * spacing;
+			pos.z = TheTerrainLogic->getGroundHeight(pos.x, pos.y);
+			obj->setOrientation(atan2f(dy, dx));
+			obj->setPosition(&pos);
+			AIUpdateInterface *ai = obj->getAIUpdateInterface();
+			if (ai)
+			{
+				Coord3D legal = pos;
+				if (TheAI->pathfinder()->adjustToPossibleDestination(obj, ai->getLocomotorSet(), &legal))
+				{
+					legal.z = TheTerrainLogic->getGroundHeight(legal.x, legal.y);
+					obj->setPosition(&legal);
+				}
+				group->add(obj);
+			}
+		}
+		Coord3D dest = target;
+		group->groupAttackMoveToPosition(&dest, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT);
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -493,6 +596,11 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_ENABLE_RETALIATION_MODE:
 		{
 			onEnableRetaliationMode(msg);
+			break;
+		}
+		case GameMessage::MSG_ZHO_STRESS_SPAWN:
+		{
+			doStressSpawn(msg->getArgument(0)->integer);
 			break;
 		}
 		case GameMessage::MSG_DO_WEAPON_AT_LOCATION:

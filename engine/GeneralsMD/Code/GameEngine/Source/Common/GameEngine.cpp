@@ -1005,6 +1005,13 @@ void GameEngine::execute()
 				if (TheGameLogic->isInGame() && !TheGameLogic->isLoadingMap())
 				{
 					s_autoSkirmishStarted = TRUE;
+					static Bool s_stressSent = FALSE;
+					if (!s_stressSent && TheGlobalData->m_autoSkirmishStress > 0 && TheGameLogic->getFrame() >= LOGICFRAMES_PER_SECOND)
+					{
+						s_stressSent = TRUE;
+						GameMessage *stress = TheMessageStream->appendMessage(GameMessage::MSG_ZHO_STRESS_SPAWN);
+						stress->appendIntegerArgument(TheGlobalData->m_autoSkirmishStress);
+					}
 					const UnsignedInt endFrame = (UnsignedInt)TheGlobalData->m_autoSkirmishMinutes * 60 * LOGICFRAMES_PER_SECOND;
 					if (endFrame > 0 && TheGameLogic->getFrame() >= endFrame)
 					{
