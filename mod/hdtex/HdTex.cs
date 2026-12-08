@@ -472,7 +472,9 @@ static class HdTex
                     System.Threading.Interlocked.Increment(ref skipped);
                     return;
                 }
-                if (File.Exists(dst + ".zl") && File.GetLastWriteTimeUtc(dst + ".zl") > File.GetLastWriteTimeUtc(src)) { System.Threading.Interlocked.Increment(ref done); return; }
+                string upPng = upDir == "-" ? null : Path.Combine(upDir, Flat(name) + ".rgb.png");
+                if (File.Exists(dst + ".zl") && File.GetLastWriteTimeUtc(dst + ".zl") > File.GetLastWriteTimeUtc(src)
+                    && (upPng == null || !File.Exists(upPng) || File.GetLastWriteTimeUtc(dst + ".zl") > File.GetLastWriteTimeUtc(upPng))) { System.Threading.Interlocked.Increment(ref done); return; }
                 Kind kind = Classify(img);
                 Img big;
                 string up = upDir == "-" ? null : Path.Combine(upDir, Flat(name) + ".rgb.png");
@@ -483,6 +485,14 @@ static class HdTex
                     int f = u.W / (img.W + 2 * PAD);
                     Img c = Crop(u, PAD * f, PAD * f, img.W * f, img.H * f);
                     big = (c.W == w && c.H == h) ? c : Resize(c, w, h);
+                    // a little of the plain upscale back in: the network smooths fine noise (grime, camo, fabric)
+                    // into paint, and that noise is a large part of how Zero Hour looks
+                    if (blend < 1)
+                    {
+                        Img plain = Sharpen(alphaUp, 0.35f);
+                        for (int i = 0; i < big.P.Length; i += 4)
+                            for (int k = 0; k < 3; ++k) big.P[i + k] = blend * big.P[i + k] + (1 - blend) * plain.P[i + k];
+                    }
                 }
                 else
                 {
@@ -513,6 +523,8 @@ static class HdTex
     }
 
     static bool keepDds = Environment.GetEnvironmentVariable("HDTEX_KEEP_DDS") == "1";
+    /// share of the AI upscale in the colour (HDTEX_BLEND, 0..1; the rest is Lanczos + sharpen)
+    static float blend = Environment.GetEnvironmentVariable("HDTEX_BLEND") != null ? float.Parse(Environment.GetEnvironmentVariable("HDTEX_BLEND"), System.Globalization.CultureInfo.InvariantCulture) : 0.7f;
 
     /// packed for the exe: CompressionManager's zlib format, "ZL9\0" + original size (LE) + zlib stream.
     /// The engine (ZhoPak.cpp) unpacks <name>.zl when the game opens <name>.
