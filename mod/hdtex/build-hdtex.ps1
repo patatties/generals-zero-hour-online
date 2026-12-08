@@ -68,6 +68,11 @@ if ($Only) {
 
 # ---- 2. the upscaler (optional)
 $upDir = '-'
+# Real-ESRGAN (official ncnn-vulkan release zip from github.com/xinntao/Real-ESRGAN, unpacked outside the repo) is
+# picked up from %USERPROFILE%\GeneralsBuild\tools\realesrgan when -Upscaler is not given
+$defaultUp = Join-Path $env:USERPROFILE 'GeneralsBuild\tools\realesrgan\realesrgan-ncnn-vulkan.exe'
+if (-not $Upscaler -and (Test-Path $defaultUp)) { $Upscaler = $defaultUp }
+if (-not $Upscaler) { Write-Warning 'no Real-ESRGAN: Lanczos only (much less sharp); see the header of this script' }
 if ($Upscaler) {
     if (-not (Test-Path $Upscaler)) { throw "$Upscaler not found" }
     $pngDir = Join-Path $Work 'png'
