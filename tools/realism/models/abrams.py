@@ -1,19 +1,25 @@
-"""M1A2 SEPv3 Abrams for the realism mod: replaces the look of the USA Crusader (model AVLeopard in Zero Hour).
+"""M1A2 SEPv3 Abrams with the Trophy active protection system for the realism mod: replaces the look of the USA
+Paladin (model AVPaladin in Zero Hour; the Crusader is the Leopard 2, leopard2.py).
 
-    blender -b --factory-startup --python abrams.py -- --orig <dir with avleopard*.w3d> --out <dir>
+    blender -b --factory-startup --python abrams.py -- --orig <dir with avpaladin*.w3d> --out <dir>
             [--size 2048] [--samples 48]
 
-Writes <out>/Art/W3D/avleopard.w3d, avleopard_d.w3d (damaged), avleopard_d1.w3d (hulk), avleopard_d2.w3d
-(turret debris), avleopard_d3.w3d (barrel debris) and <out>/Art/Textures/RM_*.dds, plus PNG previews in
+Writes <out>/Art/W3D/avpaladin.w3d, avpaladin_d.w3d (damaged), avpaladin_d1.w3d (hulk), avpaladin_d2.w3d
+(turret debris), avpaladin_d3.w3d (barrel debris) and <out>/Art/Textures/RM_Abrams*.dds, plus PNG previews in
 <out>/preview. The W3D files keep the original names and the original bones (read from --orig at build
-time and written back unchanged), so the game's turret, recoil, muzzle flash, smoke, tread and damage
-effects work as before. Visual only: no INI changes, the simulation does not see models.
+time and written back unchanged), so the game's turret, recoil, muzzle flash, point-defence laser, smoke, tread
+and damage effects work as before. Visual only: no INI changes, the simulation does not see models.
 
 Everything is built here from dimensions (metres; x forward, y left, z up, origin = turret ring centre on
-the hull roof) and scaled by S game units per metre so the tank fits the Crusader's place on the map:
+the hull roof) and scaled by S game units per metre so the tank fits the Paladin's place on the map:
     hull 7.93 m, width 3.66 m over the skirts, 2.44 m to the turret roof, gun 9.77 m forward overall.
-The gun reaches the original muzzle bone (TURRETMS01), so it is about 0.6 m longer than the real M256
-at this scale (the original bones are fixed; see README).
+At S = 4.8 (the Abrams was 4.4 on the smaller Crusader) the gun reaches the original muzzle bone (TURRETMS01)
+about 0.3 m longer than the real M256. The turret ring sits at the height that puts the gun axis on the muzzle
+bone; the Paladin's turret bone is higher, which does not matter: the turret only turns about it.
+
+The Paladin's gimmick is its point-defence laser; its beam starts at the LASER bone on the rear of the turret,
+about 0.9 m over the roof. The Abrams carries Trophy: four radar panels and a launcher on each side of the turret,
+and a third launcher on a mast at the LASER bone (the bone is fixed, so the launcher goes to it).
 """
 import argparse, json, math, os, sys
 
@@ -29,6 +35,7 @@ from rmlib import (Builder, outline, PAINT_BODY, PAINT_RUBBER, PAINT_METAL, PAIN
                    PAINT_GRILLE, PAINT_TARP, PAINT_LIGHT)
 import w3d  # noqa: E402
 import dds  # noqa: E402
+import w3dwrite  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
@@ -38,18 +45,27 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = 4.4                     # game units per metre
+S = 4.8                     # game units per metre
 TREAD_U_PER_UNIT = 0.262    # tread texture repeats per game unit, as the original (scroll speed matches)
-MODEL = "AVLEOPARD"
+MODEL = "AVPALADIN"
+GUN_AXIS = 0.52             # gun axis above the turret ring (m)
 
 orig = {n: w3d.W3D(os.path.join(args.orig, f"{n.lower()}.w3d")) for n in
-        ("AVLEOPARD", "AVLEOPARD_D", "AVLEOPARD_D1", "AVLEOPARD_D2", "AVLEOPARD_D3")}
-piv = {p["name"]: p for p in orig["AVLEOPARD"].pivots}
-TURRET_PIVOT = Vector(piv["TURRET"]["wt"])
-MUZZLE_X = piv["TURRETMS01"]["t"][0] / S          # barrel bone is at the turret pivot
-GUN_Z = piv["TURRETMS01"]["t"][2] / S
-G = -TURRET_PIVOT.z / S                            # ground, in metres below the turret ring
-M = Matrix.Translation(TURRET_PIVOT) @ Matrix.Scale(S, 4)
+        ("AVPALADIN", "AVPALADIN_D", "AVPALADIN_D1", "AVPALADIN_D2", "AVPALADIN_D3")}
+piv = {p["name"]: p for p in orig["AVPALADIN"].pivots}
+TURRET_PIVOT = Vector(piv["TURRET01"]["wt"])
+MUZZLE = Vector(piv["TURRETMS01"]["wt"])
+RING_H = MUZZLE.z / S - GUN_AXIS                   # turret ring above the ground (m): the gun axis meets the muzzle bone
+ORIGIN = Vector((TURRET_PIVOT.x, TURRET_PIVOT.y, RING_H * S))   # the metres' origin, in game units
+MUZZLE_X = (MUZZLE.x - ORIGIN.x) / S
+GUN_Z = GUN_AXIS
+G = -RING_H                                        # ground, in metres below the turret ring
+M = Matrix.Translation(ORIGIN) @ Matrix.Scale(S, 4)
+LASER = (Vector(piv["LASER"]["wt"]) - ORIGIN) / S  # the point-defence laser's bone (m): the Trophy mast launcher
+# the debris models have no bones: they are placed at the offsets of OCL_PaladinTankDeathEffect (INI), so their
+# model origin is that point of the tank
+DEBRIS_TURRET = Vector((-3.599, -0.056, 9.982))
+DEBRIS_BARREL = Vector((14.031, 0.039, 10.322))
 
 # ============================================================================================ hull
 def hull(b):
@@ -262,6 +278,7 @@ def turret(b):
             px = 1.62 + 0.09 * k
             py = s * (1.62 - 0.08 * k)
             b.cyl((px, py, 0.62), (px + 0.10, py + s * 0.12, 0.70), 0.035, seg=6, paint=PAINT_METAL)
+    trophy(b)
     # side stowage boxes and the turret-side handrails
     for s in (1, -1):
         b.box((-1.35, s * 1.87, 0.42), (1.05, 0.16, 0.44))
@@ -273,6 +290,47 @@ def turret(b):
     for x, y in rack[1:3] + [(-3.62, 0.75), (-3.62, 0.0), (-3.62, -0.75), (-3.28, 1.52), (-3.28, -1.52)]:
         b.cyl((x, y, 0.22), (x, y, 0.82), 0.022, seg=6, paint=PAINT_METAL)
     b.box((-3.29, 0.0, 0.21), (0.66, 3.04, 0.03), PAINT_METAL)
+
+
+def trophy(b):
+    """Trophy APS (as on the M1A2 SEPv2/v3): a flat radar panel in a frame on each front cheek side and each rear
+    bustle corner, facing out, and a launcher on each turret side behind the cheeks: a turntable with the armoured
+    launcher head and its magazine box."""
+    for s in (1, -1):
+        # radar panels: (centre x, y, facing angle from +x towards the side)
+        for cx, cy, face in ((0.98, 1.86, 62.0), (-2.36, 1.66, 112.0)):
+            a = math.radians(face) * s
+            nx, ny = math.cos(a), math.sin(a)
+            px, py = cx + nx * 0.06, s * cy + ny * 0.06
+            b.box((px, py, 0.50), (0.10, 0.62, 0.48), PAINT_BODY, rot_z=a)                    # armoured frame
+            b.box((px + nx * 0.055, py + ny * 0.055, 0.50), (0.012, 0.50, 0.36), PAINT_GLASS, rot_z=a)   # the array face
+            b.box((cx, s * cy, 0.50), (0.08, 0.30, 0.10), PAINT_METAL, rot_z=a)               # bracket
+        # side launcher: bracket arm out from the turret side, turntable, head and magazine
+        lx, ly, lz = 0.42, s * 2.02, 0.70
+        b.box((lx, s * 1.88, 0.50), (0.24, 0.22, 0.08), PAINT_METAL)
+        b.cyl((lx, ly, 0.50), (lx, ly, 0.58), 0.17, seg=10, paint=PAINT_METAL)
+        b.box((lx, ly, lz), (0.46, 0.30, 0.22), PAINT_BODY)
+        b.box((lx + 0.24, ly, lz + 0.02), (0.03, 0.22, 0.12), PAINT_BLACK)                  # launch aperture
+        b.box((lx - 0.12, ly, lz + 0.15), (0.26, 0.26, 0.08), PAINT_BODY)                   # magazine lid
+
+
+def laser_mast():
+    """The third Trophy launcher, on a mast at the LASER bone (the Paladin's point-defence laser fires from there):
+    base plate on the bustle roof, a braced post, the launcher head with its aperture at the bone. In model metres
+    like the turret; exported on the LASER bone."""
+    b = Builder("LASER")
+    x, y, zt = LASER.x, LASER.y, LASER.z
+    z0 = T_Z1
+    b.box((x - 0.04, y, z0 + 0.02), (0.44, 0.40, 0.04), PAINT_METAL)
+    b.cyl((x - 0.08, y, z0 + 0.03), (x - 0.08, y, zt - 0.14), 0.07, seg=8, paint=PAINT_METAL)
+    for dy in (-0.16, 0.16):
+        b.cyl((x - 0.22, y + dy, z0 + 0.04), (x - 0.08, y + dy * 0.2, zt - 0.40), 0.022, seg=5, paint=PAINT_METAL)
+    b.cyl((x - 0.08, y, zt - 0.16), (x - 0.08, y, zt - 0.10), 0.16, seg=10, paint=PAINT_METAL)   # turntable
+    b.box((x - 0.10, y, zt - 0.01), (0.46, 0.32, 0.18), PAINT_BODY)                              # launcher head
+    b.box((x - 0.22, y, zt + 0.11), (0.24, 0.28, 0.07), PAINT_BODY)                              # magazine lid
+    b.box((x + 0.135, y, zt), (0.03, 0.24, 0.11), PAINT_BLACK)                                   # aperture
+    b.box((x + 0.02, y, zt + 0.095), (0.12, 0.10, 0.04), PAINT_GLASS)                            # sensor window
+    return b
 
 
 def crows(b):
@@ -315,7 +373,7 @@ def gun(b):
 def housecolor_parts():
     """Team colour, the way Zero Hour does it: meshes named HOUSECOLOR* get their diffuse recoloured.
     Small tactical marking boards and the bustle tarp, so the owner reads at RTS distance."""
-    hc02 = Builder("HOUSECOLOR02")   # rear skirt marking boards (chassis)
+    hc02 = Builder("HOUSECOLOR02")   # rear skirt marking boards (chassis: exported on HOUSECOLOR03)
     for s in (1, -1):
         ya, yb = sorted((s * 1.79, s * 1.805))
         hc02.prism_y([(-2.25, -0.50), (-1.65, -0.50), (-1.65, -0.28), (-2.25, -0.28)], ya, yb, PAINT_BODY)
@@ -341,8 +399,8 @@ def muzzle_flash():
     (EXTnkMzl01 is the game's texture; only its name is referenced, nothing of it is shipped)."""
     b = Builder("TURRETFX01")
     x0 = piv["TURRETMS01"]["t"][0] - piv["TURRETFX01"]["t"][0]
-    x1 = x0 + 15.7
-    w = 3.75
+    x1 = x0 + 17.2
+    w = 4.1
     quads = [[(x0, -w, 0), (x1, -w, 0), (x1, w, 0), (x0, w, 0)], [(x0, 0, -w), (x1, 0, -w), (x1, 0, w), (x0, 0, w)]]
     uv = [(0.0, 0.287), (1.0, 0.287), (1.0, 0.763), (0.0, 0.763)]
     for q in quads:
@@ -401,13 +459,14 @@ def main():
     ba = Builder("BARREL01")
     gun(ba)
     hcs = housecolor_parts()
-    body = [b.to_object(M, cleanup=False) for b in (ch, tu, ba) + hcs]
+    # bake order = abrams_paint's OBJ_* ids: CHASSIS, TURRET, BARREL01, HOUSECOLOR02-05, LASER
+    body = [b.to_object(M, cleanup=False) for b in (ch, tu, ba) + hcs + (laser_mast(),)]
     treads = [tread("TREADSL01", -1).to_object(M), tread("TREADSR01", 1).to_object(M)]
     flash = muzzle_flash().to_object(Matrix(), cleanup=False)
 
     rmlib.atlas_unwrap(body)
-    maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=0.0, zmax=11.0)
-    geo = dict(S=S, pivot=list(TURRET_PIVOT), G=G, muzzle_x=MUZZLE_X, wheel_z=WHEEL_Z, road_x=ROAD_X,
+    maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=0.0, zmax=12.0)
+    geo = dict(S=S, pivot=list(ORIGIN), G=G, muzzle_x=MUZZLE_X, wheel_z=WHEEL_Z, road_x=ROAD_X,
                idler=list(IDLER), sprocket=list(SPROCKET))
     # the bakes, so the paint can be tuned without baking again (python abrams_paint.py bake.npz <dir>)
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
@@ -429,49 +488,70 @@ def main():
     rmlib.smooth_by_angle(body + treads, 35.0)
     by = {o.name: o for o in body + treads}
 
-    def parts(texture, hc_texture, track_texture_name, chassis):
+    # team colour: the Paladin has three HOUSECOLOR bones: 01 on the turret, 02 on the barrel, 03 on the chassis
+    hc_map = (("HOUSECOLOR02", "HOUSECOLOR03", "HOUSECOLOR03"),    # skirt boards
+              ("HOUSECOLOR03", "HOUSECOLOR01", "HOUSECOLOR01"),    # turret side markings
+              ("HOUSECOLOR04", "HOUSECOLOR01B", "HOUSECOLOR01"),   # bustle tarp, bedrolls, CROWS panel
+              ("HOUSECOLOR05", "HOUSECOLOR02", "HOUSECOLOR02"))    # band on the thermal sleeve
+
+    def parts(texture, hc_texture, track_texture_name, chassis, shift=None):
         p = [dict(object=chassis, name="CHASSIS", bone="CHASSIS", kind="body", texture=texture + ".tga"),
-             dict(object=by["TURRET"], name="TURRET", bone="TURRET", kind="body", texture=texture + ".tga"),
+             dict(object=by["TURRET"], name="TURRET01", bone="TURRET01", kind="body", texture=texture + ".tga"),
              dict(object=by["BARREL01"], name="BARREL01", bone="BARREL01", kind="body", texture=texture + ".tga"),
-             dict(object=flash, name="TURRETFX01", bone="TURRETFX01", kind="fx", texture="EXTnkMzl01.tga", local=True),
+             dict(object=by["LASER"], name="LASER", bone="LASER", kind="body", texture=texture + ".tga"),
              dict(object=by["TREADSL01"], name="TREADSL01", bone="TREADSL01", kind="tread", texture=track_texture_name + ".tga"),
              dict(object=by["TREADSR01"], name="TREADSR01", bone="TREADSR01", kind="tread", texture=track_texture_name + ".tga")]
-        for n in ("HOUSECOLOR02", "HOUSECOLOR03", "HOUSECOLOR04", "HOUSECOLOR05"):
-            p.append(dict(object=by[n], name=n, bone=n, kind="housecolor", texture=hc_texture + ".tga"))
+        for obj, mesh, bone in hc_map:
+            p.append(dict(object=by[obj], name=mesh, bone=bone, kind="housecolor", texture=hc_texture + ".tga"))
+        if shift is not None:
+            for q in p:
+                q["transform"] = shift
+        p.insert(3, dict(object=flash, name="TURRETFX01", bone="TURRETFX01", kind="fx", texture="EXTnkMzl01.tga", local=True))
         return p
+
+    def debris(path, name, objs, origin, texture):
+        """One mesh, no bones (as EA's debris files): the parts joined, model origin = origin (game units)."""
+        tr = Matrix.Translation(-origin)
+        md = dict(verts=[], normals=[], uvs=[], tris=[])
+        for o in objs:
+            d = rmlib.mesh_data(o, tr)
+            base = len(md["verts"])
+            for k in ("verts", "normals", "uvs"):
+                md[k] += d[k]
+            md["tris"] += [(a + base, b + base, c + base) for a, b, c in d["tris"]]
+        md.update(name=name, bone="", kind="body", texture=texture)
+        return w3dwrite.write(path, name, [], [md])
 
     report = []
     # intact
-    n = rmlib.export_w3d(os.path.join(out_w3d, "avleopard.w3d"), "AVLEOPARD", orig["AVLEOPARD"].pivots,
+    n = rmlib.export_w3d(os.path.join(out_w3d, "avpaladin.w3d"), "AVPALADIN", orig["AVPALADIN"].pivots,
                          parts("RM_Abrams", "RM_AbramsHC", "RM_AbramsTrack", by["CHASSIS"]))
-    report.append(("avleopard", n))
-    # damaged (REALLYDAMAGED and RUBBLE): scorched, two skirt panels gone
+    report.append(("avpaladin", n))
+    # damaged (REALLYDAMAGED and RUBBLE): scorched, two skirt panels gone (not the ones with the team-colour boards).
+    # EA's damaged Paladin is the same model 1.09 units further back (all its bones moved): so is this one, so the
+    # turret still turns about its own centre
+    dpiv = {p["name"]: p for p in orig["AVPALADIN_D"].pivots}
+    shift = Matrix.Translation((dpiv["CHASSIS"]["t"][0] - piv["CHASSIS"]["t"][0], 0.0, 0.0))
     ch_d = copy_object(by["CHASSIS"], "CHASSIS_D")
-    drop_groups(ch_d, {12, 21})
-    n = rmlib.export_w3d(os.path.join(out_w3d, "avleopard_d.w3d"), "AVLEOPARD_D", orig["AVLEOPARD_D"].pivots,
-                         parts("RM_Abrams_D", "RM_AbramsHC_D", "RM_AbramsTrack_D", ch_d))
-    report.append(("avleopard_d", n))
-    # hulk (DeadCrusaderHulk): hull only, burnt out, most rear skirt panels gone, tracks as plain meshes
+    drop_groups(ch_d, {13, 21})
+    n = rmlib.export_w3d(os.path.join(out_w3d, "avpaladin_d.w3d"), "AVPALADIN_D", orig["AVPALADIN_D"].pivots,
+                         parts("RM_Abrams_D", "RM_AbramsHC_D", "RM_AbramsTrack_D", ch_d, shift))
+    report.append(("avpaladin_d", n))
+    # hulk (DeadPaladinHulk): hull only, burnt out, most rear skirt panels gone, tracks as plain meshes
     ch_h = copy_object(by["CHASSIS"], "CHASSIS_H")
     drop_groups(ch_h, {11, 12, 13, 20, 22})
     hulk = [dict(object=ch_h, name="CHASSIS", bone="CHASSIS", kind="body", texture="RM_Abrams_D1.tga"),
             dict(object=by["TREADSL01"], name="TRACKL", bone="CHASSIS", kind="body", texture="RM_AbramsTrack_D.tga"),
             dict(object=by["TREADSR01"], name="TRACKR", bone="CHASSIS", kind="body", texture="RM_AbramsTrack_D.tga")]
-    n = rmlib.export_w3d(os.path.join(out_w3d, "avleopard_d1.w3d"), "AVLEOPARD_D1", orig["AVLEOPARD_D1"].pivots, hulk)
-    report.append(("avleopard_d1", n))
-    # flying turret debris (OCL_CrusaderTurret): model origin = turret pivot
-    to_turret = Matrix.Translation(-TURRET_PIVOT)
-    deb = [dict(object=by["TURRET"], name="TURRET", bone="TURRET", kind="body", texture="RM_Abrams_D1.tga", transform=to_turret)]
-    for n_ in ("HOUSECOLOR03", "HOUSECOLOR04"):
-        deb.append(dict(object=by[n_], name=n_.replace("HOUSECOLOR", "HC"), bone="TURRET", kind="body",
-                        texture="RM_AbramsHC_D.tga", transform=to_turret))
-    n = rmlib.export_w3d(os.path.join(out_w3d, "avleopard_d2.w3d"), "AVLEOPARD_D2", orig["AVLEOPARD_D2"].pivots, deb)
-    report.append(("avleopard_d2", n))
-    # barrel debris: model origin = barrel pivot
-    to_barrel = Matrix.Translation(-Vector(piv["BARREL01"]["wt"]))
-    deb = [dict(object=by["BARREL01"], name="BARREL01", bone="BARREL01", kind="body", texture="RM_Abrams_D1.tga", transform=to_barrel)]
-    n = rmlib.export_w3d(os.path.join(out_w3d, "avleopard_d3.w3d"), "AVLEOPARD_D3", orig["AVLEOPARD_D3"].pivots, deb)
-    report.append(("avleopard_d3", n))
+    n = rmlib.export_w3d(os.path.join(out_w3d, "avpaladin_d1.w3d"), "AVPALADIN_D1", orig["AVPALADIN_D1"].pivots, hulk)
+    report.append(("avpaladin_d1", n))
+    # flying turret (OCL_PaladinTankDeathEffect) with its Trophy and stowage; and the barrel
+    n = debris(os.path.join(out_w3d, "avpaladin_d2.w3d"), "AVPALADIN_D2",
+               [by["TURRET"], by["LASER"], by["HOUSECOLOR03"], by["HOUSECOLOR04"]], DEBRIS_TURRET, "RM_Abrams_D1.tga")
+    report.append(("avpaladin_d2", n))
+    n = debris(os.path.join(out_w3d, "avpaladin_d3.w3d"), "AVPALADIN_D3", [by["BARREL01"], by["HOUSECOLOR05"]],
+               DEBRIS_BARREL, "RM_Abrams_D1.tga")
+    report.append(("avpaladin_d3", n))
 
     for name, tris in report:
         print(f"{name}: {tris} triangles")

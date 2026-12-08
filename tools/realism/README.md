@@ -1,8 +1,9 @@
 # Realism mod: generated unit models
 
-A "realism" look for Zero Hour units, made **from scratch by scripts**. The first unit is a proof:
-the USA **Crusader** is drawn as an **M1A2 SEPv3 Abrams**; the second, the USA **Aurora** bomber, as an
-**F-16C Fighting Falcon** (Block 50/52, see below). Only the look changes. INI files, bones,
+A "realism" look for Zero Hour units, made **from scratch by scripts**: the USA **Paladin** is drawn as an
+**M1A2 SEPv3 Abrams** with the Trophy protection system, the USA **Crusader** as a **Leopard 2A6**, and the USA
+**Aurora** bomber as an **F-16C Fighting Falcon** (Block 50/52). (The Abrams started on the Crusader; it moved to
+the Paladin, the bigger tank, when the Leopard 2 came.) Only the look changes. INI files, bones,
 weapons and the simulation stay the same, so games stay in sync with players who don't have it.
 
 No model or texture is downloaded or copied. EA's files are only **read** at build time, to take over
@@ -44,18 +45,21 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 
 | file | use |
 |---|---|
-| `out\Art\W3D\avleopard*.w3d`, `out\Art\Textures\RM_*.dds` | the loose files |
+| `out\Art\W3D\*.w3d`, `out\Art\Textures\RM_*.dds` | the loose files (`avpaladin*`, `avleopard*`, `avaurora*`) |
 | `RealismMod.big` | a normal Zero Hour install: put it in the game folder, start with `-realUnits` |
 | `zh-content-realism.pak` | the one-file `generals.exe`: `mod\pack.ps1` puts it next to the exe |
-| `renders\abrams_*.png` | turntable renders of the exported files (`-Render`) |
-| `out\build-report.txt`, `out\abrams.blend` | triangle counts; the scene, for inspection |
+| `renders\<unit>_*.png` | turntable renders of the exported files (`-Render`) |
+| `out\build-report.txt`, `out\preview\abrams.blend` | triangle counts; the scene, for inspection (the Abrams) |
+| `out\build-report-leopard2.txt`, `out\preview-leopard2\` | the same for the Leopard 2 |
 | `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |
 
 ## Files
 
 | file | what it does |
 |---|---|
-| `models\abrams.py` | the Abrams: geometry, UVs, bakes, the five W3D files |
+| `models\abrams.py` | the Abrams: geometry, UVs, bakes, the five W3D files of the Paladin |
+| `models\leopard2.py` | the Leopard 2A6: geometry, UVs, bakes, the five W3D files of the Crusader |
+| `models\leopard2_paint.py` | the Leopard's textures (abrams_paint's canvas and helpers): German three-tone camouflage, crosses, damage |
 | `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
 | `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
 | `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
@@ -70,7 +74,7 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
 | `overview.py` | one grid of the still shots: rows = view, columns = original / new at RTS distance and zoomed (needs Pillow) |
 
-## What the Crusader is made of (findings)
+## What the Crusader is made of (findings; the Leopard 2 and, before it, the Abrams)
 
 * Model `AVLeopard` (`W3DTankDraw`) for `AmericaTankCrusader`, `SupW_` and `CINE_`. The Laser general's
   Crusader uses `AVLaserTnk` and is not touched.
@@ -81,11 +85,48 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
   (recoil), `TurretFX` and `TurretMS`. `_D` has different bone positions; D1 has 6 bones, D2 and D3 have 2.
 * The original has only 245 triangles. The model is about 29 x 17 game units with the muzzle at x = 28.9.
 * **Team colour**: the engine recolours the vertex-material diffuse of every mesh named `HOUSECOLOR*`
-  (textures named `ZHC*` would also be recoloured). The Abrams keeps that rule: skirt boards, turret
-  markings, the bustle tarp and bedrolls, the CROWS panel and a band on the gun are `HOUSECOLOR02-05`.
+  (textures named `ZHC*` would also be recoloured). The generated tanks keep that rule: skirt boards, turret
+  markings, the bustle tarp and bedrolls and a band on the gun are `HOUSECOLOR*` meshes.
+* **The Leopard 2A6 on it** (`leopard2.py`): S = 4.15 game units per metre puts the L/55's muzzle exactly on
+  `TURRETMS01` at the gun's real length (muzzle 6.85 m ahead of the turret ring), so the iconic long gun is not
+  stretched; the hull is 32 units (Abrams on the Paladin 38). Wedge armour on the turret front, EMES 15 and PERI R17,
+  two banks of smoke dischargers, bustle bins and rear box, 7 road wheels, heavy front skirts and scalloped rear
+  panels. Paint: Bronzegruen / Lederbraun / Teerschwarz blotches from 3D noise in model space (so they run across
+  parts), through the Abrams' light and tone curve; a generic Bundeswehr cross and an armour tactical sign, no
+  unit insignia. Team colour as the Abrams had it: skirt boards `HOUSECOLOR02`, turret boards `03`, tarp `04`,
+  gun band `05` (no camouflage on them). `_D` drops skirt panels 12 and 23 (the boards stay on panels that are
+  kept), the hulk 11, 12, 20, 22, 23.
+* **Triangles** (Leopard): `avleopard` 6452, `avleopard_d` 6296, `avleopard_d1` 4328, `avleopard_d2` 1116,
+  `avleopard_d3` 500.
 * **Treads**: meshes named `TREADS*` with a `LINEAR_OFFSET` texture mapper (vertex-material attribute
   `0x40000`, args `UPerSec=...`) have their U scrolled by `W3DTankDraw`. The new tracks use 0.262 U per
   game unit, the original's ratio, so they don't slide against the ground.
+
+## What the Paladin is made of (findings, Abrams)
+
+* Model `AVPaladin` (`W3DTankDraw`) for `AmericaTankPaladin`, `Lazr_`, `SupW_` and `Boss_` (the Laser general's
+  hides `TurretFX01`). `AVPaladin_D`: REALLYDAMAGED and RUBBLE; `_D1`: the hulk (`DeadPaladinHulk`); `_D2` (turret)
+  and `_D3` (barrel) are debris of `OCL_PaladinTankDeathEffect`. Only in Generals' `W3D.big`.
+* 30 bones: `CHASSIS`, `SMOKE01-05`, `TREADFX01-04`, `TURRET01` (the INI's `Turret01`), `BARREL01` (pitched 5
+  degrees), `TURRETMS01`, `TURRETFX01`, `HOUSECOLOR01` (turret), `02` (barrel), `03` (chassis), `LASER`,
+  `FIREPOINT01-07`, `HEADLIGHT01/02`, `TREADSL01/R01`. `LASER` is where the point-defence laser's beam starts
+  (`Weapon PaladinPointDefenseLaser`, `LaserBoneName = LASER`; the INI makes it public with `ExtraPublicBone`):
+  on the rear of the turret, about 7 units over the turret bone. `_D` is the same skeleton 1.09 units further back
+  (every bone; the Abrams' `_D` is moved back as much). `_D1` has 19 bones (no turret). **`_D2` and `_D3` have no
+  bones at all**: one plain mesh each (`w3dwrite.write` with no pivots writes that), placed by the OCL offsets
+  (-3.599, -0.056, 9.982) and (14.031, 0.039, 10.322), which are their model origins here.
+* The original: 253 triangles, 31.7 x 20.9 game units, muzzle at x = 31.8, z = 10.9 (the Crusader's 28.9, 9.7).
+* **The Abrams on it**: S = 4.8 game units per metre (4.4 on the Crusader), so the M256 reaches the muzzle bone
+  about 0.3 m too long; the hull is 38 units long. The turret ring is put at the height where the gun axis meets the
+  muzzle bone (1.74 m); the turret bone is higher, which does not matter for a turret that only turns.
+* **Trophy**: four radar panels (front cheek sides, rear bustle corners) and a launcher on each turret side, and a
+  third launcher on a braced mast at the fixed `LASER` bone (its own mesh `LASER` on that bone, as the original's
+  laser emitter), so the beam leaves from a launcher.
+* **Team colour**: `HOUSECOLOR03` (chassis) = the skirt boards, `HOUSECOLOR01` and `HOUSECOLOR01B` (on the
+  turret's `HOUSECOLOR01` bone) = the turret markings and the bustle tarp, bedrolls and CROWS panel, `HOUSECOLOR02`
+  (barrel) = the band on the thermal sleeve.
+* **Triangles**: `avpaladin` 6284, `avpaladin_d` 6256, `avpaladin_d1` 3928, `avpaladin_d2` 1804, `avpaladin_d3` 456.
+* **In-game shots**: `stillshots.ps1 -StressUnits AmericaTankPaladin -Unit AmericaTankPaladin -Label abrams`.
 
 ## Texture style (what the original USA vehicles do)
 
@@ -107,9 +148,8 @@ paints from saved bakes, for tuning without baking again.
 
 ## Notes
 
-* **Scale**: 4.4 game units per metre, built in metres from the turret ring. The fixed muzzle bone
-  makes the gun about 0.6 m longer than the real M256. Moving the bone would change gameplay visuals
-  (shot origin), so it stays.
+* **Scale**: built in metres from the turret ring and scaled so the gun meets the fixed muzzle bone (moving the
+  bone would change gameplay visuals: the shot origin). The Abrams on the Paladin: 4.8 game units per metre.
 * **Exporter**: the models are written by our own `w3dwrite.py`, not the OpenSAGE exporter. That way
   the bone table (names, order, parents, transforms) is copied byte for byte from the original and the
   vertex-material/shader flags for team colour and scrolling treads are exactly what the engine expects.
