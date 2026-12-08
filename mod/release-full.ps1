@@ -91,7 +91,7 @@ if ($Publish) {
         $ErrorActionPreference = 'Continue'
         $rel = gh api "repos/$pub/releases/tags/content" 2>$null | ConvertFrom-Json
         $ErrorActionPreference = 'Stop'
-        if (-not $rel) {
+        if (-not $rel -or $rel.tag_name -ne 'content') {   # a 404 also prints JSON ({"message":"Not Found"})
             gh release create content --repo $pub --target $head --latest=false --title 'Zero Hour Online content' --notes 'Big extras for generals.exe (HD textures, ...), downloaded by the game itself at start: only what changed. Nothing to download by hand.'
             if ($LASTEXITCODE -ne 0) { throw 'creating the content release failed' }
             $rel = gh api "repos/$pub/releases/tags/content" | ConvertFrom-Json
