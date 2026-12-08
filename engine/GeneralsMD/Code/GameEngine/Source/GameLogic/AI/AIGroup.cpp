@@ -2326,6 +2326,50 @@ void AIGroup::groupAttackPosition( const Coord3D *pos, Int maxShotsToFire, Comma
  */
 void AIGroup::groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource )
 {
+#if !RETAIL_COMPATIBLE_AIGROUP
+	// ZHO: every ground unit used to get the exact same goal, so a big group funnelled into one point, crowded
+	// there, and kept colliding and repathing.  Like a normal group move, ground units now keep their place in
+	// the group (offset from the group center, clamped to a few unit radii) and reserve their own goal cell,
+	// nearest to the goal first.  Aircraft and units that are not on the ground keep the shared goal.
+	Coord3D center;
+	if (getCount() > 1 && getCenter(&center))
+	{
+		MemoryPoolObjectHolder iterHolder;
+		SimpleObjectIterator *iter = newInstance(SimpleObjectIterator);
+		iterHolder.hold(iter);
+		std::list<Object *>::iterator i;
+		for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
+		{
+			AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
+			if (!ai)
+				continue;
+			if (!ai->isDoingGroundMovement() || (*i)->isKindOf(KINDOF_IMMOBILE))
+			{
+				if ((*i)->isAbleToAttack())
+					ai->aiAttackMoveToPosition( pos, maxShotsToFire, cmdSource );
+				else
+					ai->aiMoveToPosition( pos, cmdSource );
+				continue;
+			}
+			TheAI->pathfinder()->removeGoal(*i);
+			const Real dx = (*i)->getPosition()->x - pos->x;
+			const Real dy = (*i)->getPosition()->y - pos->y;
+			iter->insert((*i), dx*dx + dy*dy);
+		}
+		iter->sort(ITER_SORTED_NEAR_TO_FAR);
+		for (Object *theUnit = iter->first(); theUnit; theUnit = iter->next())
+		{
+			AIUpdateInterface *ai = theUnit->getAIUpdateInterface();
+			Coord3D dest;
+			computeIndividualDestination( &dest, pos, theUnit, &center, FALSE );
+			if (theUnit->isAbleToAttack())
+				ai->aiAttackMoveToPosition( &dest, maxShotsToFire, cmdSource );
+			else
+				ai->aiMoveToPosition( &dest, cmdSource );
+		}
+		return;
+	}
+#endif
 	std::list<Object *>::iterator i;
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
 	{
