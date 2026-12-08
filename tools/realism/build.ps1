@@ -19,11 +19,25 @@ param(
     [int]$Size = 2048,
     [int]$Samples = 48,
     [string]$SteamDir = '',
-    [switch]$Render
+    [switch]$Render,
+    [switch]$IfChanged,     # release-full.ps1: only build when the scripts changed since the last build in -Out
+    [switch]$SourceHash     # print the hash of the scripts the build depends on and stop (pack.ps1)
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $repo = Split-Path (Split-Path $here -Parent) -Parent
+
+# what the generated art depends on: every script here (a different -Size or -Samples is not tracked)
+$srcFiles = Get-ChildItem $here -Recurse -File -Include *.py, *.ps1 | Where-Object { $_.FullName -notmatch '__pycache__' } |
+    Sort-Object { $_.FullName.Substring($here.Length).ToLowerInvariant() }
+$srcHash = ($srcFiles | ForEach-Object { $_.FullName.Substring($here.Length).ToLowerInvariant() + ':' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash }) -join "`n"
+$srcHash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($srcHash))).Replace('-', '').ToLowerInvariant()
+if ($SourceHash) { return $srcHash }
+$stamp = Join-Path $Out 'realism-source.txt'
+if ($IfChanged -and (Test-Path (Join-Path $Out 'zh-content-realism.pak')) -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Trim() -eq $srcHash) {
+    "Real-units: $(Join-Path $Out 'zh-content-realism.pak') is current"
+    return
+}
 $tools = Join-Path $env:USERPROFILE 'GeneralsBuild\tools'
 $blender = Join-Path $tools 'blender-4.2.9-windows-x64\blender.exe'
 $addon = Join-Path $tools 'OpenSAGE.BlenderPlugin'
@@ -111,6 +125,8 @@ $lines = Get-ChildItem $pakSrc -Recurse -File | Sort-Object FullName | ForEach-O
 & $zhopack.FullName pack (Join-Path $Out 'zh-content-realism.pak') $list --version content
 if ($LASTEXITCODE) { throw 'zhopack failed' }
 "built $(Join-Path $Out 'RealismMod.big') and $(Join-Path $Out 'zh-content-realism.pak') ($($Units -join ', '))"
+# only a build of every unit counts as the release's (pack.ps1 / -IfChanged compare it)
+if ($Units.Count -eq $allUnits.Count) { Set-Content $stamp $srcHash } else { Remove-Item $stamp -ErrorAction SilentlyContinue }
 
 # 5. renders of the exported files, read back with the W3D importer
 if ($Render) {

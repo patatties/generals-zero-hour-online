@@ -26,6 +26,7 @@ param(
     [int]$YawOffset = 90,           # camera yaw (degrees) that looks at the front of a unit with facing 0
     [string]$Unit = 'AmericaTankCrusader',   # the template the camera centres on (engine: ZHO_SCENE_UNIT)
     [string]$Label = 'abrams',      # shot names: <Label>_<zoom>_<view>.png with the pak, original_... without
+    [string]$RealUnits = '1',       # ZHO_REALISM for the run with the pak (0: check that the switch keeps it out)
     [switch]$Only                   # with the pak only (to try views)
 )
 $ErrorActionPreference = 'Stop'
@@ -63,7 +64,7 @@ function Invoke-Run([string]$label, [string]$contentDir) {
     Remove-Item (Join-Path $saves 'Logs\game.log') -ErrorAction SilentlyContinue
     $env:ZHO_CONTENT_DIR = $contentDir
     $env:ZHO_SCENE_UNIT = $Unit
-    $env:ZHO_REALISM = '1'      # the realism pak is only mounted with Real-units on (test runs skip the pre-launcher)
+    $env:ZHO_REALISM = $RealUnits   # the realism pak is only mounted with Real-units on (test runs skip the pre-launcher)
     $o = & $zh start -Exe $Exe -Saves $saves -GameArgs ("-xres $w -yres $h -autoSkirmish `"$Map`" -autoSkirmishAI 2 " +
         "-autoSkirmishMinutes 10 -autoSkirmishSeed $Seed -autoSkirmishStress $Stress")
     $launcher = [int]([regex]::Match(($o -join ' '), 'pid (\d+)').Groups[1].Value)

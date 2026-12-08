@@ -36,6 +36,7 @@
 #include "Common/GameAudio.h"
 #include "Common/GameMemory.h"
 #include "Common/LocalFileSystem.h"
+#include "Common/ZhoRealUnits.h"
 
 #if RTS_ZEROHOUR
 #include "Common/Registry.h"
@@ -246,6 +247,13 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 			continue;
 		}
 #endif
+		// ZHO: the realism models of a normal install (tools/realism) only with the pre-launcher's Real-units
+		// (ZHO_REALISM=1) or -realUnits; off, the game reads exactly the files it always did.
+		if (it->endsWithNoCase("RealismMod.big") && !zhoRealUnits()) {
+			DEBUG_LOG(("BIGFileSystem::loadArchiveFilesFromDirectory - %s skipped (Real-units off)", (*it).str()));
+			it++;
+			continue;
+		}
 
 		ArchiveFile *archiveFile = openArchiveFile((*it).str());
 

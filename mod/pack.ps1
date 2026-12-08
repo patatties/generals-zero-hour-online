@@ -16,6 +16,8 @@ param(
     [string]$Out = '',
     [string]$HdTexDir = '',
     [switch]$NoHdTextures,
+    [string]$RealismDir = '',
+    [switch]$NoRealism,
     [switch]$ExtractAll,
     [switch]$NoSteam
 )
@@ -165,6 +167,26 @@ if (-not $NoHdTextures -and -not $ExtractAll -and (Test-Path (Join-Path $HdTexDi
 } else {
     if (-not $NoHdTextures) { Write-Warning "no HD textures in $HdTexDir (mod\hdtex\build-hdtex.ps1): no zh-content-hdtex.pak" }
     if (Test-Path $hdPak) { Remove-Item -LiteralPath $hdPak }   # not an old one next to a new exe
+}
+
+# Real-units (tools/realism/build.ps1, outside the repo): generated models of real vehicles (same bones, visual
+# only) in zh-content-realism.pak, a content pak like the HD textures (next to generals.exe, GitHub release
+# "content"). The game mounts it only while the pre-launcher's Real-units is on (ZHO_REALISM=1, engine
+# Common/ZhoRealUnits.h); off, it reads exactly what it did without it.
+if (-not $RealismDir) { $RealismDir = Join-Path $env:USERPROFILE 'GeneralsBuild\realism' }
+$rmPak = Join-Path $Out 'zh-content-realism.pak'
+$rmSrc = Join-Path $RealismDir 'zh-content-realism.pak'
+if (-not $NoRealism -and -not $ExtractAll -and (Test-Path $rmSrc)) {
+    $stamp = Join-Path $RealismDir 'realism-source.txt'
+    $now = & (Join-Path $repo 'tools\realism\build.ps1') -SourceHash
+    if (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $now) {
+        Write-Warning "$rmSrc was built from other tools\realism sources: run tools\realism\build.ps1 (release-full.ps1 does)"
+    }
+    if ((Resolve-Path $RealismDir).Path -ne (Resolve-Path $Out).Path) { Copy-Item $rmSrc $rmPak -Force }
+    "Real-units: $rmSrc -> $rmPak"
+} else {
+    if (-not $NoRealism) { Write-Warning "no $rmSrc (tools\realism\build.ps1): no zh-content-realism.pak, Real-units shows the original models" }
+    if (Test-Path $rmPak) { Remove-Item -LiteralPath $rmPak }   # not an old one next to a new exe
 }
 
 # Windows does not start an exe file of 4 GB or more ("not a valid application for this OS platform")

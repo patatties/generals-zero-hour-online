@@ -1,5 +1,6 @@
 # One release of the one-file game:
 #   1. bundled custom maps (mod\maps\fetch-maps.ps1, when there), engine build (mod\build.ps1)
+#   1b. the Real-units models (tools\realism\build.ps1 -IfChanged): zh-content-realism.pak, a content pak
 #   2. mod\pack.ps1: generals.exe (launcher + the whole game, EA's files inside) and zh-online-<version>.pak
 #      (our GPL files only) in %USERPROFILE%\GeneralsBuild\dist
 #   3. generals.exe to W:\Command and Conquer Generals ZH (LOCAL ONLY: it contains EA's files, never GitHub)
@@ -34,6 +35,10 @@ if ($Publish) {
 $fetch = Join-Path $PSScriptRoot 'maps\fetch-maps.ps1'
 if (Test-Path $fetch) { & $fetch }
 if (-not $NoBuild) { & (Join-Path $PSScriptRoot 'build.ps1') }
+# Real-units models (zh-content-realism.pak): built again only when tools\realism changed (Blender bakes on the
+# CPU, about 10 minutes per unit). Needs Blender 4.2 + Python under GeneralsBuild\tools (tools\realism\README.md).
+try { & (Join-Path $repo 'tools\realism\build.ps1') -IfChanged }
+catch { Write-Warning "Real-units models not built ($_): the last zh-content-realism.pak, if any, is used" }
 if ($GameDir) { & (Join-Path $PSScriptRoot 'pack.ps1') -Out $dist -GameDir $GameDir }
 else { & (Join-Path $PSScriptRoot 'pack.ps1') -Out $dist }
 $exe = Join-Path $dist 'generals.exe'
