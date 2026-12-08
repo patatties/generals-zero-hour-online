@@ -919,6 +919,19 @@ Bool OptionPreferences::getAnchoredUIScalingEnabled() const
 
 	return stricmp(it->second.str(), "yes") == 0;
 }
+
+// GZHO @feature Full viewport. The original control bar stretched across the whole bottom of the screen, so the
+// world was cut off above it (GlobalData ViewportHeightScale 0.8). The anchored control bar only covers the
+// middle of a wide display, which left black bars beside it. Now the world is drawn on the whole screen and
+// the control bar sits on top of it, like the Control Bar Pro addons did. "FullViewport = no" restores the cut.
+Bool OptionPreferences::getFullViewportEnabled() const
+{
+	OptionPreferences::const_iterator it = find("FullViewport");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
 // GZHO @feature Render rate settings.
 static Bool getYesNoPreference(const OptionPreferences& prefs, const char* key, Bool defaultValue)
 {
