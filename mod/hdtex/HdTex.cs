@@ -523,8 +523,9 @@ static class HdTex
     }
 
     static bool keepDds = Environment.GetEnvironmentVariable("HDTEX_KEEP_DDS") == "1";
-    /// share of the AI upscale in the colour (HDTEX_BLEND, 0..1; the rest is Lanczos + sharpen)
-    static float blend = Environment.GetEnvironmentVariable("HDTEX_BLEND") != null ? float.Parse(Environment.GetEnvironmentVariable("HDTEX_BLEND"), System.Globalization.CultureInfo.InvariantCulture) : 0.7f;
+    /// share of the AI upscale in the colour (HDTEX_BLEND, 0..1; the rest is Lanczos + sharpen). Default 1: in the
+    /// comparison Peter found the pure Real-ESRGAN result the sharpest
+    static float blend = Environment.GetEnvironmentVariable("HDTEX_BLEND") != null ? float.Parse(Environment.GetEnvironmentVariable("HDTEX_BLEND"), System.Globalization.CultureInfo.InvariantCulture) : 1f;
 
     /// packed for the exe: CompressionManager's zlib format, "ZL9\0" + original size (LE) + zlib stream.
     /// The engine (ZhoPak.cpp) unpacks <name>.zl when the game opens <name>.
