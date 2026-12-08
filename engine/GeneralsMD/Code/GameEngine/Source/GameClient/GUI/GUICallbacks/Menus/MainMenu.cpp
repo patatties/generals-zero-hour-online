@@ -475,9 +475,14 @@ static Bool showSteamUnavailable()
 	if (TheSteam != nullptr && TheSteam->isAvailable())
 		return FALSE;
 
+	AsciiString why = TheSteam != nullptr ? TheSteam->getLastError() : AsciiString("Steam is not available");
 	UnicodeString body;
-	body.translate(TheSteam != nullptr ? TheSteam->getLastError() : AsciiString("Steam is not available"));
-	body.concat(L".\n\nStart Steam and log in to play online. Network (LAN) play still works without Steam.");
+	body.translate(why);
+	// Only advise starting Steam when that is the problem: a missing or broken steam_api.dll is the game's.
+	if (why.startsWith("steam_api.dll"))
+		body.concat(L".\n\nDownload the latest generals.exe, or install Zero Hour on Steam. Network (LAN) play still works without Steam.");
+	else
+		body.concat(L".\n\nStart Steam and log in to play online. Network (LAN) play still works without Steam.");
 	MessageBoxOk(UnicodeString(L"Online (Steam)"), body, nullptr);
 	return TRUE;
 }
