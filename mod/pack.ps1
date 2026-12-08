@@ -84,6 +84,10 @@ Get-ChildItem $GameDir -Filter *.dll -File -ErrorAction SilentlyContinue | ForEa
 # EA's programs and the files the game opens with Windows calls (not through its file system): as files
 foreach ($f in 'mss32.dll', 'binkw32.dll', 'Install_Final.bmp') { Add-File $F_EXTRACT (Join-Path $SteamDir $f) $f }
 Add-Tree $F_EXTRACT (Join-Path $SteamDir 'MSS') 'MSS\'
+# Valve's steam_api.dll from the Steam install: Online play (engine GameNetwork/Steam) loads it from next to
+# the game exe, i.e. the run folder. Optional: without it Online says Steam is unavailable and LAN still works.
+$steamApi = Join-Path $SteamDir 'steam_api.dll'
+if (Test-Path $steamApi) { Add-File $F_EXTRACT $steamApi 'steam_api.dll' } else { Write-Warning "steam_api.dll not found in $SteamDir: Online (Steam) will not work" }
 
 # EA's data: read from the exe by the game (engine ZhoPak.cpp)
 $dataFlags = if ($ExtractAll) { $F_EXTRACT } else { 0 }

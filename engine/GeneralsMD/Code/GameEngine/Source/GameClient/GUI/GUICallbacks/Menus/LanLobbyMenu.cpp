@@ -456,7 +456,7 @@ static void updateSteamLobby()
 // look (images, colors, fonts) of the existing ones.
 //-------------------------------------------------------------------------------------------------
 enum MPColumn { MP_COL_GAME, MP_COL_MAP, MP_COL_PLAYERS, MP_COL_PING, MP_COL_STATUS, MP_NUM_COLUMNS };
-static const Int mpColumnPercent[MP_NUM_COLUMNS] = { 34, 30, 12, 11, 13 };
+static const Int mpColumnPercent[MP_NUM_COLUMNS] = { 27, 39, 11, 10, 13 };
 static const WideChar *mpColumnTitle[MP_NUM_COLUMNS] = { L"Game", L"Map", L"Players", L"Ping", L"Status" };
 static const Int MP_MAX_FRIENDS = 200;
 static const Int MP_MAX_GAMES = 128;
@@ -1101,31 +1101,42 @@ static UnsignedInt mpSelectedFriend()
 }
 
 // --- showing the right parts for Online or LAN -------------------------------------------------------
+/// Shows on/off on a button. The template's "pushed" images are not drawn for a held-down state,
+/// so a choice that is on gets the highlight text color, and a toggle gets [X] / [ ].
+static void mpShowChoice(GameWindow *button, Bool on)
+{
+	if (button == nullptr)
+		return;
+	WinInstanceData *inst = button->winGetInstanceData();
+	button->winSetEnabledTextColors(on ? mpColorFriend : mpColorOpen, inst->m_enabledText.borderColor);
+}
+
+static void mpShowToggle(GameWindow *button, Bool on, const WideChar *label)
+{
+	if (button == nullptr)
+		return;
+	UnicodeString text;
+	text.format(L"%ls %ls", on ? L"[X]" : L"[  ]", label);
+	GadgetButtonSetText(button, text);
+	mpShowChoice(button, on);
+}
+
 static void mpApplySource()
 {
 	Bool steam = mpIsSteam();
-	if (mpButtonOnline)
-		GadgetCheckLikeButtonSetVisualCheck(mpButtonOnline, steam);
-	if (mpButtonLan)
-		GadgetCheckLikeButtonSetVisualCheck(mpButtonLan, !steam);
+	mpShowChoice(mpButtonOnline, steam);
+	mpShowChoice(mpButtonLan, !steam);
 	if (mpButtonFriendsOnly)
-	{
 		mpButtonFriendsOnly->winHide(!steam);
-		GadgetCheckLikeButtonSetVisualCheck(mpButtonFriendsOnly, mpFriendsOnly);
-	}
-	if (mpButtonHideFull)
-		GadgetCheckLikeButtonSetVisualCheck(mpButtonHideFull, mpHideFull);
-	if (mpButtonHideStarted)
-		GadgetCheckLikeButtonSetVisualCheck(mpButtonHideStarted, mpHideStarted);
+	mpShowToggle(mpButtonFriendsOnly, mpFriendsOnly, L"Host for friends only");
+	mpShowToggle(mpButtonHideFull, mpHideFull, L"Hide full");
+	mpShowToggle(mpButtonHideStarted, mpHideStarted, L"Hide in game");
 
 	Bool friends = steam && mpShowFriends && mpListboxFriends != nullptr;
 	if (mpButtonTabFriends)
-	{
 		mpButtonTabFriends->winHide(!steam);
-		GadgetCheckLikeButtonSetVisualCheck(mpButtonTabFriends, friends);
-	}
-	if (mpButtonTabLobby)
-		GadgetCheckLikeButtonSetVisualCheck(mpButtonTabLobby, !friends);
+	mpShowChoice(mpButtonTabFriends, friends);
+	mpShowChoice(mpButtonTabLobby, !friends);
 	if (mpListboxFriends)
 		mpListboxFriends->winHide(!friends);
 	if (listboxPlayers)
@@ -1156,14 +1167,14 @@ static void mpBuildScreen()
 	mpHideOldCaptions(parentLanLobby ? parentLanLobby : parent, 0);
 
 	// Row 1, right: where to play.
-	mpButtonOnline = mpMakeButton(parent, smallTemplate, "ZHOButtonOnline", L"Online", 540, 79, 643, 101, smallFont, TRUE);
-	mpButtonLan = mpMakeButton(parent, smallTemplate, "ZHOButtonLAN", L"LAN", 647, 79, 751, 101, smallFont, TRUE);
+	mpButtonOnline = mpMakeButton(parent, smallTemplate, "ZHOButtonOnline", L"Online", 540, 79, 643, 101, smallFont, FALSE);
+	mpButtonLan = mpMakeButton(parent, smallTemplate, "ZHOButtonLAN", L"LAN", 647, 79, 751, 101, smallFont, FALSE);
 
 	// Row 2: filters and the host option.
-	mpButtonHideFull = mpMakeButton(parent, smallTemplate, "ZHOButtonHideFull", L"Hide full", 53, 108, 150, 127, listFont, TRUE);
-	mpButtonHideStarted = mpMakeButton(parent, smallTemplate, "ZHOButtonHideInGame", L"Hide in game", 153, 108, 268, 127, listFont, TRUE);
-	mpButtonRefresh = mpMakeButton(parent, smallTemplate, "ZHOButtonRefresh", L"Refresh", 271, 108, 373, 127, listFont, FALSE);
-	mpButtonFriendsOnly = mpMakeButton(parent, smallTemplate, "ZHOButtonFriendsOnly", L"Host for friends only", 376, 108, 516, 127, listFont, TRUE);
+	mpButtonHideFull = mpMakeButton(parent, smallTemplate, "ZHOButtonHideFull", L"Hide full", 53, 108, 148, 127, listFont, FALSE);
+	mpButtonHideStarted = mpMakeButton(parent, smallTemplate, "ZHOButtonHideInGame", L"Hide in game", 151, 108, 266, 127, listFont, FALSE);
+	mpButtonRefresh = mpMakeButton(parent, smallTemplate, "ZHOButtonRefresh", L"Refresh", 269, 108, 354, 127, listFont, FALSE);
+	mpButtonFriendsOnly = mpMakeButton(parent, smallTemplate, "ZHOButtonFriendsOnly", L"Host for friends only", 357, 108, 516, 127, listFont, FALSE);
 
 	// The browser: wide, with columns.
 	mpPlace(listboxGames, 53, 148, 516, 311);
@@ -1191,8 +1202,8 @@ static void mpBuildScreen()
 
 	// Bottom: chat on the left, lobby players / Steam friends on the right.
 	mpPlace(listboxChatWindow, 52, 315, 516, 462);
-	mpButtonTabLobby = mpMakeButton(parent, smallTemplate, "ZHOButtonTabLobby", L"Lobby", 521, 315, 634, 333, listFont, TRUE);
-	mpButtonTabFriends = mpMakeButton(parent, smallTemplate, "ZHOButtonTabFriends", L"Friends", 637, 315, 751, 333, listFont, TRUE);
+	mpButtonTabLobby = mpMakeButton(parent, smallTemplate, "ZHOButtonTabLobby", L"Lobby", 521, 315, 634, 333, listFont, FALSE);
+	mpButtonTabFriends = mpMakeButton(parent, smallTemplate, "ZHOButtonTabFriends", L"Friends", 637, 315, 751, 333, listFont, FALSE);
 	mpPlace(listboxPlayers, 521, 336, 751, 462);
 	static const Int friendColumns[2] = { 58, 42 };
 	mpListboxFriends = mpMakeListBox(parent, listboxPlayers, "ZHOListboxFriends", 521, 336, 751, 462, 2, friendColumns);
