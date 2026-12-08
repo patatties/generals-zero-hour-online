@@ -509,6 +509,13 @@ void GameWindowTransitionsHandler::setGroup(AsciiString groupName, Bool immediat
 void GameWindowTransitionsHandler::reverse( AsciiString groupName )
 {
 	TransitionGroup *g = findGroup(groupName);
+	// ZHO: a group that WindowTransitions.ini does not have (Steam's MainMenuSinglePlayerMenuBackCustomMission
+	// lives in PatchINI.big, whose copy of the file is not the one loaded) is nothing to play, not a crash.
+	if( g == nullptr )
+	{
+		DEBUG_LOG(("GameWindowTransitionsHandler::reverse: no transition group '%s'", groupName.str()));
+		return;
+	}
 	if( m_currentGroup == g )
 	{
 		m_currentGroup->reverse();

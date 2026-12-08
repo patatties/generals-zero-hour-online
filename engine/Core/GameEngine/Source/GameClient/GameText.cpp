@@ -194,7 +194,7 @@ class GameTextManager : public GameTextInterface
 		Bool						getStringCount( const Char *filename, Int& textCount );
 		Bool						getCSFInfo ( const Char *filename );
 		Bool						parseCSF(  const Char *filename );
-		Bool						parseStringFile( const char *filename );
+		Bool						parseStringFile( const char *filename, Int startIndex = 0 );	///< ZHO: startIndex appends to m_stringInfo
 		Bool						parseMapStringFile( const char *filename );
 		Bool						readLine( char *buffer, Int max, File *file );
 		Char						readChar( File *file );
@@ -325,9 +325,18 @@ void GameTextManager::init()
 		return;
 	}
 
+	// ZHO: Steam's Zero Hour ships Data\Patch.str (in PatchData.big) with the labels of its own patch, such as
+	// GUI:CustomMission for the Custom Mission button of its MainMenu.wnd (PatchWindow.big). Retail EA exes read
+	// it next to Generals.csf; without it the button reads MISSING: 'GUI:CustomMission'. Its labels go after
+	// the CSF's in the same table.
+	static const Char *patchStrFile = "Data\\Patch.str";
+	Int patchCount = 0;
+	if ( !getStringCount( patchStrFile, patchCount ) )
+		patchCount = 0;
+
 	//Allocate StringInfo Array
 
-	m_stringInfo = NEW StringInfo[m_textCount];
+	m_stringInfo = NEW StringInfo[m_textCount + patchCount];
 
 	if( m_stringInfo == nullptr )
 	{
@@ -351,6 +360,9 @@ void GameTextManager::init()
 			return;
 		}
 	}
+
+	if ( patchCount > 0 && parseStringFile( patchStrFile, m_textCount ) )
+		m_textCount += patchCount;	// unused entries have empty labels, like the padding of a .str table
 
 	m_stringLUT = NEW StringLookUp[m_textCount];
 
@@ -1007,9 +1019,9 @@ quit:
 // GameTextManager::parseStringFile
 //============================================================================
 
-Bool GameTextManager::parseStringFile( const char *filename )
+Bool GameTextManager::parseStringFile( const char *filename, Int startIndex )
 {
-	Int listCount = 0;
+	Int listCount = startIndex;
 	Bool ok = TRUE;
 
 	File *file = TheFileSystem->openFile(filename, File::READ | File::TEXT);

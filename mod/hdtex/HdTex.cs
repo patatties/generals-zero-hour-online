@@ -473,7 +473,7 @@ static class HdTex
                     return;
                 }
                 string upPng = upDir == "-" ? null : Path.Combine(upDir, Flat(name) + ".rgb.png");
-                if (File.Exists(dst + ".zl") && File.GetLastWriteTimeUtc(dst + ".zl") > File.GetLastWriteTimeUtc(src)
+                if (File.Exists(dst + ".zl") && File.GetLastWriteTimeUtc(dst + ".zl") > File.GetLastWriteTimeUtc(src) && File.GetLastWriteTimeUtc(dst + ".zl") > toolTime
                     && (upPng == null || !File.Exists(upPng) || File.GetLastWriteTimeUtc(dst + ".zl") > File.GetLastWriteTimeUtc(upPng))) { System.Threading.Interlocked.Increment(ref done); return; }
                 Kind kind = Classify(img);
                 Img big;
@@ -522,6 +522,8 @@ static class HdTex
         return failed > names.Length / 20 ? 1 : 0;
     }
 
+    /// build time of this tool: a changed encoder (build-hdtex.ps1 recompiles it when HdTex.cs changes) redoes every texture
+    static DateTime toolTime = File.GetLastWriteTimeUtc(System.Reflection.Assembly.GetExecutingAssembly().Location);
     static bool keepDds = Environment.GetEnvironmentVariable("HDTEX_KEEP_DDS") == "1";
     /// share of the AI upscale in the colour (HDTEX_BLEND, 0..1; the rest is Lanczos + sharpen). Default 1: in the
     /// comparison Peter found the pure Real-ESRGAN result the sharpest
@@ -584,7 +586,10 @@ static class HdTex
     // ---------------------------------------------------------------- DDS writing, BC1 / BC3
     static void WriteDds(Img top, Kind kind, string path)
     {
-        bool bc3 = kind == Kind.Smooth;
+        // Any alpha -> BC3, also cut-outs: BC1's punch-through stores no colour under transparent pixels, and many
+        // EA textures carry an alpha the material never uses (rocks, walls: DXT5 with alpha ~0 everywhere). As BC1
+        // those came out solid black. BC3 keeps every pixel's colour, like EA's own files.
+        bool bc3 = kind != Kind.Opaque;
         var levels = new List<Img>();
         levels.Add(top);
         while (levels[levels.Count - 1].W > 1 || levels[levels.Count - 1].H > 1) levels.Add(Half(levels[levels.Count - 1]));
