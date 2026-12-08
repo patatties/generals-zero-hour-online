@@ -133,8 +133,9 @@ else { Write-Warning "no $mapSources (run mod\maps\fetch-maps.ps1): exes that up
 
 # HD textures (mod/hdtex/build-hdtex.ps1, outside the repo): EA's textures upscaled, as HDTextures\Art\Textures\x.dds.zl.
 # They are NOT in the exe (Windows does not start an exe of 4 GB or more) but in their own content pak,
-# zh-content-hdtex.pak, delivered next to generals.exe (EA-derived: like the exe, never on GitHub). The launcher
-# copies it into the profile, only what changed (launcher.c "content paks"); the game reads it from there and uses
+# zh-content-hdtex.pak, published as an asset of the GitHub release "content" and delivered next to generals.exe
+# (release-full.ps1). The launcher brings it into the profile, only what changed (launcher.c "content paks"),
+# from next to the exe or else from GitHub; the game reads it from there and uses
 # the textures unless the pre-launcher's switch is off (ZHO_HDTEX=0, engine ZhoPak.cpp).
 if (-not $HdTexDir) { $HdTexDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\out' }
 $hdPak = Join-Path $Out 'zh-content-hdtex.pak'

@@ -512,7 +512,21 @@ static int inc_by_offset(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* FALSE: not possible this way (no manifest here or there, no Range support, odd layout): download it all */
+static BOOL buf_sha256(BCRYPT_ALG_HANDLE alg, const void *p, size_t n, char hex[65])
+{
+    BCRYPT_HASH_HANDLE h = NULL;
+    BOOL ok = !BCryptCreateHash(alg, &h, NULL, 0, NULL, 0, 0) && !BCryptHashData(h, (PUCHAR)p, (ULONG)n, 0) && sha256_hex(h, hex);
+    if (h) BCryptDestroyHash(h);
+    return ok;
+}
+
+#define INC_RUN (32u << 20)        /* changed files that lie back to back are fetched in one request, up to this */
+static const char *g_inc_what;     /* set: a progress window "Downloading <what>" for large downloads */
+
+/* Rebuilds the pak at url into out_path: files whose SHA-256 is unchanged come from base_path (may be NULL or
+ * missing: then all is fetched), the rest with HTTP Range requests, checked file by file against the pak's
+ * manifest. version: the footer's version must be this (NULL: any).
+ * FALSE: not possible this way (no manifest there, no Range support, odd layout): download it all */
 static BOOL fetch_incremental(const char *url, const char *version, const char *base_path, const char *out_path,
                               uint64_t *fetched, uint64_t *total)
 {
@@ -521,19 +535,23 @@ static BOOL fetch_incremental(const char *url, const char *version, const char *
     manifest bm = { 0 }, rm = { 0 };
     sink fs = { 0 }, tb = { 0 }, nm = { 0 }, mf = { 0 };
     uint32_t *order = NULL;
+    int *from = NULL;
     uint8_t *buf = NULL;
     HANDLE out = INVALID_HANDLE_VALUE;
     BCRYPT_ALG_HANDLE alg = NULL;
     *fetched = *total = 0;
 
-    if (!pak_open(&base, base_path) || !pak_manifest(&base, &bm)) { logf_("update: %s has no manifest", base_path); goto done; }
+    if (base_path && file_exists(base_path) && (!pak_open(&base, base_path) || !pak_manifest(&base, &bm))) {
+        logf_("update: %s has no manifest, fetching everything", base_path);
+        pak_close(&base); man_free(&bm);
+    }
     zho_pak_footer ft;
     fs.limit = sizeof ft;
     char r[32]; snprintf(r, sizeof r, "bytes=-%u", (unsigned)sizeof ft);
     if (!http_req(url, &fs, 20000, r) || fs.len != sizeof ft) { logf_("update: the server sends no parts"); goto done; }
     memcpy(&ft, fs.data, sizeof ft);
     ft.version[sizeof ft.version - 1] = 0;
-    if (memcmp(ft.magic, ZHO_PAK_MAGIC, 8) || strcmp(ft.version, version) || ft.stub_size || !ft.count || ft.count > 100000) {
+    if (memcmp(ft.magic, ZHO_PAK_MAGIC, 8) || (version && strcmp(ft.version, version)) || ft.stub_size || !ft.count || ft.count > 100000) {
         logf_("update: the release's pak is not what it should be"); goto done;
     }
     uint64_t tsize = (uint64_t)ft.count * sizeof(zho_pak_entry);
@@ -571,35 +589,61 @@ static BOOL fetch_incremental(const char *url, const char *version, const char *
 
     out = CreateFileA(out_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (out == INVALID_HANDLE_VALUE || !(buf = malloc(COPYBUF)) || BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0)) goto done;
+    /* per entry (in file order): -3 the manifest, -2 nothing to write, -1 fetch, >= 0 the base's entry to copy */
+    if (!(from = malloc(ft.count * sizeof *from))) goto done;
     uint32_t kept = 0, got = 0;
+    uint64_t want = 0, have = 0;
     for (uint32_t o = 0; o < ft.count; o++) {
         const zho_pak_entry *e = &ent[order[o]];
         char name[MAX_PATH];
         memcpy(name, (const char *)nm.data + (e->name_off - names_at), e->name_len); name[e->name_len] = 0;
-        DWORD w = 0;
-        if ((int)order[o] == mi) { if (!WriteFile(out, mf.data, (DWORD)mf.len, &w, NULL) || w != mf.len) goto done; continue; }
-        if (!e->size) continue;
+        if ((int)order[o] == mi) { from[o] = -3; continue; }
+        if (!e->size) { from[o] = -2; continue; }
         const man_line *rl = man_find(&rm, name), *bl = man_find(&bm, name);
         if (!rl || rl->size != e->size) { logf_("update: %s is not in the release's manifest", name); goto done; }
-        int bk = pak_find(&base, name);
-        if (bl && bk >= 0 && !strcmp(bl->hex, rl->hex) && base.ent[bk].size == e->size) {
-            for (uint64_t off = base.ent[bk].data_off, left = e->size; left; ) {
+        int bk = bl ? pak_find(&base, name) : -1;
+        if (bk >= 0 && !strcmp(bl->hex, rl->hex) && base.ent[bk].size == e->size) from[o] = bk;
+        else { from[o] = -1; want += e->size; }
+    }
+    BOOL progress = g_inc_what && want > (64u << 20);
+    for (uint32_t o = 0; o < ft.count; ) {
+        const zho_pak_entry *e = &ent[order[o]];
+        DWORD w = 0;
+        if (from[o] == -3) { if (!WriteFile(out, mf.data, (DWORD)mf.len, &w, NULL) || w != mf.len) goto done; o++; continue; }
+        if (from[o] == -2) { o++; continue; }
+        if (from[o] >= 0) {
+            for (uint64_t off = base.ent[from[o]].data_off, left = e->size; left; ) {
                 DWORD k = left > COPYBUF ? COPYBUF : (DWORD)left;
                 if (!pak_read(&base, off, buf, k) || !WriteFile(out, buf, k, &w, NULL) || w != k) goto done;
                 off += k; left -= k;
             }
-            kept++;
-        } else {
-            sink d = { 0 }; d.file = out; d.limit = (size_t)e->size;
-            if (BCryptCreateHash(alg, &d.hash, NULL, 0, NULL, 0, 0)) goto done;
-            BOOL fine = range_get(url, e->data_off, e->size, &d);
-            char hex[65] = "";
-            if (fine) fine = sha256_hex(d.hash, hex) && !strcmp(hex, rl->hex);
-            BCryptDestroyHash(d.hash);
-            if (!fine) { logf_("update: fetching %s failed", name); goto done; }
-            *fetched += e->size; got++;
+            kept++; o++; continue;
         }
+        /* changed files back to back: one request, then each checked against the manifest */
+        uint32_t end = o; uint64_t len = 0;
+        while (end < ft.count && from[end] == -1 && (len == 0 || len + ent[order[end]].size <= INC_RUN)) len += ent[order[end++]].size;
+        sink d = { 0 };
+        BOOL fine = FALSE;
+        for (int tries = 0; tries < 3 && !fine; tries++) {
+            free(d.data); memset(&d, 0, sizeof d); d.limit = (size_t)len;
+            if (!(fine = range_get(url, e->data_off, len, &d)))
+                logf_("update: part at %llu (%llu bytes) failed%s", (unsigned long long)e->data_off, (unsigned long long)len, tries < 2 ? ", trying again" : "");
+        }
+        for (uint32_t k = o; fine && k < end; k++) {
+            const zho_pak_entry *ek = &ent[order[k]];
+            char name[MAX_PATH], hex[65] = "";
+            memcpy(name, (const char *)nm.data + (ek->name_off - names_at), ek->name_len); name[ek->name_len] = 0;
+            const uint8_t *slice = d.data + (ek->data_off - e->data_off);
+            fine = buf_sha256(alg, slice, (size_t)ek->size, hex) && !strcmp(hex, man_find(&rm, name)->hex)
+                && WriteFile(out, slice, (DWORD)ek->size, &w, NULL) && w == ek->size;
+            if (!fine) logf_("update: %s does not match the manifest", name);
+        }
+        free(d.data);
+        if (!fine) goto done;
+        got += end - o; *fetched += len; have += len; o = end;
+        if (progress) status_window("Downloading %s ... %d%% (%.0f of %.0f MB)", g_inc_what, (int)(have * 100 / want), have / 1048576.0, want / 1048576.0);
     }
+    if (progress) status_close();
     DWORD w = 0;
     ok = (!nm.len || (WriteFile(out, nm.data, (DWORD)nm.len, &w, NULL) && w == nm.len))
       && WriteFile(out, tb.data, (DWORD)tb.len, &w, NULL) && w == tb.len
@@ -609,7 +653,8 @@ static BOOL fetch_incremental(const char *url, const char *version, const char *
 done:
     if (out != INVALID_HANDLE_VALUE) { CloseHandle(out); if (!ok) DeleteFileA(out_path); }
     if (alg) BCryptCloseAlgorithmProvider(alg, 0);
-    free(buf); free(order); free(fs.data); free(tb.data); free(nm.data); free(mf.data);
+    if (g_inc_what) status_close();
+    free(buf); free(order); free(from); free(fs.data); free(tb.data); free(nm.data); free(mf.data);
     man_free(&bm); man_free(&rm); pak_close(&base);
     return ok;
 }
@@ -942,12 +987,13 @@ static BOOL fill_run(const char *dir, BOOL all)
 /* ------------------------------------------------------------------------------------- content paks */
 
 /* Big extras such as the HD textures are not inside generals.exe: Windows does not start an exe of 4 GB or more.
- * Each is a zh-content-<name>.pak (zhopack, no stub) lying next to generals.exe where it was delivered
- * (W:\..., like the exe itself: EA-derived, never on GitHub). At every start each one is brought into
- * <profile>\content\: when its manifest differs from the kept copy, only the files whose SHA-256 changed are
- * read from the source, the rest is copied from the kept copy. The game reads them from there
- * (ZHO_PAK_EXTRA, ';'-separated). Without the source (offline, the exe copied elsewhere) the kept copies are used
- * as they are. ZHO_CONTENT_DIR: another source folder (tests). The user only ever handles generals.exe. */
+ * Each is a zh-content-<name>.pak (zhopack, no stub), published as an asset of the public repo's release
+ * "content" (the user's choice, 2026-12-08: available everywhere) and, where it was delivered, also lying next to
+ * generals.exe (W:\..., quicker; it wins). At every start each one is brought into <profile>\content\: only the
+ * files whose SHA-256 changed are read from the source (next to the exe, or GitHub with Range requests), the rest
+ * is copied from the kept copy. The game reads them from there (ZHO_PAK_EXTRA, ';'-separated). Without a source
+ * (offline) the kept copies are used as they are. ZHO_CONTENT_DIR: another source folder (tests).
+ * The user only ever handles generals.exe. */
 #define CONTENT_PREFIX "zh-content-"
 static char g_content[MAX_PATH];   /* <profile>\content */
 static char g_extra[4096];         /* ZHO_PAK_EXTRA */
@@ -1068,6 +1114,81 @@ done:
     return ok;
 }
 
+/* "HD textures" for zh-content-hdtex*.pak, else the name between prefix and ".pak" */
+static void content_what(const char *leaf, char what[64])
+{
+    size_t n = strlen(leaf) - strlen(CONTENT_PREFIX) - 4;
+    snprintf(what, 64, "%.*s", (int)(n < 64 ? n : 63), leaf + strlen(CONTENT_PREFIX));
+    if (!_strnicmp(what, "hdtex", 5)) snprintf(what, 64, "HD textures");
+}
+
+/* The content paks on GitHub: the assets zh-content-*.pak of the public repo's release "content" (one release,
+ * its assets replaced when they change: mod/release-full.ps1 -Publish). Each is brought into the profile, only the
+ * files whose SHA-256 changed (fetch_incremental, base: the kept copy), and checked against GitHub's digest of
+ * the whole asset. <kept>.sha256 holds the digest of what is kept, so an unchanged asset costs one API call.
+ * A pak of the same name next to the exe wins (no download). Off like the self-update; the HD textures are not
+ * downloaded while the pre-launcher's HD switch is off (ZHO_HDTEX=0). Test server: ZHO_CONTENT_URL (test mode). */
+#define CONTENT_API "https://api.github.com/repos/patatties/generals-zero-hour-online/releases/tags/content"
+
+static void content_remote(const char *src_dir)
+{
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\no-update", g_saves);
+    if (env_is("ZHO_NOUPDATE", "1") || file_exists(p)) { logf_("content: downloads off (like the update check)"); return; }
+    char api[1024] = CONTENT_API;
+    if (env_is("ZHO_TEST", "1")) {
+        if (!GetEnvironmentVariableA("ZHO_CONTENT_URL", api, sizeof api) || !api[0]) return;
+        g_allow_http = TRUE;
+    }
+    sink s = { 0 }; s.limit = 4u << 20;
+    if (!http_get(api, &s, 4000) || !s.data) { free(s.data); logf_("content: no answer from %s, using what is kept", api); return; }
+    const char *json = (const char *)s.data;
+    static const char key[] = "\"browser_download_url\":";
+    const char *prev = json;
+    for (const char *k = strstr(json, key); k; prev = k, k = strstr(k + 1, key)) {
+        const char *q = strchr(k + sizeof key - 1, '"'); if (!q) break;
+        const char *e = strchr(q + 1, '"'); if (!e || e - q - 1 >= 1024) continue;
+        char url[1024]; memcpy(url, q + 1, e - q - 1); url[e - q - 1] = 0;
+        const char *leaf = strrchr(url, '/'); leaf = leaf ? leaf + 1 : url;
+        size_t pl = strlen(CONTENT_PREFIX), ll = strlen(leaf);
+        if (ll <= pl + 4 || ll >= 96 || _strnicmp(leaf, CONTENT_PREFIX, pl) || _stricmp(leaf + ll - 4, ".pak") || strpbrk(leaf, "\\:?%")) continue;
+        char sha[65] = "";   /* GitHub: the asset's digest comes before its download url */
+        const char *d = NULL;
+        for (const char *t = strstr(prev, "\"digest\":"); t && t < k; t = strstr(t + 1, "\"digest\":")) d = t;
+        if (d) {
+            const char *h = strstr(d, "sha256:");
+            if (h && h < k && strspn(h + 7, "0123456789abcdef") >= 64) { memcpy(sha, h + 7, 64); sha[64] = 0; }
+        }
+        char what[64]; content_what(leaf, what);
+        char sp[MAX_PATH], dst[MAX_PATH], side[MAX_PATH], tmp[MAX_PATH];
+        snprintf(sp, sizeof sp, "%s\\%s", src_dir, leaf);
+        if (src_dir[0] && file_exists(sp)) continue;   /* the one next to the exe is used */
+        if (!_strnicmp(leaf + pl, "hdtex", 5) && env_is("ZHO_HDTEX", "0")) { logf_("content: %s: HD textures are off, not downloaded", leaf); continue; }
+        if (!sha[0]) { logf_("content: %s has no digest on the server, skipped", leaf); continue; }
+        snprintf(dst, sizeof dst, "%s\\%s", g_content, leaf);
+        snprintf(side, sizeof side, "%s.sha256", dst);
+        char kept[65] = "";
+        FILE *f = fopen(side, "r");
+        if (f) { if (!fgets(kept, sizeof kept, f)) kept[0] = 0; fclose(f); }
+        if (!strcmp(kept, sha) && file_exists(dst)) { logf_("content: %s is current", leaf); continue; }
+
+        snprintf(tmp, sizeof tmp, "%s.%lu.tmp", dst, GetCurrentProcessId());
+        uint64_t got = 0, whole = 0;
+        g_inc_what = what;
+        BOOL ok = fetch_incremental(url, NULL, dst, tmp, &got, &whole);
+        g_inc_what = NULL;
+        char hex[65] = "";
+        if (ok) ok = file_sha256(tmp, hex) && !strcmp(hex, sha);
+        if (ok) {
+            DeleteFileA(side);
+            ok = MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING);
+            if (ok && (f = fopen(side, "w")) != NULL) { fputs(sha, f); fclose(f); }
+        }
+        if (ok) logf_("content: %s downloaded (fetched %.1f of %.1f MB)", leaf, got / 1048576.0, whole / 1048576.0);
+        else { DeleteFileA(tmp); logf_("content: %s not downloaded (SHA-256 %s, GitHub says %s), using what is kept", leaf, hex, sha); }
+    }
+    free(s.data);
+}
+
 /* the folder generals.exe was delivered in: where it was started from (also via the local copy) */
 static void content_source(char dir[MAX_PATH])
 {
@@ -1089,17 +1210,20 @@ static void content_update(void)
         if (h != INVALID_HANDLE_VALUE) {
             do {
                 if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-                char sp[MAX_PATH], dp[MAX_PATH], what[64];
+                char sp[MAX_PATH], dp[MAX_PATH], side[MAX_PATH], what[64];
                 snprintf(sp, sizeof sp, "%s\\%s", src_dir, fd.cFileName);
                 snprintf(dp, sizeof dp, "%s\\%s", g_content, fd.cFileName);
-                size_t n = strlen(fd.cFileName) - strlen(CONTENT_PREFIX) - 4;
-                snprintf(what, sizeof what, "%.*s", (int)(n < sizeof what ? n : sizeof what - 1), fd.cFileName + strlen(CONTENT_PREFIX));
-                if (!_strnicmp(what, "hdtex", 5)) snprintf(what, sizeof what, "HD textures");
+                snprintf(side, sizeof side, "%s.sha256", dp);
+                content_what(fd.cFileName, what);
                 if (!content_sync(sp, dp, what)) logf_("content: %s not updated, using what is kept", fd.cFileName);
+                else DeleteFileA(side);   /* the kept copy is the local one now, not a GitHub download */
             } while (FindNextFileA(h, &fd));
             FindClose(h);
         }
     }
+
+    /* the rest from GitHub */
+    content_remote(_stricmp(src_dir, g_content) ? src_dir : "");
 
     /* every kept content pak goes to the game; leftovers of a copy that was cut off are removed */
     char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\*", g_content);

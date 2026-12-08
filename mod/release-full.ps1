@@ -57,8 +57,8 @@ if (Test-Path $target) {
 Move-Item $tmp $target
 "copied generals.exe $version to $Dest"
 
-# ---- content paks (HD textures, ...) next to the exe: EA-derived, so LOCAL ONLY like the exe. Each generals.exe
-# started from $Dest copies them into the player's profile at start, only what changed (launcher.c).
+# ---- content paks (HD textures, ...) next to the exe as well: a generals.exe started from $Dest takes them from
+# there (quicker than GitHub), only what changed (launcher.c).
 foreach ($c in Get-ChildItem $dist -Filter 'zh-content-*.pak' -File) {
     $ct = Join-Path $Dest $c.Name
     if ((Test-Path $ct) -and (Get-Item $ct).Length -eq $c.Length -and (Get-FileHash $ct).Hash -eq (Get-FileHash $c.FullName).Hash) {
@@ -83,4 +83,27 @@ if ($Publish) {
     gh release create "v$version" $upd --repo $pub --prerelease --target $head --title "Zero Hour Online $version (pre-release)" --notes $notes
     if ($LASTEXITCODE -ne 0) { throw 'publishing the pre-release failed' }
     "published pre-release v$version on $pub"
+
+    # ---- content paks on GitHub (Peter's choice, 2026-12-08: available everywhere): the assets of ONE release,
+    # tag "content", replaced only when they changed. Every generals.exe downloads what changed at its next start.
+    $contentPaks = @(Get-ChildItem $dist -Filter 'zh-content-*.pak' -File)
+    if ($contentPaks.Count) {
+        $ErrorActionPreference = 'Continue'
+        $rel = gh api "repos/$pub/releases/tags/content" 2>$null | ConvertFrom-Json
+        $ErrorActionPreference = 'Stop'
+        if (-not $rel) {
+            gh release create content --repo $pub --target $head --latest=false --title 'Zero Hour Online content' --notes 'Big extras for generals.exe (HD textures, ...), downloaded by the game itself at start: only what changed. Nothing to download by hand.'
+            if ($LASTEXITCODE -ne 0) { throw 'creating the content release failed' }
+            $rel = gh api "repos/$pub/releases/tags/content" | ConvertFrom-Json
+        }
+        foreach ($c in $contentPaks) {
+            if ($c.Length -ge 2GB) { throw "$($c.Name) is $([int]($c.Length / 1MB)) MB: GitHub takes assets under 2 GB, split it" }
+            $sha = 'sha256:' + (Get-FileHash $c.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $have = $rel.assets | Where-Object { $_.name -eq $c.Name }
+            if ($have -and $have.digest -eq $sha) { "$($c.Name) on GitHub is current"; continue }
+            gh release upload content $c.FullName --repo $pub --clobber
+            if ($LASTEXITCODE -ne 0) { throw "uploading $($c.Name) failed" }
+            "uploaded $($c.Name) ({0:N0} MB) to the content release" -f ($c.Length / 1MB)
+        }
+    }
 }
