@@ -365,6 +365,39 @@ void DDSFileClass::Copy_Level_To_Surface(unsigned level,IDirect3DSurface8* d3d_s
 
 // ----------------------------------------------------------------------------
 //
+// zho: DXT1 -> DXT2 for NVidia (DXT1 is switched off there by Vendor_Specific_Hacks). EA filled
+// the alpha block with 0xff, which turns DXT1 punch-through pixels (3-colour mode, index 3) into
+// opaque black: the HD textures' cut-out explosions, water and camo netting showed black boxes.
+// This keeps that alpha: index 3 of a 3-colour block becomes alpha 0. DXT2 reads the colour
+// block in 4-colour mode, so index 2 (the midpoint) maps to the nearest 4-colour step and
+// index 3 to endpoint 0. 4-colour blocks pass unchanged. Works on the raw colour words, before
+// any hue shift (which may swap the endpoint order).
+//
+// ----------------------------------------------------------------------------
+
+static void Zho_DXT1_Block_To_DXT2(unsigned cols, unsigned& indices, unsigned& alpha_lo, unsigned& alpha_hi)
+{
+	alpha_lo=0xffffffff;
+	alpha_hi=0xffffffff;
+	unsigned short c0=(unsigned short)(cols&0xffff);	// first stored endpoint
+	unsigned short c1=(unsigned short)(cols>>16);
+	if (c0>c1) return;	// 4-colour mode: opaque, same meaning in DXT2
+	unsigned new_indices=0;
+	unsigned long long alpha=0;
+	for (unsigned i=0;i<16;++i) {
+		unsigned idx=(indices>>(2*i))&3;
+		unsigned long long nibble=0xf;
+		if (idx==3) { idx=0; nibble=0; }	// transparent
+		new_indices|=idx<<(2*i);			// 0, 1 stay; 2 (midpoint) -> the 2/3 step
+		alpha|=nibble<<(4*i);
+	}
+	indices=new_indices;
+	alpha_lo=(unsigned)alpha;
+	alpha_hi=(unsigned)(alpha>>32);
+}
+
+// ----------------------------------------------------------------------------
+//
 // Copy one mipmap level of texture to a memory surface. Surface type conversion
 // is performed if the destination is of different format. Scaling will be done
 // one of these days as well. Conversions between different types of compressed
@@ -461,11 +494,13 @@ void DDSFileClass::Copy_Level_To_Surface
 					unsigned* dest_ptr=reinterpret_cast<unsigned*>(dest_surface);
 					for (unsigned y=0;y<dest_height;y+=4) {
 						for (unsigned x=0;x<dest_width;x+=4) {
-							*dest_ptr++=0xffffffff;		// Bytes 1-4 of alpha block
-							*dest_ptr++=0xffffffff;		// Bytes 5-8 of alpha block
-//							*dest_ptr++=*src_ptr++;		// Bytes 1-4 of color block
-
 							unsigned cols=*src_ptr++;	// Bytes 1-4 of color block
+							unsigned indices=*src_ptr++;	// Bytes 5-8 of color block
+							unsigned alpha_lo,alpha_hi;
+							Zho_DXT1_Block_To_DXT2(cols,indices,alpha_lo,alpha_hi);
+							*dest_ptr++=alpha_lo;		// Bytes 1-4 of alpha block
+							*dest_ptr++=alpha_hi;		// Bytes 5-8 of alpha block
+
 							unsigned col0=RGB565_To_ARGB8888((unsigned short)(cols>>16));
 							unsigned col1=RGB565_To_ARGB8888((unsigned short)(cols&0xffff));
 							Recolor(col0,hsv_shift);
@@ -475,7 +510,7 @@ void DDSFileClass::Copy_Level_To_Surface
 							cols=unsigned(col0)<<16|col1;
 							*dest_ptr++=cols;
 
-							*dest_ptr++=*src_ptr++;		// Bytes 5-8 of color block
+							*dest_ptr++=indices;		// Bytes 5-8 of color block
 						}
 					}
 				}
@@ -484,10 +519,14 @@ void DDSFileClass::Copy_Level_To_Surface
 					unsigned* dest_ptr=reinterpret_cast<unsigned*>(dest_surface);
 					for (unsigned y=0;y<dest_height;y+=4) {
 						for (unsigned x=0;x<dest_width;x+=4) {
-							*dest_ptr++=0xffffffff;		// Bytes 1-4 of alpha block
-							*dest_ptr++=0xffffffff;		// Bytes 5-8 of alpha block
-							*dest_ptr++=*src_ptr++;		// Bytes 1-4 of color block
-							*dest_ptr++=*src_ptr++;		// Bytes 5-8 of color block
+							unsigned cols=*src_ptr++;	// Bytes 1-4 of color block
+							unsigned indices=*src_ptr++;	// Bytes 5-8 of color block
+							unsigned alpha_lo,alpha_hi;
+							Zho_DXT1_Block_To_DXT2(cols,indices,alpha_lo,alpha_hi);
+							*dest_ptr++=alpha_lo;		// Bytes 1-4 of alpha block
+							*dest_ptr++=alpha_hi;		// Bytes 5-8 of alpha block
+							*dest_ptr++=cols;			// Bytes 1-4 of color block
+							*dest_ptr++=indices;		// Bytes 5-8 of color block
 						}
 					}
 				}
