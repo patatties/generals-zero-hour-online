@@ -2703,6 +2703,8 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 		deleteInstance(hPat);
 	}	else {
 		m_zoneManager.setAllPassable();
+		if (TickProfile::s_enabled)
+			TickProfile::addCount(TickProfile::CNT_FIND_NOHIER, 1);
 	}
 
 	Path *pat = internalFindPath(obj, locomotorSet, from, rawTo);
@@ -2712,6 +2714,10 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 
 	return nullptr;
 }
+#if !RETAIL_COMPATIBLE_PATHFINDING
+static const Int FIND_PATH_CELL_BUDGET = 12000;
+#endif
+
 /**
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
@@ -2941,6 +2947,16 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		checkChangeLayers(parentCell);
 
 		cellCount += examineNeighboringCells(parentCell, goalCell, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, NO_ATTACK);
+#if !RETAIL_COMPATIBLE_PATHFINDING
+		// Cell budget: a search this large almost always ends in failure (goal walled in by units or
+		// structures).  Give up early; AIUpdate::computePath then asks findClosestPath (own budget) for a
+		// partial path and repaths from closer by.
+		if (obj && cellCount > FIND_PATH_CELL_BUDGET) {
+			if (TickProfile::s_enabled)
+				TickProfile::addCount(TickProfile::CNT_FIND_CAPPED, 1);
+			break;
+		}
+#endif
 
 	}
 

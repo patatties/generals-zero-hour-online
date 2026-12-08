@@ -83,6 +83,8 @@ namespace TickProfile
 		CNT_CLOSEST_TUNNEL,		// findClosestPath calls that started stuck (no corridor possible)
 		CNT_CLOSEST_SNAPPED,	// unreachable goals moved to the nearest reachable cell before the search
 		CNT_CLOSEST_CAPPED,		// findClosestPath searches stopped by the cell budget
+		CNT_FIND_NOHIER,		// findPath calls whose hierarchical pre-pass found no corridor
+		CNT_FIND_CAPPED,		// findPath searches stopped by the cell budget (caller falls back to findClosestPath)
 		CNT_COUNT
 	};
 
