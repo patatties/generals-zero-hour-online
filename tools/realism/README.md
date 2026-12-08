@@ -35,7 +35,8 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 
 | file | what it does |
 |---|---|
-| `models\abrams.py` | the Abrams: geometry, UVs, baked textures, the five W3D files |
+| `models\abrams.py` | the Abrams: geometry, UVs, bakes, the five W3D files |
+| `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
 | `rmlib.py` | Blender helpers: primitives (loft, prism, tube, ...), atlas unwrap, CPU bake (AO, edge and height masks), export |
 | `w3dwrite.py` | W3D writer: hierarchy, meshes, HLOD; copies the original bone table exactly |
 | `w3d.py` | W3D reader (`python w3d.py file.w3d` prints bones and meshes) |
@@ -78,7 +79,7 @@ a sun bake on bevelled normals with cast shadows, AO and short-range AO; a heigh
 in model space (panel seams with a lit edge, bolts with a highlight and a shadow, plate grids, blow-off panels,
 hatch rims, straps, wheel bolt circles, grille slats, bumper codes, the coalition inverted V); grime runs and
 patches from 3D value noise; dust towards the ground; chipped edges; a tone curve onto the originals' value
-range and a gradient map through their three tones. `python modelsbrams_paint.py <out>\previewake.npz <dir>`
+range and a gradient map through their three tones. `python models\abrams_paint.py <out>\preview\bake.npz <dir>`
 paints from saved bakes, for tuning without baking again.
 
 ## Notes
