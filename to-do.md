@@ -34,7 +34,7 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
   - [x] Step 3b: line expansion stops at listed cells, ground-path width memo (Twilight Flame 7 AI: ticks >33 ms 1291 -> 9)
   - [x] Step 0 of the AoE2 DE plan: 1000-unit stress test (`-autoSkirmishStress`, `lan-test.ps1 -Stress`) and stuck metric
   - [ ] Plan steps 1-5 (stalls, two-level pathfinder, group movement, local avoidance, cheaper object updates); lat: mean <5 ms, p99 <10 ms, 0 ticks >33 ms at 1000 units
-  - [ ] Remaining: one-off AI player stalls (Defcon 6 frame ~10933, 340 ms in player updates, not pathfinding)
+  - [x] One-off AI player stalls: AI build-spot search spread over ticks (Defcon 6 worst tick 411 -> 14 ms)
   - [ ] Step 3: hierarchical pathfinder + shared group paths; then deterministic parallel pathfinding
 
 ## Quality of life
