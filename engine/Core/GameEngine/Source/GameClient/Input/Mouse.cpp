@@ -37,6 +37,7 @@
 #include "Common/OptionPreferences.h"
 
 #include "GameClient/Display.h"
+#include "GameClient/ZhoBorderless.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
@@ -1078,7 +1079,7 @@ Bool Mouse::canCapture() const
 	DEBUG_ASSERTCRASH(TheDisplay != nullptr, ("The Display is null"));
 	const Bool inInteractiveGame = TheGameLogic && TheGameLogic->isInInteractiveGame();
 
-	if (TheDisplay->getWindowed())
+	if (!ZhoIsFullscreenForInput()) // ZHO: borderless counts as fullscreen
 	{
 		if (inInteractiveGame)
 		{

@@ -1,5 +1,16 @@
 # Changelog and decisions
 
+## 2026-12-08 (edge scrolling in borderless)
+- Peter: edge scrolling with the mouse no longer worked. Cause: borderless (the launcher default since 0.4.1) is
+  a windowed D3D game, and the engine's defaults only scroll at the screen edge in fullscreen
+  (`ScreenEdgeScrollMode_Default`) and only confine the cursor in windowed menus when asked. So in borderless the
+  map never scrolled at the edge, and in menus the cursor could slide onto a second monitor.
+- Decision: borderless counts as fullscreen for input (GameClient/ZhoBorderless.h): cursor confined to the game's
+  monitor in game and menus (unless Options.ini CursorCaptureEnabledInFullscreen* says no) and edge scrolling on
+  (unless ScreenEdgeScrollEnabledInFullscreenApp = no). A real window (launcher "Window") keeps the old rules.
+- The fallback from a fullscreen that keeps getting lost now goes on borderless on the same monitor instead of a
+  framed window. game.log shows `mouse: cursor confined to l,t-r,b` when the cursor is captured.
+
 ## 2026-12-08 (pathfinder spikes)
 - Profiler (headless replay only) now splits ticks above 33 ms per subsystem and pathfinder entry point and
   lists the 12 worst ticks. Result on Twilight Flame 7 AI: the spikes were single findPath searches of
