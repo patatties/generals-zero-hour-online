@@ -37,6 +37,14 @@ namespace TickProfile
 		SEC_AI,
 		SEC_PATHFIND_QUEUE,	// part of SEC_AI
 		SEC_PATHFIND_ZONES,	// part of SEC_PATHFIND_QUEUE: zone recalculation
+		// pathfinder entry points, wherever they are called from (they can nest: closest/find call hier and build)
+		SEC_PF_FIND,
+		SEC_PF_CLOSEST,
+		SEC_PF_ATTACK,
+		SEC_PF_SAFE,
+		SEC_PF_HIER,
+		SEC_PF_BUILD,
+		SEC_PF_OTHER,		// patchPath, getMoveAwayFromPath, findGroundPath
 		SEC_PARTITION,
 		SEC_END_OF_FRAME,
 		SEC_COUNT
