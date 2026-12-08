@@ -86,6 +86,7 @@
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/GameLogic.h"
+#include "Common/TickProfile.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -3809,6 +3810,7 @@ void GameLogic::update()
 
 	// update (execute) scripts
 	{
+		TICK_PROFILE(SEC_SCRIPTS);
 		TheScriptEngine->UPDATE();
 	}
 
@@ -3821,6 +3823,7 @@ void GameLogic::update()
 	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
 	// This way changes in bridges are noted in the script engine before being cleared in TerrainLogic->update
 	{
+		TICK_PROFILE(SEC_TERRAIN);
 		TheTerrainLogic->UPDATE();
 	}
 
@@ -3844,7 +3847,10 @@ void GameLogic::update()
 
 	if (generateForSolo || generateForMP)
 	{
-		m_CRC = getCRC( CRC_RECALC );
+		{
+			TICK_PROFILE(SEC_CRC);
+			m_CRC = getCRC( CRC_RECALC );
+		}
 
 		// TheSuperHackers @tweak Caball009 30/09/2026 Playback CRC is now separate from regular CRC,
 		// removing the need for the second parameter used to distinguish them. Older clients can still
@@ -3879,6 +3885,7 @@ void GameLogic::update()
 
 	// process client commands
 	{
+		TICK_PROFILE(SEC_COMMANDS);
 		processCommandList( TheCommandList );
 	}
 
@@ -3916,6 +3923,7 @@ void GameLogic::update()
 #endif
 
 	{
+		TICK_PROFILE(SEC_OBJECT_UPDATES);
 		while (!m_sleepyUpdates.empty())
 		{
 			UpdateModulePtr u = peekSleepyUpdate();
@@ -3951,7 +3959,10 @@ void GameLogic::update()
 				//DEBUG_LOG(("calling update %08lx (%d %d)...",u,u->friend_getNextCallFrame(),u->friend_getNextCallPhase()));
 				m_curUpdateModule = u;
 
+				const long long moduleStart = TickProfile::s_enabled ? TickProfile::nowTicks() : 0;
 				sleepLen = u->update();
+				if (TickProfile::s_enabled)
+					TickProfile::addModuleTime(u->getModuleNameKey(), TickProfile::nowTicks() - moduleStart);
 				DEBUG_ASSERTCRASH(sleepLen > 0, ("you may not return 0 from update"));
 				if (sleepLen < 1)
 					sleepLen = UPDATE_SLEEP_NONE;
@@ -3970,6 +3981,7 @@ void GameLogic::update()
 
 	// update the Artificial Intelligence system
 	{
+		TICK_PROFILE(SEC_AI);
 		TheAI->UPDATE();
 	}
 
@@ -3980,6 +3992,7 @@ void GameLogic::update()
 
 	// update partition info
 	{
+		TICK_PROFILE(SEC_PARTITION);
 		ThePartitionManager->UPDATE();
 	}
 
@@ -3988,6 +4001,7 @@ void GameLogic::update()
 	//
 
 	// destroy all pending objects
+	TICK_PROFILE(SEC_END_OF_FRAME);	// up to the end of the frame
 	processDestroyList();
 
 	// reset the command list, destroying all messages

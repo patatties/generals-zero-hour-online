@@ -25,12 +25,63 @@
 #include "Common/LocalFileSystem.h"
 #include "Common/Recorder.h"
 #include "Common/WorkerProcess.h"
+#include "Common/TickProfile.h"
+#include "Common/NameKeyGenerator.h"
 #include "GameLogic/GameLogic.h"
 #include "GameClient/GameClient.h"
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
+
+namespace TickProfile
+{
+	Bool s_enabled = FALSE;
+	static long long s_section[SEC_COUNT];
+	static std::map<Int, long long> s_module;
+
+	long long nowTicks()
+	{
+		LARGE_INTEGER t;
+		QueryPerformanceCounter(&t);
+		return t.QuadPart;
+	}
+
+	void addSection(Section s, long long ticks) { s_section[s] += ticks; }
+	void addModuleTime(Int moduleNameKey, long long ticks) { s_module[moduleNameKey] += ticks; }
+
+	void resetAll()
+	{
+		for (Int i = 0; i < SEC_COUNT; ++i)
+			s_section[i] = 0;
+		s_module.clear();
+	}
+
+	void printAll()
+	{
+		static const char* names[SEC_COUNT] = { "scripts", "terrain", "crc", "commands", "object_updates", "ai", "pathfind_queue", "partition", "end_of_frame" };
+		LARGE_INTEGER freq;
+		QueryPerformanceFrequency(&freq);
+		const double toMs = 1000.0 / double(freq.QuadPart);
+		printf("TickSections");
+		for (Int i = 0; i < SEC_COUNT; ++i)
+			printf(" %s=%.0f", names[i], s_section[i] * toMs);
+		printf("\n");
+
+		// update modules by total time, top 15
+		std::vector< std::pair<long long, Int> > byTime;
+		for (std::map<Int, long long>::const_iterator it = s_module.begin(); it != s_module.end(); ++it)
+			byTime.push_back(std::make_pair(it->second, it->first));
+		std::sort(byTime.begin(), byTime.end());
+		printf("TickModules");
+		Int shown = 0;
+		for (Int i = (Int)byTime.size() - 1; i >= 0 && shown < 15; --i, ++shown)
+			printf(" %s=%.0f", TheNameKeyGenerator->keyToName((NameKeyType)byTime[i].second).str(), byTime[i].first * toMs);
+		printf("\n");
+		fflush(stdout);
+	}
+}
 
 Bool ReplaySimulation::s_isRunning = false;
 UnsignedInt ReplaySimulation::s_replayIndex = 0;
@@ -130,6 +181,8 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 		{
 			UnsignedInt totalTimeSec = TheRecorder->getPlaybackFrameCount() / LOGICFRAMES_PER_SECOND;
 			TickTimer tickTimer;
+			TickProfile::resetAll();
+			TickProfile::s_enabled = TRUE;
 			while (TheRecorder->isPlaybackInProgress())
 			{
 				const int progressFrameInterval = 10*60*LOGICFRAMES_PER_SECOND;
@@ -153,7 +206,9 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 					break;
 				}
 			}
+			TickProfile::s_enabled = FALSE;
 			tickTimer.printSummary(filename.str());
+			TickProfile::printAll();
 			UnsignedInt gameTimeSec = TheGameLogic->getFrame() / LOGICFRAMES_PER_SECOND;
 			UnsignedInt realTimeSec = (GetTickCount()-startTimeMillis) / 1000;
 			printf("Elapsed Time: %02d:%02d Game Time: %02d:%02d/%02d:%02d\n",
