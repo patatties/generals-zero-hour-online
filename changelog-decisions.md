@@ -1,5 +1,24 @@
 # Changelog and decisions
 
+## 2026-12-08 (pathfinding, plan step 2)
+- Found with new counters: the block-level ("hierarchical") path search of Zero Hour never left the start block.
+  processHierarchicalCell skipped every cell without pathfind info, i.e. every cell the search had not touched yet.
+  So findPath searched the whole map without a corridor (14k of ~27k searches in the 1000-unit test, 99% of its
+  cells), and findClosestPath only searched the blocks around the unit: walk a bit, repath, repeat. Fixed: skip
+  only cells this search already opened or closed; the corridor is widened by one block on every side so units
+  can still go around units and small obstacles next to the block path.
+- Cell budgets: findClosestPath stops after 6000 cells and walks to the best cell so far (the unit repaths from
+  there), findPath gives up after 12000 cells (then findClosestPath). A goal the terrain does not connect to is
+  first moved to the nearest connected cell (ring search, 24 cells). Path optimizing looks at most 64 nodes ahead
+  (was nodes^2 line tests, 10-18 ms on one long path). Goals on a structure get a corridor next to it.
+- AI: findDozer walked every object for every build-list entry (6-10 ms per base-building pass late in a game);
+  the player's dozers are now collected once per frame.
+- 1000-unit test (Twilight Flame, 4 AI x 250, 15 min, seed 4242): mean 11.1 -> 8.9 ms, ticks >33 ms 280 -> 4
+  (apart from loading), pathfinding 64 -> 24 s, failed searches 7391 -> 72, stuck unit-seconds 134k -> 108k.
+  LAN 2 x 500 units: 0 desyncs, 27.9 fps, max stall 159 ms. Simulation changed: not compatible with 0.6.0.
+- Left: partition contacts (114 of 241 s, plan steps 3-4), zone recalculation 13-15 ms when structures change,
+  AI script group paths up to 28 ms.
+
 ## 2026-12-08 (AI build-spot stalls, plan step 1)
 - The remaining one-off stalls (up to 409 ms on Defcon 6, every 2 s while it kept failing) were
   AIPlayer::buildStructureWithDozer: when the build-list spot is blocked it tests up to ~3700 spots around it
