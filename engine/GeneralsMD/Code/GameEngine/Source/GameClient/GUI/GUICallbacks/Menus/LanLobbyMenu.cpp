@@ -1194,7 +1194,7 @@ static void mpBuildScreen()
 				width = (lx - px + lw) - x;	// the last header also covers the scroll bar
 			AsciiString name;
 			name.format("ZHOHeader%d", i);
-			mpHeader[i] = mpMakeButtonPx(parent, smallTemplate, name.str(), mpColumnTitle[i], x, top, width - 1, height, listFont, FALSE);
+			mpHeader[i] = mpMakeButtonPx(parent, smallTemplate, name.str(), mpColumnTitle[i], x, top, width - 3, height, listFont, FALSE);
 			mpHeaderID[i] = mpKey(name.str());
 			x += width;
 		}

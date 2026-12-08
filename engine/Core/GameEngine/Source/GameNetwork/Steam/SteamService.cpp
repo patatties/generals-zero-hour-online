@@ -29,6 +29,7 @@
 #include "Common/version.h"
 #include "Common/GlobalData.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "Lib/ZhoLog.h"
 
 //-------------------------------------------------------------------------------------------------
 // Steamworks ABI, declared here so that no Steamworks header is needed.
@@ -495,6 +496,16 @@ Bool SteamService::init()
 	if (m_initTried)
 		return m_available;
 	m_initTried = TRUE;
+	Bool ok = initSteam();
+	if (ok)
+		ZHO_LOG(ZHO_LOG_NORMAL, ("steam: ready, app %u", m_appID));
+	else
+		ZHO_LOG(ZHO_LOG_NORMAL, ("steam: not available: %s", m_lastError.str()));
+	return ok;
+}
+
+Bool SteamService::initSteam()
+{
 
 	if (m_disabled || (TheGlobalData && TheGlobalData->m_headless))
 	{

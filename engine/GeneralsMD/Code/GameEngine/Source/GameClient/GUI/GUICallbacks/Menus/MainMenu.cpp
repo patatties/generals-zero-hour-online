@@ -490,8 +490,8 @@ static void checkSteamPendingJoin()
 		TheSteam->clearPendingJoin();
 		return;
 	}
+	// Like the network test: open the lobby straight away, without the menu's button transitions.
 	buttonPushed = TRUE;
-	dontAllowTransitions = TRUE;
 	SteamLAN_SetActive(TRUE);
 	TheShell->push( "Menus/LanLobbyMenu.wnd" );
 }
@@ -898,7 +898,10 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	// ZHO: unattended network test goes straight to the LAN lobby.
 	if (!justEntered && !dontAllowTransitions && NetTest_IsActive())
 		NetTest_MainMenuUpdate();
-	checkSteamPendingJoin();
+	// A Steam join or invite waits until the menu is up (pushing a screen during its first frames
+	// left the shell with neither the main menu nor the lobby).
+	if (!justEntered && !dontAllowTransitions)
+		checkSteamPendingJoin();
 
 	if(showLogo && dontAllowTransitions == FALSE)
 	{

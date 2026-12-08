@@ -135,6 +135,7 @@ public:
 private:
 	enum RoomState { ROOM_IDLE, ROOM_SEARCHING, ROOM_CREATING, ROOM_JOINING };
 
+	Bool initSteam();
 	Bool loadLibrary();
 	Bool resolveInterfaces();
 	void handleCallback(Int id, const void *data, Int size);
