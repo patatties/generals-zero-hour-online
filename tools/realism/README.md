@@ -1,0 +1,80 @@
+# Realism mod: generated unit models
+
+A "realism" look for Zero Hour units, made **from scratch by scripts**. The first unit is a proof:
+the USA **Crusader** is drawn as an **M1A2 SEPv3 Abrams**. Only the look changes. INI files, bones,
+weapons and the simulation stay the same, so games stay in sync with players who don't have it.
+
+No model or texture is downloaded or copied. EA's files are only **read** at build time, to take over
+the bone table of the model being replaced. Generated `.w3d`, `.dds`, `.big` and `.pak` files never
+go into git; `build.ps1` makes them again.
+
+This is not part of `mod\pack.ps1` or the release yet. Load it locally only.
+
+## Build
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Render
+```
+
+Needs Blender 4.2 LTS, the OpenSAGE W3D plugin and Python 3.12 under `%USERPROFILE%\GeneralsBuild\tools`,
+and a Zero Hour install (found through Steam, or pass `-SteamDir`). Blender bakes with Cycles on the
+**CPU** at below-normal priority, so the GPU and the desktop stay free. A run takes about 10 minutes
+at `-Size 2048`.
+
+Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
+
+| file | use |
+|---|---|
+| `out\Art\W3D\avleopard*.w3d`, `out\Art\Textures\RM_*.dds` | the loose files |
+| `RealismMod.big` | a normal Zero Hour install: put it in the game folder |
+| `zh-content-realism.pak` | the one-file `generals.exe`: put it next to the exe |
+| `renders\abrams_*.png` | turntable renders of the exported files (`-Render`) |
+| `out\build-report.txt`, `out\abrams.blend` | triangle counts; the scene, for inspection |
+
+## Files
+
+| file | what it does |
+|---|---|
+| `models\abrams.py` | the Abrams: geometry, UVs, baked textures, the five W3D files |
+| `rmlib.py` | Blender helpers: primitives (loft, prism, tube, ...), atlas unwrap, CPU bake (AO, edge and height masks), export |
+| `w3dwrite.py` | W3D writer: hierarchy, meshes, HLOD; copies the original bone table exactly |
+| `w3d.py` | W3D reader (`python w3d.py file.w3d` prints bones and meshes) |
+| `dds.py` | DXT1 encoder with a full mip chain (numpy) |
+| `bigtool.py` | BIG archive list, extract and pack |
+| `bonecheck.py` | compares bones of original and new files (name, parent, position, rotation; tolerance 0.001) |
+| `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
+| `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
+
+## What the Crusader is made of (findings)
+
+* Model `AVLeopard` (`W3DTankDraw`) for `AmericaTankCrusader`, `SupW_` and `CINE_`. The Laser general's
+  Crusader uses `AVLaserTnk` and is not touched.
+* `AVLeopard_D`: REALLYDAMAGED and RUBBLE. `_D1`: the hulk (`DeadCrusaderHulk`). `_D2`: the turret that
+  flies off (`OCL_CrusaderTurret`). `_D3`: the barrel debris.
+* 21 bones: `CHASSIS`, `TREADFX01-04`, `SMOKE01-05`, `TURRET`, `BARREL01`, `TURRETFX01` (muzzle flash),
+  `TURRETMS01` (shot origin), `HOUSECOLOR02-05`, `TREADSL01`/`TREADSR01`. The INI uses `Turret`, `Barrel`
+  (recoil), `TurretFX` and `TurretMS`. `_D` has different bone positions; D1 has 6 bones, D2 and D3 have 2.
+* The original has only 245 triangles. The model is about 29 x 17 game units with the muzzle at x = 28.9.
+* **Team colour**: the engine recolours the vertex-material diffuse of every mesh named `HOUSECOLOR*`
+  (textures named `ZHC*` would also be recoloured). The Abrams keeps that rule: skirt boards, turret
+  markings, the bustle tarp and bedrolls, the CROWS panel and a band on the gun are `HOUSECOLOR02-05`.
+* **Treads**: meshes named `TREADS*` with a `LINEAR_OFFSET` texture mapper (vertex-material attribute
+  `0x40000`, args `UPerSec=...`) have their U scrolled by `W3DTankDraw`. The new tracks use 0.262 U per
+  game unit, the original's ratio, so they don't slide against the ground.
+
+## Notes
+
+* **Scale**: 4.4 game units per metre, built in metres from the turret ring. The fixed muzzle bone
+  makes the gun about 0.6 m longer than the real M256. Moving the bone would change gameplay visuals
+  (shot origin), so it stays.
+* **Exporter**: the models are written by our own `w3dwrite.py`, not the OpenSAGE exporter. That way
+  the bone table (names, order, parents, transforms) is copied byte for byte from the original and the
+  vertex-material/shader flags for team colour and scrolling treads are exactly what the engine expects.
+  The OpenSAGE plugin is only used to **import** for the renders.
+* **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
+  rendering the original through the plugin.
+* **Damage**: `_D` loses two skirt panels and gets a scorched texture; the hulk `_D1` loses more panels,
+  and its tracks are static meshes on the chassis (a hulk doesn't drive).
+* **In-game shots** (`showcase.ps1`): posted mouse-wheel messages zoom the game camera, but posted
+  drags, edge scrolls and radar clicks do not move it (the engine reads those through DirectInput or
+  the real cursor). So the shots use a replay where the tanks spawn in the start view.

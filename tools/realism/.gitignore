@@ -1,0 +1,8 @@
+__pycache__/
+# generated (and EA) art never goes into git: build.ps1 makes it again
+*.w3d
+*.dds
+*.big
+*.pak
+*.blend
+*.png
