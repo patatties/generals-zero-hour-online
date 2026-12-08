@@ -58,6 +58,11 @@ constexpr const Real ViewDefaultLowPitchRadians = DEG_TO_RADF(37.0f);
 constexpr const Real ViewDefaultYawRadians = DEG_TO_RADF(0.0f);
 constexpr const Real ViewDefaultMaxHeightAboveTerrain = 310.0f;
 
+// GZHO @feature The camera can zoom out further than in retail, the same for every player, so
+// multiplayer stays fair. Applied to GlobalData::m_maxCameraHeight wherever the user camera uses it.
+constexpr const Real ViewMaxCameraHeightScale = 1.6f;
+Real getViewMaxCameraHeight(); ///< GlobalData::m_maxCameraHeight * ViewMaxCameraHeightScale
+
 // ------------------------------------------------------------------------------------------------
 enum PickType CPP_11(: Int)
 {

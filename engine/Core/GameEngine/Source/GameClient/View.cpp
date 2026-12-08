@@ -36,6 +36,12 @@
 
 UnsignedInt View::m_idNext = 1;
 
+//-------------------------------------------------------------------------------------------------
+Real getViewMaxCameraHeight()
+{
+	return TheGlobalData->m_maxCameraHeight * ViewMaxCameraHeightScale;
+}
+
 // the tactical view singleton
 View *TheTacticalView = nullptr;
 
@@ -96,7 +102,7 @@ void View::init()
 	m_zoomLimited = TRUE;
 
 	m_zoom = 1.0f;
-	m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight;
+	m_maxHeightAboveGround = getViewMaxCameraHeight(); // GZHO
 	m_minHeightAboveGround = TheGlobalData->m_minCameraHeight;
 	m_okToAdjustHeight = FALSE;
 

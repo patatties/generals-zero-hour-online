@@ -1,5 +1,11 @@
 # Changelog and decisions
 
+## 2026-12-08 (camera zoom)
+- Peter: the game is zoomed in too far. The user camera now zooms out 1.6x further than retail
+  (`ViewMaxCameraHeightScale` on GameData MaxCameraHeight), it starts fully zoomed out and the mouse wheel zooms
+  in and out as before. Same for every player (no option), so multiplayer stays fair. The user camera always
+  uses the larger terrain draw area so no terrain edge shows when zoomed out. Scripted cameras are unchanged.
+
 ## 2026-12-07 (UI scaling)
 - Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
   scale uniformly with the display height. Top level windows anchor left/center/right by their position,
