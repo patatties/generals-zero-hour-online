@@ -1284,6 +1284,7 @@ static CommandLineParam paramsForStartup[] =
 	{ "-netTestLoss", NetTest_ParseLoss },
 	{ "-netTestIP", NetTest_ParseIP },
 	{ "-netTestName", NetTest_ParseName },
+	{ "-netTestStress", NetTest_ParseStress },
 
 	// TheSuperHackers @feature helmutbuhler 13/04/2025
 	// Play back a replay. Pass the filename including .rep afterwards.

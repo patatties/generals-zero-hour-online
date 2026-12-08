@@ -31,6 +31,7 @@
 
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
+#include "Common/MessageStream.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
@@ -43,7 +44,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-NetTestConfig TheNetTest = { NETTEST_OFF, 0, 2, 120, 0, 0, 0, "" };
+NetTestConfig TheNetTest = { NETTEST_OFF, 0, 2, 120, 0, 0, 0, "", 0 };
 
 namespace
 {
@@ -243,6 +244,15 @@ void NetTest_OnLogicFrame( UnsignedInt frame )
 		s_lastFrameTime = now;
 	}
 
+	// ZHO -netTestStress: the host orders the stress spawn once, through the normal command stream
+	static Bool s_stressSent = FALSE;
+	if (!s_stressSent && TheNetTest.role == NETTEST_HOST && TheNetTest.stressUnits > 0 && frame >= LOGICFRAMES_PER_SECOND)
+	{
+		s_stressSent = TRUE;
+		GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_ZHO_STRESS_SPAWN);
+		msg->appendIntegerArgument(TheNetTest.stressUnits);
+	}
+
 	if ((Int)frame >= TheNetTest.seconds * LOGICFRAMES_PER_SECOND)
 	{
 		writeResult("completed", frame);
@@ -339,6 +349,16 @@ Int NetTest_ParseName( char *args[], int num )
 	{
 		strncpy(TheNetTest.name, args[1], sizeof(TheNetTest.name) - 1);
 		TheNetTest.name[sizeof(TheNetTest.name) - 1] = '\0';
+	}
+	return 2;
+}
+
+Int NetTest_ParseStress( char *args[], int num )
+{
+	if (num > 1)
+	{
+		Int n = atoi(args[1]);
+		TheNetTest.stressUnits = n < 0 ? 0 : (n > 1000 ? 1000 : n);
 	}
 	return 2;
 }

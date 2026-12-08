@@ -2,9 +2,10 @@
 # keyboard or sound) with its own profile and loopback address (127.0.0.1 host, 127.0.0.2.. joiners).
 # The game walks itself through the LAN lobby (engine: GameNetwork/NetTest.h), plays an idle match and
 # writes NetTest\result.txt in each profile. This script waits for the results, prints them and stops the runs.
-#   lan-test.ps1 [-Exe <generals.exe>] [-Players 2] [-Seconds 60] [-Loss 0] [-DesyncPlayer 0] [-DesyncFrame 600]
+#   lan-test.ps1 [-Exe <generals.exe>] [-Players 2] [-Seconds 60] [-Loss 0] [-DesyncPlayer 0] [-DesyncFrame 600] [-Stress 0]
 #   -Loss <percent>      every instance drops that share of incoming game packets
 #   -DesyncPlayer <n>    joiner n (1-based) reports a wrong CRC from -DesyncFrame on (mismatch handling test)
+#   -Stress <units>      at 1 s every player gets that many units that attack-move across the map (pathfinding load)
 param(
     [string]$Exe = (Join-Path $env:USERPROFILE 'GeneralsBuild\dist\generals.exe'),
     [int]$Players = 2,
@@ -12,6 +13,7 @@ param(
     [int]$Loss = 0,
     [int]$DesyncPlayer = 0,
     [int]$DesyncFrame = 600,
+    [int]$Stress = 0,
     [string]$Root = (Join-Path $env:USERPROFILE 'GeneralsBuild\lan-test'),
     [int]$TimeoutSeconds = 0
 )
@@ -30,6 +32,7 @@ for ($i = 0; $i -lt $Players; $i++) {
     $args = "-xres 800 -yres 600 -netTest $role -netTestIP $ip -netTestName Test$i -netTestSeconds $Seconds -netTestPlayers $Players"
     if ($i -gt 0) { $args += ' -netTestJoin 127.0.0.1' }
     if ($Loss) { $args += " -netTestLoss $Loss" }
+    if ($Stress) { $args += " -netTestStress $Stress" }
     if ($DesyncPlayer -and $i -eq $DesyncPlayer) { $args += " -netTestDesyncFrame $DesyncFrame" }
     $out = & $zh start -Exe $Exe -Saves $saves -GameArgs $args
     $out

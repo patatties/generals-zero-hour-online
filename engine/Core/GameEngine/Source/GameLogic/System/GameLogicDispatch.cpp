@@ -86,6 +86,7 @@
 #include "GameClient/LookAtXlat.h"
 
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/NetTest.h"
 
 
 
@@ -218,11 +219,12 @@ static Player *getMessagePlayer(GameMessage *msg)
 /** ZHO stress test (-autoSkirmishStress): every active player with a command center gets unitsPerPlayer
 	* extra units in a block in front of it, sent as one group with an attack-move to the command center of
 	* the player half the list further on, so the armies cross the map and meet. Only in skirmish and
-	* replay, never in a network game. Runs entirely in the logic, so it is deterministic and replayable. */
+	* replay, and in network games only during the unattended LAN test (-netTest). Runs entirely in the logic, so it is deterministic and replayable. */
 // ------------------------------------------------------------------------------------------------
 static void doStressSpawn(Int unitsPerPlayer)
 {
-	if (!TheGameLogic->isInSkirmishGame() && !TheGameLogic->isInReplayGame())
+	// network games only in the unattended LAN test, where every instance runs with -netTest
+	if (!TheGameLogic->isInSkirmishGame() && !TheGameLogic->isInReplayGame() && !NetTest_IsActive())
 		return;
 	if (unitsPerPlayer <= 0 || unitsPerPlayer > 1000)
 		return;

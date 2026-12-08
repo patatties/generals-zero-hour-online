@@ -40,6 +40,8 @@
 //   -netTestLoss <percent>      drop this share of incoming game packets (simulated packet loss)
 //   -netTestIP <ip>             local address for this instance (127.0.0.1, 127.0.0.2, ... on one PC)
 //   -netTestName <name>         LAN player name (every instance needs its own)
+//   -netTestStress <n>          host: at 1 s every player gets n units that attack-move across the map
+//                               (MSG_ZHO_STRESS_SPAWN, pathfinding load under lockstep)
 
 #pragma once
 
@@ -63,6 +65,7 @@ struct NetTestConfig
 	Int lossPercent;
 	UnsignedInt localIP;	///< 0 = the game's own choice
 	char name[32];				///< empty = the profile's name
+	Int stressUnits;			///< host: units per player for the stress spawn, 0 = off
 };
 
 extern NetTestConfig TheNetTest;
@@ -99,3 +102,4 @@ Int NetTest_ParseDesyncFrame( char *args[], int num );
 Int NetTest_ParseLoss( char *args[], int num );
 Int NetTest_ParseIP( char *args[], int num );
 Int NetTest_ParseName( char *args[], int num );
+Int NetTest_ParseStress( char *args[], int num );

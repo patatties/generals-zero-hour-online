@@ -191,9 +191,9 @@ namespace TickProfile
 	}
 }
 
-// ZHO: movement quality for the benchmark. Every second it looks at every ground unit that has an order
-// (not idle, not attacking); a unit that moved less than 10 world units in the last 10 seconds while having
-// an order counts as stuck. Read-only: it never touches simulation state.
+// ZHO: movement quality for the benchmark. Every second it looks at every ground unit that follows a route
+// (has a path and is not firing); a unit that moved less than 10 world units in the last 10 seconds while
+// following a route counts as stuck. Read-only: it never touches simulation state.
 namespace BehaviorStats
 {
 	struct Track { Coord3D pos; UnsignedInt sinceFrame; Bool stuck; };
@@ -228,8 +228,8 @@ namespace BehaviorStats
 			if (!ai)
 				continue;
 			++units;
-			if (ai->isIdle() || ai->isAttacking())
-				continue;	// not tracked: standing still is fine
+			if (ai->getPath() == nullptr || ai->isAttacking())
+				continue;	// no route to follow (idle, guarding, firing): standing still is fine
 			++s_orderedUnitSeconds;
 			const Coord3D& pos = *obj->getPosition();
 			std::map<ObjectID, Track>::iterator it = s_track.find(obj->getID());
@@ -263,7 +263,7 @@ namespace BehaviorStats
 
 	static void print()
 	{
-		printf("TickBehavior max_ground_units=%d ordered_unit_seconds=%lld stuck_episodes=%lld stuck_unit_seconds=%lld\n",
+		printf("TickBehavior max_ground_units=%d routed_unit_seconds=%lld stuck_episodes=%lld stuck_unit_seconds=%lld\n",
 			s_maxUnits, s_orderedUnitSeconds, s_stuckEpisodes, s_stuckUnitSeconds);
 		fflush(stdout);
 	}
