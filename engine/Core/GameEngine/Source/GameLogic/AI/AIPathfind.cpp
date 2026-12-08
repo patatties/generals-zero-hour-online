@@ -2697,6 +2697,7 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 		isHuman = false; // computer gets to cheat.
 	}
 
+	Bool noHier = FALSE;
 	m_zoneManager.clearPassableFlags();
 	Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 	if (hPat) {
@@ -2712,9 +2713,16 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 		m_zoneManager.setAllPassable();
 		if (TickProfile::s_enabled)
 			TickProfile::addCount(TickProfile::CNT_FIND_NOHIER, 1);
+		noHier = TRUE;
 	}
 
+	const Int cellsBefore = m_cumulativeCellsAllocated;
 	Path *pat = internalFindPath(obj, locomotorSet, from, rawTo);
+	if (noHier && TickProfile::s_enabled) {
+		TickProfile::addCount(TickProfile::CNT_FIND_NOHIER_CELLS, m_cumulativeCellsAllocated - cellsBefore);
+		if (pat)
+			TickProfile::addCount(TickProfile::CNT_FIND_NOHIER_FOUND, 1);
+	}
 	if (pat!=nullptr) {
 		return pat;
 	}
@@ -4042,6 +4050,11 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	zone2 =  m_zoneManager.getEffectiveZone(locomotorSurface, false, goalCell->getZone());
 
 	if ( zone1 != zone2) {
+		if (TickProfile::s_enabled) {
+			TickProfile::addCount(TickProfile::CNT_HIER_FAIL_ZONE, 1);
+			if (parentCell->getType() == PathfindCell::CELL_OBSTACLE) TickProfile::addCount(TickProfile::CNT_HIER_START_OBST, 1);
+			if (goalCell->getType() == PathfindCell::CELL_OBSTACLE) TickProfile::addCount(TickProfile::CNT_HIER_GOAL_OBST, 1);
+		}
 		goalCell->releaseInfo();
 		parentCell->releaseInfo();
 		return nullptr;
@@ -4529,6 +4542,10 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	}
 #endif
 
+	if (TickProfile::s_enabled) {
+		TickProfile::addCount(TickProfile::CNT_HIER_FAIL_SEARCH, 1);
+		if (goalCell->getType() == PathfindCell::CELL_OBSTACLE) TickProfile::addCount(TickProfile::CNT_HIER_GOAL_OBST, 1);
+	}
 	DEBUG_LOG(("%d FindHierarchicalPath failed from (%f,%f) to (%f,%f) --", TheGameLogic->getFrame(), from->x, from->y, to->x, to->y));
 	DEBUG_LOG(("time %f", (::GetTickCount()-startTimeMS)/1000.0f));
 
