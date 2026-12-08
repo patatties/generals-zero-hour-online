@@ -2641,6 +2641,45 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 }
 
 
+namespace
+{
+	// Diagnostics only: counts the cells a path search examined (via m_cumulativeCellsAllocated) and how it ended.
+	struct PathSearchStats
+	{
+		const Int &total;
+		const Int before;
+		TickProfile::Counter cellCounter;
+		Bool closest;
+		Bool noHier;
+		Bool reached;
+		Bool failed;
+		Bool blocked;
+		Bool tunnel;
+		Bool snapped;
+		Bool capped;
+		PathSearchStats(const Int &t, TickProfile::Counter c, Bool isClosest)
+			: total(t), before(t), cellCounter(c), closest(isClosest), noHier(FALSE), reached(FALSE), failed(FALSE), blocked(FALSE), tunnel(FALSE), snapped(FALSE), capped(FALSE) {}
+		~PathSearchStats()
+		{
+			if (!TickProfile::s_enabled)
+				return;
+			const Int cells = total - before;
+			TickProfile::addCount(cellCounter, cells);
+			if (!closest)
+				return;
+			TickProfile::addCount(TickProfile::CNT_CLOSEST_CALLS, 1);
+			if (cells > 4000) TickProfile::addCount(TickProfile::CNT_CLOSEST_BIG, 1);
+			if (noHier) TickProfile::addCount(TickProfile::CNT_CLOSEST_NOHIER, 1);
+			if (reached) TickProfile::addCount(TickProfile::CNT_CLOSEST_REACHED, 1);
+			if (failed) TickProfile::addCount(TickProfile::CNT_CLOSEST_FAILED, 1);
+			if (blocked) TickProfile::addCount(TickProfile::CNT_CLOSEST_BLOCKED, 1);
+			if (tunnel) TickProfile::addCount(TickProfile::CNT_CLOSEST_TUNNEL, 1);
+			if (snapped) TickProfile::addCount(TickProfile::CNT_CLOSEST_SNAPPED, 1);
+			if (capped) TickProfile::addCount(TickProfile::CNT_CLOSEST_CAPPED, 1);
+		}
+	};
+}
+
 /**
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
@@ -2649,6 +2688,7 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 													 const Coord3D *rawTo)
 {
 	TICK_PROFILE(SEC_PF_FIND);
+	PathSearchStats searchStats(m_cumulativeCellsAllocated, TickProfile::CNT_FIND_CELLS, FALSE);
 	if (!clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
 		return nullptr;
 	}
@@ -2657,21 +2697,111 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 		isHuman = false; // computer gets to cheat.
 	}
 
+	Bool noHier = FALSE;
 	m_zoneManager.clearPassableFlags();
 	Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 	if (hPat) {
 		deleteInstance(hPat);
-	}	else {
+	}
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	else if (corridorNearObstacleGoal(isHuman, locomotorSet, from, rawTo)) {
+		if (TickProfile::s_enabled)
+			TickProfile::addCount(TickProfile::CNT_FIND_HIER_RETRY, 1);
+	}
+#endif
+	else {
 		m_zoneManager.setAllPassable();
+		if (TickProfile::s_enabled)
+			TickProfile::addCount(TickProfile::CNT_FIND_NOHIER, 1);
+		noHier = TRUE;
 	}
 
+	const Int cellsBefore = m_cumulativeCellsAllocated;
 	Path *pat = internalFindPath(obj, locomotorSet, from, rawTo);
+	if (noHier && TickProfile::s_enabled) {
+		TickProfile::addCount(TickProfile::CNT_FIND_NOHIER_CELLS, m_cumulativeCellsAllocated - cellsBefore);
+		if (pat)
+			TickProfile::addCount(TickProfile::CNT_FIND_NOHIER_FOUND, 1);
+	}
 	if (pat!=nullptr) {
 		return pat;
 	}
 
 	return nullptr;
 }
+#if !RETAIL_COMPATIBLE_PATHFINDING
+static const Int FIND_PATH_CELL_BUDGET = 12000;
+#endif
+
+/**
+ * The hierarchical pre-pass compares raw cell zones, so it fails when the goal is an obstacle cell (attacking
+ * or entering a structure, m_ignoreObstacleID) even though the terrain connects.  Without a corridor findPath
+ * searches the whole map.  Aim the hierarchical pass at the nearest free cell of the start's zone around the
+ * goal instead, and open the zone blocks around the goal itself so the cell search can still step onto it.
+ * Leaves the passable flags as they were (cleared) and returns FALSE when that does not work either.
+ */
+Bool Pathfinder::corridorNearObstacleGoal( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to )
+{
+	const LocomotorSurfaceTypeMask surfaces = locomotorSet.getValidSurfaces();
+	PathfindCell *startCell = getClippedCell(TheTerrainLogic->getLayerForDestination(from), from);
+	PathfindCell *goalCell = getClippedCell(TheTerrainLogic->getLayerForDestination(to), to);
+	if (!startCell || !goalCell || goalCell->getLayer() != LAYER_GROUND)
+		return FALSE;
+	if (goalCell->getType() != PathfindCell::CELL_OBSTACLE || startCell->getType() == PathfindCell::CELL_OBSTACLE)
+		return FALSE;
+	const zoneStorageType startZone = m_zoneManager.getEffectiveZone(surfaces, false, startCell->getZone());
+
+	const Int SEARCH_RADIUS = 2*PathfindZoneManager::ZONE_BLOCK_SIZE;
+	ICoord2D center;
+	worldToCell(to, &center);
+	for (Int r = 1; r <= SEARCH_RADIUS; ++r) {
+		Int bestDistSqr = INT_MAX;
+		ICoord2D best;
+		for (Int dy = -r; dy <= r; ++dy) {
+			const Int y = center.y + dy;
+			if (y < m_extent.lo.y || y > m_extent.hi.y) continue;
+			const Int step = (dy == -r || dy == r) ? 1 : 2*r;
+			for (Int dx = -r; dx <= r; dx += step) {
+				const Int x = center.x + dx;
+				if (x < m_extent.lo.x || x > m_extent.hi.x) continue;
+				const Int distSqr = dx*dx + dy*dy;
+				if (distSqr >= bestDistSqr) continue;
+				PathfindCell *cell = getCell(LAYER_GROUND, x, y);
+				if (!cell || cell->getType() == PathfindCell::CELL_OBSTACLE || cell->getType() == PathfindCell::CELL_CLIFF)
+					continue;
+				if (m_zoneManager.getEffectiveZone(surfaces, false, cell->getZone()) != startZone)
+					continue;
+				bestDistSqr = distSqr;
+				best.x = x;
+				best.y = y;
+			}
+		}
+		if (bestDistSqr == INT_MAX)
+			continue;
+		Coord3D freePos;
+		freePos.x = best.x*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+		freePos.y = best.y*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+		freePos.z = to->z;
+		Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, &freePos, false);
+		if (!hPat)
+			return FALSE;
+		deleteInstance(hPat);
+		// Open the blocks from the free cell to the goal (the obstacle may span several blocks).
+		const Int B = PathfindZoneManager::ZONE_BLOCK_SIZE;
+		for (Int by = -SEARCH_RADIUS - B; by <= SEARCH_RADIUS + B; by += B) {
+			for (Int bx = -SEARCH_RADIUS - B; bx <= SEARCH_RADIUS + B; bx += B) {
+				const Int x = center.x + bx;
+				const Int y = center.y + by;
+				if (x < m_extent.lo.x || x > m_extent.hi.x || y < m_extent.lo.y || y > m_extent.hi.y || x < 0 || y < 0)
+					continue;
+				m_zoneManager.setPassable(x, y, TRUE);
+			}
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
 /**
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
@@ -2901,6 +3031,16 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		checkChangeLayers(parentCell);
 
 		cellCount += examineNeighboringCells(parentCell, goalCell, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, NO_ATTACK);
+#if !RETAIL_COMPATIBLE_PATHFINDING
+		// Cell budget: a search this large almost always ends in failure (goal walled in by units or
+		// structures).  Give up early; AIUpdate::computePath then asks findClosestPath (own budget) for a
+		// partial path and repaths from closer by.
+		if (obj && cellCount > FIND_PATH_CELL_BUDGET) {
+			if (TickProfile::s_enabled)
+				TickProfile::addCount(TickProfile::CNT_FIND_CAPPED, 1);
+			break;
+		}
+#endif
 
 	}
 
@@ -3178,6 +3318,27 @@ Path *Pathfinder::buildHierarchicalPath( const Coord3D *fromPos, PathfindCell *g
 	for (i=cellNdxMin.x; i<=cellNdxMax.x; i++) {
 		for (j=cellNdxMin.y; j<=cellNdxMax.y; j++) {
 			m_zoneManager.setPassable(i, j, true);
+		}
+	}
+#endif
+
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	// Now that the block search really crosses the map, widen its corridor by one block on every side, so the
+	// cell search can still go around units and small obstacles next to the block path.
+	{
+		const Int B = PathfindZoneManager::ZONE_BLOCK_SIZE;
+		for (const PathNode *node = path->getFirstNode(); node; node = node->getNext()) {
+			ICoord2D c;
+			worldToCell(node->getPosition(), &c);
+			for (Int by = -1; by <= 1; ++by) {
+				for (Int bx = -1; bx <= 1; ++bx) {
+					const Int x = c.x + bx*B;
+					const Int y = c.y + by*B;
+					if (x < 0 || y < 0 || x < m_extent.lo.x || x > m_extent.hi.x || y < m_extent.lo.y || y > m_extent.hi.y)
+						continue;
+					m_zoneManager.setPassable(x, y, true);
+				}
+			}
 		}
 	}
 #endif
@@ -3741,12 +3902,11 @@ void Pathfinder::processHierarchicalCell( const ICoord2D &scanCell, const ICoord
 #if RTS_GENERALS && RETAIL_COMPATIBLE_PATHFINDING
 		if (newCell->hasInfo() && (newCell->getOpen() || newCell->getClosed())) return; // already looked at this one.
 #else
-		if( !newCell->hasInfo() )
-		{
- 			return;
-		}
-
-		if( newCell->getOpen() || newCell->getClosed() )
+		// Mod fix: Zero Hour returned here for every cell without pathfind info, i.e. for every cell this search
+		// had not touched yet.  The block search then never left the start block: findPath fell back to an
+		// unrestricted whole-map search, and findClosestPath only searched the blocks around the unit (walk a
+		// bit, repath, repeat).  Skip only cells this search already opened or closed.
+		if( newCell->hasInfo() && (newCell->getOpen() || newCell->getClosed()) )
 			return; // already looked at this one.
 #endif
 
@@ -3786,6 +3946,8 @@ void Pathfinder::processHierarchicalCell( const ICoord2D &scanCell, const ICoord
 		// TheSuperHackers @bugfix Caball009 14/09/2026 Check newCell->m_info before accessing it to prevent a possible crash.
 		// The Zero Hour / non-retail compatible pathfinding code performs this check earlier in the function.
 		if (newCell->allocateInfo(scanCell) && !newCell->getOpen() && !newCell->getClosed())
+#else
+		if (newCell->hasInfo() || newCell->allocateInfo(scanCell))
 #endif
 		{
 			newCell->putOnClosedList(m_closedList);
@@ -3910,6 +4072,11 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	zone2 =  m_zoneManager.getEffectiveZone(locomotorSurface, false, goalCell->getZone());
 
 	if ( zone1 != zone2) {
+		if (TickProfile::s_enabled) {
+			TickProfile::addCount(TickProfile::CNT_HIER_FAIL_ZONE, 1);
+			if (parentCell->getType() == PathfindCell::CELL_OBSTACLE) TickProfile::addCount(TickProfile::CNT_HIER_START_OBST, 1);
+			if (goalCell->getType() == PathfindCell::CELL_OBSTACLE) TickProfile::addCount(TickProfile::CNT_HIER_GOAL_OBST, 1);
+		}
 		goalCell->releaseInfo();
 		parentCell->releaseInfo();
 		return nullptr;
@@ -4397,6 +4564,10 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	}
 #endif
 
+	if (TickProfile::s_enabled) {
+		TickProfile::addCount(TickProfile::CNT_HIER_FAIL_SEARCH, 1);
+		if (goalCell->getType() == PathfindCell::CELL_OBSTACLE) TickProfile::addCount(TickProfile::CNT_HIER_GOAL_OBST, 1);
+	}
 	DEBUG_LOG(("%d FindHierarchicalPath failed from (%f,%f) to (%f,%f) --", TheGameLogic->getFrame(), from->x, from->y, to->x, to->y));
 	DEBUG_LOG(("time %f", (::GetTickCount()-startTimeMS)/1000.0f));
 
@@ -4955,10 +5126,55 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
  * Find a short, valid path between the FROM location and a location NEAR the to location.
  * Uses A* algorithm.
  */
+#if !RETAIL_COMPATIBLE_PATHFINDING
+static const Int CLOSEST_PATH_CELL_BUDGET = 6000;
+#endif
+
+/**
+ * Find the cell nearest to goal (ring by ring, at most GOAL_SNAP_RADIUS cells away) that the terrain zones
+ * connect to 'from' for this locomotor set.  Deterministic: fixed ring order, ties keep the first cell.
+ */
+Bool Pathfinder::findReachableGoalNear( const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *goal, Coord3D *result )
+{
+	const Int GOAL_SNAP_RADIUS = 24;
+	ICoord2D center;
+	worldToCell(goal, &center);
+	for (Int r = 1; r <= GOAL_SNAP_RADIUS; ++r) {
+		Int bestDistSqr = INT_MAX;
+		Coord3D best;
+		for (Int dy = -r; dy <= r; ++dy) {
+			const Int y = center.y + dy;
+			if (y < m_extent.lo.y || y > m_extent.hi.y) continue;
+			const Int step = (dy == -r || dy == r) ? 1 : 2*r;
+			for (Int dx = -r; dx <= r; dx += step) {
+				const Int x = center.x + dx;
+				if (x < m_extent.lo.x || x > m_extent.hi.x) continue;
+				const Int distSqr = dx*dx + dy*dy;
+				if (distSqr >= bestDistSqr) continue;
+				Coord3D pos;
+				pos.x = x*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+				pos.y = y*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+				pos.z = goal->z;
+				if (!clientSafeQuickDoesPathExist(locomotorSet, from, &pos)) continue;
+				bestDistSqr = distSqr;
+				best = pos;
+			}
+		}
+		if (bestDistSqr != INT_MAX) {
+			best.z = TheTerrainLogic->getGroundHeight(best.x, best.y);
+			*result = best;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 																	Coord3D *rawTo, Bool blocked, Real pathCostMultiplier, Bool moveAllies)
 {
 	TICK_PROFILE(SEC_PF_CLOSEST);
+	PathSearchStats searchStats(m_cumulativeCellsAllocated, TickProfile::CNT_CLOSEST_CELLS, TRUE);
+	searchStats.blocked = blocked;
 	//CRCDEBUG_LOG(("Pathfinder::findClosestPath()"));
 #ifdef DEBUG_LOGGING
 	Int startTimeMS = ::GetTickCount();
@@ -4986,6 +5202,18 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 	Bool centerInCell;
 	Int radius;
 	getRadiusAndCenter(obj, radius, centerInCell);
+
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	// A goal the terrain does not connect to makes the search below flood every cell it can reach
+	// (no hierarchical corridor exists).  Aim at the nearest connected cell around the goal instead.
+	if (!clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
+		Coord3D reachable;
+		if (findReachableGoalNear(locomotorSet, from, rawTo, &reachable)) {
+			*rawTo = reachable;
+			searchStats.snapped = TRUE;
+		}
+	}
+#endif
 
 	Coord3D adjustTo = *rawTo;
 	Coord3D *to = &adjustTo;
@@ -5073,6 +5301,8 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		}
 	}
 	const Bool startedStuck = m_isTunneling;
+	searchStats.noHier = !gotHierarchicalPath;
+	searchStats.tunnel = startedStuck;
 
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
@@ -5163,6 +5393,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 #endif
 			if (show)
 				debugShowSearch(true);
+			searchStats.reached = TRUE;
 			m_isTunneling = false;
 			// construct and return path
 			Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, blocked);
@@ -5224,6 +5455,14 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 			// Check to see if we can change layers in this cell.
 			checkChangeLayers(parentCell);
 			count += examineNeighboringCells(parentCell, goalCell, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, NO_ATTACK);
+#if !RETAIL_COMPATIBLE_PATHFINDING
+			// Cell budget: a search that has not reached the goal after this many cells walks to the best cell
+			// found so far; the caller repaths from there (m_retryPath).  Keeps one search under a few ms.
+			if (count > CLOSEST_PATH_CELL_BUDGET && closesetCell != nullptr) {
+				searchStats.capped = TRUE;
+				break;
+			}
+#endif
 		}
 	}
 
@@ -5273,6 +5512,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		return path;
 	}
 
+	searchStats.failed = TRUE;
 	// failure - goal cannot be reached
 #ifdef DEBUG_LOGGING
 	Bool valid;
@@ -7022,6 +7262,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 		const Object *victim, const Coord3D* victimPos, const Weapon *weapon )
 {
 	TICK_PROFILE(SEC_PF_ATTACK);
+	PathSearchStats searchStats(m_cumulativeCellsAllocated, TickProfile::CNT_ATTACK_CELLS, FALSE);
 	if (!m_isMapReady)
 		return nullptr; // Should always be ok.
 

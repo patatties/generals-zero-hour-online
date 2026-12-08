@@ -70,6 +70,28 @@ namespace TickProfile
 		CNT_CONTACT_PAIRS,		// partition contact pairs tested
 		CNT_COLLISIONS,			// pairs that really collide (onCollide called)
 		CNT_PLACE_SPOTS,		// AI build spot tests
+		CNT_FIND_CELLS,			// cells examined by findPath (incl. its hierarchical pre-pass)
+		CNT_CLOSEST_CALLS,		// findClosestPath calls
+		CNT_CLOSEST_CELLS,		// cells examined by findClosestPath (incl. hierarchical pre-pass)
+		CNT_CLOSEST_BIG,		// findClosestPath calls that examined more than 4000 cells
+		CNT_CLOSEST_NOHIER,		// findClosestPath calls without a hierarchical corridor (tunneling or no hier path)
+		CNT_CLOSEST_REACHED,	// findClosestPath calls that reached the goal cell itself
+		CNT_CLOSEST_FAILED,		// findClosestPath calls that returned no path
+		CNT_CLOSEST_BLOCKED,	// findClosestPath calls with the blocked (stuck) flag
+		CNT_CLOSEST_FALLBACK,	// findClosestPath calls made because findPath failed (AIUpdate::computePath)
+		CNT_ATTACK_CELLS,		// cells examined by findAttackPath
+		CNT_CLOSEST_TUNNEL,		// findClosestPath calls that started stuck (no corridor possible)
+		CNT_CLOSEST_SNAPPED,	// unreachable goals moved to the nearest reachable cell before the search
+		CNT_CLOSEST_CAPPED,		// findClosestPath searches stopped by the cell budget
+		CNT_FIND_NOHIER,		// findPath calls whose hierarchical pre-pass found no corridor
+		CNT_FIND_NOHIER_FOUND,	// findPath calls without corridor that still found a path
+		CNT_FIND_NOHIER_CELLS,	// cells examined by findPath calls without corridor
+		CNT_HIER_FAIL_ZONE,		// hierarchical searches refused up front: start and goal cell zones differ
+		CNT_HIER_FAIL_SEARCH,	// hierarchical searches that exhausted the block graph
+		CNT_HIER_START_OBST,	// ... of all hierarchical failures: start cell is an obstacle
+		CNT_HIER_GOAL_OBST,		// ... of all hierarchical failures: goal cell is an obstacle
+		CNT_FIND_HIER_RETRY,	// findPath corridors recovered by aiming the hierarchical pass next to an obstacle goal
+		CNT_FIND_CAPPED,		// findPath searches stopped by the cell budget (caller falls back to findClosestPath)
 		CNT_COUNT
 	};
 

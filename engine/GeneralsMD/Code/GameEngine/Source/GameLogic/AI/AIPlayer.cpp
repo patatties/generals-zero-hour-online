@@ -79,6 +79,7 @@ m_placePlan(nullptr),
 m_placeIndex(0),
 m_placeFrame(0),
 m_placePending(FALSE),
+m_dozerCacheFrame(~0u),
 m_teamDelay(0),
 m_teamTimer(2),	// Important - don't start building teams until frame 1.
 m_structureTimer(2), // Important - don't start building structures until frame 1.
@@ -3102,6 +3103,8 @@ void AIPlayer::update()
  */
 void AIPlayer::newMap()
 {
+	m_dozerCache.clear();
+	m_dozerCacheFrame = ~0u;
 	BuildListInfo *info = m_player->getBuildList();
 	// Add any factories placed to the build list.
 	Object *obj;
@@ -3287,8 +3290,25 @@ Object * AIPlayer::findDozer( const Coord3D *pos )
 	Object *closestDozer=nullptr;
 	Real closestDistSqr = 0;
 
-	for( obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	// ZHO @performance The base-building pass calls this once per build-list entry, and each call walked every
+	// object in the game (6-10 ms per pass late in a game).  Collect this player's dozers once per frame, in the
+	// same object-list order, and re-check owner and state per call as before.
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_dozerCacheFrame != now) {
+		m_dozerCache.clear();
+		for( obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() ) {
+			if (obj->getControllingPlayer() == m_player && obj->isKindOf(KINDOF_DOZER)) {
+				m_dozerCache.push_back(obj->getID());
+			}
+		}
+		m_dozerCacheFrame = now;
+	}
+
+	for( size_t k = 0; k < m_dozerCache.size(); ++k )
 	{
+		obj = TheGameLogic->findObjectByID(m_dozerCache[k]);
+		if (obj == nullptr)
+			continue;
 
 		Player *owner = obj->getControllingPlayer();
 		if (owner==m_player) {
@@ -3543,6 +3563,8 @@ void AIPlayer::loadPostProcess()
 {
 	m_placeInfo = nullptr;
 	m_placePending = FALSE;
+	m_dozerCache.clear();
+	m_dozerCacheFrame = ~0u;
 }
 
 // ------------------------------------------------------------------------------------------------

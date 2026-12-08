@@ -68,7 +68,7 @@ namespace TickProfile
 	enum { WORST_KEPT = 12 };
 
 	static const char* s_sectionNames[SEC_COUNT] = { "scripts", "terrain", "crc", "commands", "object_updates", "ai", "pathfind_queue", "pathfind_zones", "pf_find", "pf_closest", "pf_attack", "pf_safe", "pf_hier", "pf_build", "pf_other", "partition", "part_cells", "part_collide", "part_contacts", "contact_test", "part_shroud", "players", "end_of_frame" };
-	static const char* s_countNames[CNT_COUNT] = { "queued_paths", "queued_cells", "all_cells", "zone_calcs", "line_cells", "found_paths", "found_length", "found_straight", "failed_paths", "contact_pairs", "collisions", "place_spots" };
+	static const char* s_countNames[CNT_COUNT] = { "queued_paths", "queued_cells", "all_cells", "zone_calcs", "line_cells", "found_paths", "found_length", "found_straight", "failed_paths", "contact_pairs", "collisions", "place_spots", "find_cells", "closest_calls", "closest_cells", "closest_big", "closest_nohier", "closest_reached", "closest_failed", "closest_blocked", "closest_fallback", "attack_cells", "closest_tunnel", "closest_snapped", "closest_capped", "find_nohier", "find_nohier_found", "find_nohier_cells", "hier_fail_zone", "hier_fail_search", "hier_start_obst", "hier_goal_obst", "find_hier_retry", "find_capped" };
 
 	Int keyFor(const char* name) { return (Int)TheNameKeyGenerator->nameToKey(name); }
 

@@ -276,6 +276,8 @@ protected:
 	Int											m_placeIndex;				///< next candidate spot to test
 	UnsignedInt							m_placeFrame;				///< frame of the last step (a gap restarts the search)
 	Bool										m_placePending;			///< buildStructureWithDozer stopped on the budget; call again next tick
+	std::vector<ObjectID>		m_dozerCache;				///< ZHO: this player's dozers in object-list order, rebuilt once per frame (findDozer)
+	UnsignedInt							m_dozerCacheFrame;	///< frame m_dozerCache was built for (~0 = invalid)
 
 	GameDifficulty m_difficulty;
 

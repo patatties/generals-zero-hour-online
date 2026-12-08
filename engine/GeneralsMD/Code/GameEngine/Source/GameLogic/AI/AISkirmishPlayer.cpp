@@ -27,6 +27,7 @@
 // Author: Michael S. Booth, January 2002
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/TickProfile.h"
 
 
 #include "Common/GameMemory.h"
@@ -129,6 +130,7 @@ void AISkirmishPlayer::processBaseBuilding()
 					info->setObjectTimestamp(TheGameLogic->getFrame()+1);
 					// Scan for a GLA hole.	KINDOF_REBUILD_HOLE
 					Object *obj;
+					TickProfile::NamedScope holeScope("AISkirmish.base.holeScan");
 					for( obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() ) {
 						if (!obj->isKindOf(KINDOF_REBUILD_HOLE)) continue;
 						RebuildHoleBehaviorInterface *rhbi = RebuildHoleBehavior::getRebuildHoleBehaviorInterfaceFromObject( obj );
@@ -160,6 +162,7 @@ void AISkirmishPlayer::processBaseBuilding()
                 bldg->setBuilder( nullptr );
               }
 
+							TickProfile::NamedScope resumeScope("AISkirmish.base.resumeConstruction");
 							if (myDozer==nullptr) {
 								DEBUG_LOG(("AI's Dozer got killed (or captured).  Find another dozer."));
 								queueDozer();
@@ -194,7 +197,12 @@ void AISkirmishPlayer::processBaseBuilding()
 				continue; // already built.
 			}
 			// Make sure it is safe to build here.
-			if (!isLocationSafe(info->getLocation(), curPlan)) {
+			Bool safe;
+			{
+				TickProfile::NamedScope safeScope("AISkirmish.base.isLocationSafe");
+				safe = isLocationSafe(info->getLocation(), curPlan);
+			}
+			if (!safe) {
 				continue;
 			}
 			if (info->isPriorityBuild()) {
@@ -216,14 +224,23 @@ void AISkirmishPlayer::processBaseBuilding()
 			if (!info->isAutomaticBuild()) {
 				continue; // marked to not build automatically.
 			}
-			Object *dozer = findDozer(info->getLocation());
+			Object *dozer;
+			{
+				TickProfile::NamedScope dozerScope("AISkirmish.base.findDozer");
+				dozer = findDozer(info->getLocation());
+			}
 			if (dozer==nullptr) {
 				if (isUnderPowered) {
 					queueDozer();
 				}
 				continue;
 			}
-			if (TheBuildAssistant->canMakeUnit(dozer, bldgPlan)!=CANMAKE_OK) {
+			CanMakeType canMake;
+			{
+				TickProfile::NamedScope canMakeScope("AISkirmish.base.canMakeUnit");
+				canMake = TheBuildAssistant->canMakeUnit(dozer, bldgPlan);
+			}
+			if (canMake!=CANMAKE_OK) {
 				if (info->isBuildable()) {
 					AsciiString bldgName = info->getTemplateName();
 					bldgName.concat(" - Dozer unable to build - money or technology missing.");
@@ -250,7 +267,10 @@ void AISkirmishPlayer::processBaseBuilding()
 		if (bldgPlan && bldgInfo) {
 #ifdef USE_DOZER
 			// dozer-construct the building
-			bldg = buildStructureWithDozer(bldgPlan, bldgInfo);
+			{
+				TickProfile::NamedScope buildScope("AISkirmish.base.buildWithDozer");
+				bldg = buildStructureWithDozer(bldgPlan, bldgInfo);
+			}
 			if (!bldg && m_placePending)
 			{
 				// ZHO: the spot search continues next tick
