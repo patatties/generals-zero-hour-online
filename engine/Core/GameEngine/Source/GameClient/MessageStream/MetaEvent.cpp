@@ -1013,6 +1013,55 @@ void MetaMap::generateMetaMap()
 		}
 	}
 #endif // defined(RTS_DEBUG)
+
+	// GZHO @bugfix CommandMap.ini names hotkeys (SaveView5-8, ViewView5-8, AddTeam0-9, SelectHero) whose texts
+	// are not in the string table, so the keyboard options showed "MISSING: 'GUI:SaveView5'". Show a readable
+	// name made from the label instead ("Save View 5").
+	for (MetaMapRec *map = m_metaMaps; map; map = map->m_next)
+	{
+		replaceMissingText(map->m_displayName);
+		replaceMissingText(map->m_description);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/// GZHO Turn "MISSING: 'GUI:SaveView5Description'" into "Save View 5"; other texts stay as they are.
+void MetaMap::replaceMissingText(UnicodeString& text)
+{
+	static const WideChar prefix[] = L"MISSING: '";
+	const WideChar *str = text.str();
+	const size_t prefixLength = ARRAY_SIZE(prefix) - 1;
+	if (wcsncmp(str, prefix, prefixLength) != 0)
+		return;
+
+	const WideChar *label = str + prefixLength;
+	const WideChar *colon = wcschr(label, L':');
+	if (colon != nullptr)
+		label = colon + 1;
+	size_t length = 0;
+	while (label[length] != 0 && label[length] != L'\'')
+		++length;
+	static const WideChar suffix[] = L"Description";
+	const size_t suffixLength = ARRAY_SIZE(suffix) - 1;
+	if (length > suffixLength && wcsncmp(label + length - suffixLength, suffix, suffixLength) == 0)
+		length -= suffixLength;
+
+	UnicodeString readable;
+	for (size_t i = 0; i < length; ++i)
+	{
+		const WideChar c = label[i];
+		if (i > 0)
+		{
+			const WideChar previous = label[i - 1];
+			const Bool upperAfterLower = iswupper(c) && iswlower(previous);
+			const Bool digitAfterLetter = iswdigit(c) && iswalpha(previous);
+			if (upperAfterLower || digitAfterLetter)
+				readable.concat(L' ');
+		}
+		readable.concat(c);
+	}
+	if (!readable.isEmpty())
+		text = readable;
 }
 
 //-------------------------------------------------------------------------------------------------

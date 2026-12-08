@@ -13,6 +13,11 @@
   as `MISSING: '...'` (`ui: missing text`) and every layout image the game does not have (`ui: missing image`).
   `mod/test/ui-audit.py` checks all .wnd layouts and engine text/image lookups against the game's own string
   table and MappedImages, read only from the installed .big files.
+- Audit result on vanilla Steam Zero Hour: the visible MISSING texts were the hotkeys in the keyboard options
+  (CommandMap.ini names SaveView5-8, ViewView5-8, AddTeam0-9 and SelectHero, which the string table lacks); they
+  now read "Save View 5", "Add Team 0", "Select Hero" (`MetaMap::replaceMissingText`). The random colour "???"
+  and Chat:Players were fixed in fix/missing-labels. The rest is GameSpy/WOL screens that are not reachable,
+  and images missing in vanilla too (they draw nothing).
 
 ## 2026-12-08
 - HD textures (Peter: "textures een stuk mooier, van assets, terrain, alles"): mod/hdtex/build-hdtex.ps1 takes

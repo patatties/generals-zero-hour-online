@@ -55,19 +55,21 @@ def main():
     if '--src' in args:
         i = args.index('--src'); src = args[i + 1]; del args[i:i + 2]
     files = {}
+    labels, images = set(), set()
     for folder in args:
         for root, _, names in os.walk(folder):
             for n in sorted(names):
                 if n.lower().endswith('.big'):
                     for name, blob in read_big(os.path.join(root, n)):
-                        files[name.lower()] = (name, blob, n)
-    labels, images = set(), set()
-    for key, (name, blob, big) in files.items():
-        if key.endswith('.csf') and 'english' in key:
-            labels |= csf_labels(blob)
-        if key.startswith('data\\ini\\mappedimages') and key.endswith('.ini'):
-            for m in re.finditer(r'^\s*MappedImage\s+(\S+)', blob.decode('latin-1'), re.M):
-                images.add(m.group(1).upper())
+                        key = name.lower()
+                        # Strings and images of every archive count (Zero Hour reads both games' data);
+                        # for the layouts the first archive wins, so pass the Zero Hour folder first.
+                        if key.endswith('.csf') and 'english' in key:
+                            labels |= csf_labels(blob)
+                        if key.startswith('data\\ini\\mappedimages') and key.endswith('.ini'):
+                            for m in re.finditer(r'^\s*MappedImage\s+(\S+)', blob.decode('latin-1'), re.M):
+                                images.add(m.group(1).upper())
+                        files.setdefault(key, (name, blob, n))
     print('string labels: %d, mapped images: %d, archives files: %d' % (len(labels), len(images), len(files)))
 
     missing_text, missing_img = {}, {}
@@ -101,7 +103,8 @@ def main():
                 if not n.endswith(('.cpp', '.h')):
                     continue
                 p = os.path.join(root, n)
-                t = open(p, encoding='latin-1').read()
+                # Lines that are commented out are not used.
+                t = '\n'.join(l for l in open(p, encoding='latin-1').read().splitlines() if not l.lstrip().startswith('//'))
                 for m in fetch_re.finditer(t):
                     if m.group(2).upper() not in labels:
                         eng_text.setdefault((m.group(2), m.group(1)), set()).add(os.path.relpath(p, src))
