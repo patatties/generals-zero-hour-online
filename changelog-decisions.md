@@ -105,3 +105,9 @@
   turning off `RETAIL_COMPATIBLE_*` (fixes, GameMath, new pathfinder). Verified: exe not large-address-aware;
   EA's `steam_api.dll` in the game folder exports the lobby/P2P/invite functions; Generals Online's client
   is public GPL-3 and has a Steam-networking transport to learn from.
+- Explosion effects (2026-12-08, `mod/fx`): extra layers on EA's explosion FXLists via a new INI block
+  `FXListExtend` (no copies of EA INI), own generated textures, setting `Options.ini FXQuality`
+  Classic/High/Ultra. Lockstep-safe because FXLists are client-only (they already differ per player via
+  the shroud) and the quality is a run-time filter: every player loads the same INI, so the INI CRC matches.
+  Our layers drop first near the particle cap or at low dynamic LOD. Hard edges where big smoke billboards
+  meet the ground are EA's too (no soft particles in the D3D8 renderer); a possible later renderer job.
