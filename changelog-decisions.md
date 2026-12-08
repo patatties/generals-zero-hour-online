@@ -11,6 +11,30 @@
   the built tools. Without one there is no button. It does end up inside the released exe (masked, not secret):
   if the channel gets abused, make a new webhook in Discord and rebuild.
 
+## 2026-12-08 (detailed post-game statistics)
+- Peter found the Generals score screen thin and wanted AoE2 DE style statistics. The score screen gets a
+  DETAILED STATS button (in the bottom row, where the defunct GameSpy buddy button was) that opens tabs over
+  the original screen: SCORE (the original, unchanged) | SUMMARY | MILITARY | ECONOMY | TECHNOLOGY | TIMELINE |
+  CHARTS. Drawn in the screen's own style (copied button look, Generals/Arial fonts, player colours).
+- Summary: game time, winner, score with Military / Economy / Buildings (these add up to the original score)
+  and Technology (100 per upgrade and general's power, 200 per rank, 300 per superweapon), APM avg/peak.
+  Military: built/killed/lost per infantry/vehicles/aircraft, K/D, peak army value, buildings
+  built/destroyed/lost/captured, vehicles hijacked, most built unit and unit with most kills.
+  Economy: money earned by source (supplies, oil derricks, black market etc., hackers, crates, other), spent
+  on units/buildings/upgrades, peak collectors, crates. Technology: rank, upgrades (list), general's powers
+  chosen, superweapons built/fired, powers used (top 3), map scouted. Timeline: per player a bar with
+  promotions, powers chosen, superweapon built/launch, Command Center lost, eliminated. Charts: army value,
+  income per minute, money earned, units alive, score; sampled every 10 s of game time.
+- Decision: a pure observer (Common/MatchStats). Hooks sit next to the ScoreKeeper calls and a few logic events
+  and only read; the data lives outside the logic (not xfer'd, not CRC'd, not saved, not sent). No logic random.
+  The simulation does not change: patch version. A replay played back gives exactly the same numbers.
+  After loading a savegame only what happens after the load is counted.
+- "Map explored" would always be 100%: Zero Hour reveals the map as fog at the start of skirmish/MP games. It
+  counts the cells the player actually had in view at one of the 10 s samples ("map scouted").
+- APM counts the network commands each player sends (also in replays); AI players send none, so they show "AI".
+- Test aid: env ZHO_STATS_SHOTS=1 with -autoSkirmish (or a replay) ends on the score screen, screenshots every
+  tab and chart into <profile>\Screenshots and quits.
+
 ## 2026-12-08 (pathfinding, plan step 2)
 - Found with new counters: the block-level ("hierarchical") path search of Zero Hour never left the start block.
   processHierarchicalCell skipped every cell without pathfind info, i.e. every cell the search had not touched yet.
