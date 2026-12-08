@@ -1450,7 +1450,14 @@ bool GameLogic::onDoMoveto(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &currentlyS
 		//DEBUG_LOG(("GameLogicDispatch - got a MSG_DO_MOVETO command"));
 		currentlySelectedGroup->releaseWeaponLockForGroup(LOCKED_TEMPORARILY);	// release any temporary locks.
 		const Bool formation = msg->getArgumentCount() > 1 && msg->getArgument( 1 )->boolean;
-		if (formation)
+		if (formation && msg->getArgumentCount() > 3)
+		{
+			// dragged formation line
+			const Coord3D lineStart = msg->getArgument( 2 )->location;
+			const Coord3D lineEnd = msg->getArgument( 3 )->location;
+			currentlySelectedGroup->groupMoveInFormation( &dest, CMD_FROM_PLAYER, &lineStart, &lineEnd );
+		}
+		else if (formation)
 			currentlySelectedGroup->groupMoveInFormation( &dest, CMD_FROM_PLAYER );
 		else
 			currentlySelectedGroup->groupMoveToPosition( &dest, false, CMD_FROM_PLAYER );
