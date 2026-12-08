@@ -2654,8 +2654,11 @@ namespace
 		Bool reached;
 		Bool failed;
 		Bool blocked;
+		Bool tunnel;
+		Bool snapped;
+		Bool capped;
 		PathSearchStats(const Int &t, TickProfile::Counter c, Bool isClosest)
-			: total(t), before(t), cellCounter(c), closest(isClosest), noHier(FALSE), reached(FALSE), failed(FALSE), blocked(FALSE) {}
+			: total(t), before(t), cellCounter(c), closest(isClosest), noHier(FALSE), reached(FALSE), failed(FALSE), blocked(FALSE), tunnel(FALSE), snapped(FALSE), capped(FALSE) {}
 		~PathSearchStats()
 		{
 			if (!TickProfile::s_enabled)
@@ -2670,6 +2673,9 @@ namespace
 			if (reached) TickProfile::addCount(TickProfile::CNT_CLOSEST_REACHED, 1);
 			if (failed) TickProfile::addCount(TickProfile::CNT_CLOSEST_FAILED, 1);
 			if (blocked) TickProfile::addCount(TickProfile::CNT_CLOSEST_BLOCKED, 1);
+			if (tunnel) TickProfile::addCount(TickProfile::CNT_CLOSEST_TUNNEL, 1);
+			if (snapped) TickProfile::addCount(TickProfile::CNT_CLOSEST_SNAPPED, 1);
+			if (capped) TickProfile::addCount(TickProfile::CNT_CLOSEST_CAPPED, 1);
 		}
 	};
 }
@@ -4989,6 +4995,49 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
  * Find a short, valid path between the FROM location and a location NEAR the to location.
  * Uses A* algorithm.
  */
+#if !RETAIL_COMPATIBLE_PATHFINDING
+static const Int CLOSEST_PATH_CELL_BUDGET = 6000;
+#endif
+
+/**
+ * Find the cell nearest to goal (ring by ring, at most GOAL_SNAP_RADIUS cells away) that the terrain zones
+ * connect to 'from' for this locomotor set.  Deterministic: fixed ring order, ties keep the first cell.
+ */
+Bool Pathfinder::findReachableGoalNear( const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *goal, Coord3D *result )
+{
+	const Int GOAL_SNAP_RADIUS = 24;
+	ICoord2D center;
+	worldToCell(goal, &center);
+	for (Int r = 1; r <= GOAL_SNAP_RADIUS; ++r) {
+		Int bestDistSqr = INT_MAX;
+		Coord3D best;
+		for (Int dy = -r; dy <= r; ++dy) {
+			const Int y = center.y + dy;
+			if (y < m_extent.lo.y || y > m_extent.hi.y) continue;
+			const Int step = (dy == -r || dy == r) ? 1 : 2*r;
+			for (Int dx = -r; dx <= r; dx += step) {
+				const Int x = center.x + dx;
+				if (x < m_extent.lo.x || x > m_extent.hi.x) continue;
+				const Int distSqr = dx*dx + dy*dy;
+				if (distSqr >= bestDistSqr) continue;
+				Coord3D pos;
+				pos.x = x*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+				pos.y = y*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+				pos.z = goal->z;
+				if (!clientSafeQuickDoesPathExist(locomotorSet, from, &pos)) continue;
+				bestDistSqr = distSqr;
+				best = pos;
+			}
+		}
+		if (bestDistSqr != INT_MAX) {
+			best.z = TheTerrainLogic->getGroundHeight(best.x, best.y);
+			*result = best;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 																	Coord3D *rawTo, Bool blocked, Real pathCostMultiplier, Bool moveAllies)
 {
@@ -5022,6 +5071,18 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 	Bool centerInCell;
 	Int radius;
 	getRadiusAndCenter(obj, radius, centerInCell);
+
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	// A goal the terrain does not connect to makes the search below flood every cell it can reach
+	// (no hierarchical corridor exists).  Aim at the nearest connected cell around the goal instead.
+	if (!clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
+		Coord3D reachable;
+		if (findReachableGoalNear(locomotorSet, from, rawTo, &reachable)) {
+			*rawTo = reachable;
+			searchStats.snapped = TRUE;
+		}
+	}
+#endif
 
 	Coord3D adjustTo = *rawTo;
 	Coord3D *to = &adjustTo;
@@ -5110,6 +5171,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 	}
 	const Bool startedStuck = m_isTunneling;
 	searchStats.noHier = !gotHierarchicalPath;
+	searchStats.tunnel = startedStuck;
 
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
@@ -5262,6 +5324,14 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 			// Check to see if we can change layers in this cell.
 			checkChangeLayers(parentCell);
 			count += examineNeighboringCells(parentCell, goalCell, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, NO_ATTACK);
+#if !RETAIL_COMPATIBLE_PATHFINDING
+			// Cell budget: a search that has not reached the goal after this many cells walks to the best cell
+			// found so far; the caller repaths from there (m_retryPath).  Keeps one search under a few ms.
+			if (count > CLOSEST_PATH_CELL_BUDGET && closesetCell != nullptr) {
+				searchStats.capped = TRUE;
+				break;
+			}
+#endif
 		}
 	}
 

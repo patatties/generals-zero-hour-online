@@ -80,6 +80,9 @@ namespace TickProfile
 		CNT_CLOSEST_BLOCKED,	// findClosestPath calls with the blocked (stuck) flag
 		CNT_CLOSEST_FALLBACK,	// findClosestPath calls made because findPath failed (AIUpdate::computePath)
 		CNT_ATTACK_CELLS,		// cells examined by findAttackPath
+		CNT_CLOSEST_TUNNEL,		// findClosestPath calls that started stuck (no corridor possible)
+		CNT_CLOSEST_SNAPPED,	// unreachable goals moved to the nearest reachable cell before the search
+		CNT_CLOSEST_CAPPED,		// findClosestPath searches stopped by the cell budget
 		CNT_COUNT
 	};
 

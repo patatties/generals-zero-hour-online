@@ -336,7 +336,8 @@ protected:
 		const Coord3D *fromPos, PathfindCell *goalCell, Bool center, Bool blocked );	///< Work backwards from goal cell to construct final path
 	Path *buildGroundPath( Bool isCrusher,const Coord3D *fromPos, PathfindCell *goalCell,
 		Bool center, Int pathDiameter );	///< Work backwards from goal cell to construct final path
-	Path *buildHierarchicalPath( const Coord3D *fromPos, PathfindCell *goalCell);	///< Work backwards from goal cell to construct final path
+	Path *buildHierarchicalPath( const Coord3D *fromPos, PathfindCell *goalCell);
+	Bool findReachableGoalNear( const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *goal, Coord3D *result );	///< nearest cell around goal that the terrain zones connect to from	///< Work backwards from goal cell to construct final path
 
 	void  prependCells( Path *path, const Coord3D *fromPos,
 																	PathfindCell *goalCell, Bool center ); ///< Add pathfind cells to a path.

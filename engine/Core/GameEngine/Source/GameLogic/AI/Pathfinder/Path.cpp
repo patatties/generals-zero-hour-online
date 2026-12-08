@@ -255,6 +255,10 @@ void Path::updateLastNode( const Coord3D *pos )
 	}
 }
 
+#if !RETAIL_COMPATIBLE_PATHFINDING
+static const Int PATH_OPTIMIZE_LOOKAHEAD = 64;
+#endif
+
 /**
  * Optimize the path by checking line of sight
  */
@@ -284,6 +288,11 @@ void Path::optimize( const Object *obj, LocomotorSurfaceTypeMask acceptableSurfa
 		const Int ALLOWED_STEPS = 3; // we can optimize 3 steps to or from a bridge.  Otherwise, we need to insert a point. jba.
 		for (node = anchor->getNext(); node->getNext(); node=node->getNext()) {
 			count++;
+#if !RETAIL_COMPATIBLE_PATHFINDING
+			// Look at most this many nodes ahead.  Without a limit a long path costs nodes^2 line tests of up to
+			// nodes cells each (10-18 ms for one 20k-cell search); straight stretches still come out straight.
+			if (count > PATH_OPTIMIZE_LOOKAHEAD) break;
+#endif
 			if (curLayer==LAYER_GROUND) {
 				if (node->getLayer() != curLayer) {
 					layer = node->getLayer();
@@ -407,6 +416,11 @@ void Path::optimizeGroundPath( Bool crusher, Int pathDiameter )
 		const Int ALLOWED_STEPS = 3; // we can optimize 3 steps to or from a bridge.  Otherwise, we need to insert a point. jba.
 		for (node = anchor->getNext(); node->getNext(); node=node->getNext()) {
 			count++;
+#if !RETAIL_COMPATIBLE_PATHFINDING
+			// Look at most this many nodes ahead.  Without a limit a long path costs nodes^2 line tests of up to
+			// nodes cells each (10-18 ms for one 20k-cell search); straight stretches still come out straight.
+			if (count > PATH_OPTIMIZE_LOOKAHEAD) break;
+#endif
 			if (curLayer==LAYER_GROUND) {
 				if (node->getLayer() != curLayer) {
 					layer = node->getLayer();
