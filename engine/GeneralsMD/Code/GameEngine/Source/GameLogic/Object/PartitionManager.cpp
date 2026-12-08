@@ -48,6 +48,7 @@
 //         Includes
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/TickProfile.h"
 
 #include "Common/ActionManager.h"
 #include "Common/DiscreteCircle.h"
@@ -2552,7 +2553,18 @@ void PartitionContactList::processContactList()
 		// we know that their partitions overlap; determine if they REALLY collide
 		// before proceeding...
 		CollideLocAndNormal cinfo;
-		if (!cd->m_obj->friend_collidesWith(cd->m_other, &cinfo))
+		Bool collides;
+		{
+			TICK_PROFILE(SEC_CONTACT_TEST);
+			collides = cd->m_obj->friend_collidesWith(cd->m_other, &cinfo);
+		}
+		if (TickProfile::s_enabled)
+		{
+			TickProfile::addCount(TickProfile::CNT_CONTACT_PAIRS, 1);
+			if (collides)
+				TickProfile::addCount(TickProfile::CNT_COLLISIONS, 1);
+		}
+		if (!collides)
 			continue;
 
 		Object* obj = cd->m_obj->getObject();
@@ -2896,22 +2908,30 @@ void PartitionManager::update()
 
 			if (updateEm)
 			{
+				TICK_PROFILE(SEC_PART_CELLS);
 				dirty->friend_updateCellsTouched();
 			}
 
 			if (collideEm && !dirty->getObject()->isKindOf(KINDOF_IMMOBILE))
 			{
+				TICK_PROFILE(SEC_PART_COLLIDE);
 				dirty->addPossibleCollisions(&ctList);
 			}
 		}
 
-		ctList.processContactList();
+		{
+			TICK_PROFILE(SEC_PART_CONTACTS);
+			ctList.processContactList();
+		}
 #ifdef INTENSE_DEBUG
 		DEBUG_ASSERTLOG(cc==0,("updated partition info for %d objects",cc));
 #endif
 		TheContactList = nullptr;
 
-		processPendingUndoShroudRevealQueue();
+		{
+			TICK_PROFILE(SEC_PART_SHROUD);
+			processPendingUndoShroudRevealQueue();
+		}
 	}
 
 #if defined(RTS_DEBUG)

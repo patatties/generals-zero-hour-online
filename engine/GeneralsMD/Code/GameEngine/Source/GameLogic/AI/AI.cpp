@@ -364,6 +364,7 @@ void AI::update()
 
 	// run player updates
 	{
+		TICK_PROFILE(SEC_PLAYERS);
 		ThePlayerList->UPDATE();
 	}
 

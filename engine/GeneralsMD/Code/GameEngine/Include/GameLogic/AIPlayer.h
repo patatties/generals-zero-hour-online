@@ -268,6 +268,15 @@ protected:
 
 	Int			m_frameLastBuildingBuilt;	///< When we built the last building.
 
+	// ZHO: the search for a free build spot around a blocked build-list location tests up to ~3700 spots
+	// (100+ ms in one tick). It now runs a budget of spots per tick and resumes the next tick; this keeps
+	// where it stopped. Not saved: after a load the search starts over, which only shifts its timing.
+	const BuildListInfo*		m_placeInfo;				///< build list entry being placed, nullptr = no search running
+	const ThingTemplate*		m_placePlan;				///< its template
+	Int											m_placeIndex;				///< next candidate spot to test
+	UnsignedInt							m_placeFrame;				///< frame of the last step (a gap restarts the search)
+	Bool										m_placePending;			///< buildStructureWithDozer stopped on the budget; call again next tick
+
 	GameDifficulty m_difficulty;
 
 	Int			m_skillsetSelector;

@@ -1,5 +1,16 @@
 # Changelog and decisions
 
+## 2026-12-08 (AI build-spot stalls, plan step 1)
+- The remaining one-off stalls (up to 409 ms on Defcon 6, every 2 s while it kept failing) were
+  AIPlayer::buildStructureWithDozer: when the build-list spot is blocked it tests up to ~3700 spots around it
+  in one tick. It now tests 48 spots per tick in the same order and resumes next tick; the AI finds the same
+  spot a few ticks later. Search state is not saved (after a load the search restarts).
+- Defcon 6, 5 AI: ticks >33 ms 5 -> 0 (apart from the loading frame), worst tick 411 -> 14 ms.
+- Profiler: partition split (cells, collide, contacts, shroud), contact pairs vs real collisions, onCollide per
+  collide module, player and AI player phases, top 3 modules per worst tick. At 1000 units the contact
+  handling is the biggest cost (107 s of 279 s; 159 million pairs tested, 48 million collisions, almost all
+  in PhysicsBehavior -> AIUpdate::processCollision); that is for plan steps 3 and 4 (group movement, avoidance).
+
 ## 2026-12-08 (world behind the control bar)
 - Peter (0.5.2, 3440x1440): black areas left and right of the control bar. Cause: the engine draws the world only
   in the top 80% of the screen while the control bar is up (GlobalData `ViewportHeightScale` 0.8, made for the

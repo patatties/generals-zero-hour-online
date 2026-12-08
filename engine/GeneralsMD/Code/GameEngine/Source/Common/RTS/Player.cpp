@@ -43,6 +43,7 @@
 //-----------------------------------------------------------------------------
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/TickProfile.h"
 
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
 
@@ -681,6 +682,7 @@ void Player::update()
 			{
 				continue;
 			}
+			TickProfile::NamedScope tp("Player.teamGenericScripts");
 			team->updateGenericScripts();
 		}
 	}
@@ -692,7 +694,10 @@ void Player::update()
 	}
 
 	//Update the academy stats (this only checks applicable things that require a polling method)
-	getAcademyStats()->update();
+	{
+		TickProfile::NamedScope tp("Player.academyStats");
+		getAcademyStats()->update();
+	}
 
 	//Kris: August 25, 2003 (DAY OF CODE LOCK -- NO NEW FEATURES, REALLY!)
 	if( ThePlayerList->getLocalPlayer() == this )
