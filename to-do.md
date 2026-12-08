@@ -30,6 +30,9 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 - [ ] Optimize the hot paths (pathfinding, AI, object updates, ...); every change checked against the baseline
   - [x] Step 1, simulation unchanged: upstream open PRs #3713, #3714, #3715, #3513 ported (pathfinder, getClosestObjects)
   - [ ] Step 2, needs the retail-compatible switch off (agree with netcode thread): path-request delay fix (#2455), fixed pathfinder, per-path cell budget, queue overflow, AIGroup
+  - [x] Step 3a: binary heap for the A* open list (PR 40)
+  - [x] Step 3b: line expansion stops at listed cells, ground-path width memo (Twilight Flame 7 AI: ticks >33 ms 1291 -> 9)
+  - [ ] Remaining: one-off AI player stalls (Defcon 6 frame ~10933, 340 ms in player updates, not pathfinding)
   - [ ] Step 3: hierarchical pathfinder + shared group paths; then deterministic parallel pathfinding
 
 ## Quality of life

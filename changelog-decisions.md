@@ -1,5 +1,18 @@
 # Changelog and decisions
 
+## 2026-12-08 (pathfinder spikes)
+- Profiler (headless replay only) now splits ticks above 33 ms per subsystem and pathfinder entry point and
+  lists the 12 worst ticks. Result on Twilight Flame 7 AI: the spikes were single findPath searches of
+  20,000-44,000 cells at 95-145 ms; ~90% of that was the straight-line expansion towards the goal, which every
+  expanded cell walked again over cells already searched (1.8 billion line cells in 20 minutes).
+- Decision: the line expansion stops at a cell already on the open or closed list at least as cheaply (variant
+  2 of 3 measured; fewest cells, shortest paths of the two). Routes differ slightly from retail (same for every
+  player, deterministic). Found paths are on average ~3% longer relative to straight distance (1.44 vs 1.41,
+  different games, so indicative).
+- findGroundPath (group and script team moves) memoizes clearCellForDiameter per search; identical results.
+- Twilight Flame 7 AI 20 min: mean 4.11 -> 2.94 ms, p99 39.6 -> 11.7 ms, ticks >33 ms 787 -> 9 (1291 before
+  the heap). Defcon 6 unchanged (0.88 ms mean). 0 mismatches on own recordings.
+
 ## 2026-12-08 (main menu fixes)
 - Main menu without buttons in test shots: retail Zero Hour keeps the menu hidden until the mouse moves
   (shell map attract mode); -background runs never get mouse input, so they now show the menu right away.
