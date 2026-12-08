@@ -910,6 +910,15 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 	return clamp(1.0f, speed, 1000.0f);
 }
 
+// GZHO @feature Anchored UI scaling on wide displays.
+Bool OptionPreferences::getAnchoredUIScalingEnabled() const
+{
+	OptionPreferences::const_iterator it = find("AnchoredUIScaling");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
 // GZHO @feature Render rate settings.
 static Bool getYesNoPreference(const OptionPreferences& prefs, const char* key, Bool defaultValue)
 {

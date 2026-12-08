@@ -133,6 +133,7 @@ public:
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
 
+	Bool getAnchoredUIScalingEnabled() const; ///< GZHO "AnchoredUIScaling", default yes: no stretched UI on wide displays.
 	// GZHO @feature Render rate settings, stored in Options.ini.
 	Bool getDecoupledRenderFpsEnabled() const; ///< "DecoupledRenderFps", default yes.
 	Int getMaxRenderFps() const; ///< "MaxRenderFps", default 0 (display refresh rate), "uncapped" for no limit.

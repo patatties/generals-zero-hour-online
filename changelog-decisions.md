@@ -1,5 +1,11 @@
 # Changelog and decisions
 
+## 2026-12-07 (UI scaling)
+- Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
+  scale uniformly with the display height. Top level windows anchor left/center/right by their position,
+  full width panels still stretch and their content is centered as one 4:3 layout. ControlBar.wnd and the
+  control bar scheme images are centered as a whole.
+
 ## 2026-12-07 (high fps)
 - Research report on modern resolutions and 60 FPS: logic stays at 30 Hz (lockstep, determinism, all
   frame-based timers), the render rate is raised and interpolated. A 60 Hz logic mode like Generals Online's

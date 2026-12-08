@@ -33,11 +33,12 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
   - [ ] Step 3: hierarchical pathfinder + shared group paths; then deterministic parallel pathfinding
 
 ## Quality of life
+- [ ] Modern resolutions + high fps: check what the engine already has, make it the default
+- [x] Anchored UI scaling for menus and control bar (branch `feat/ui-anchored-scaling`), needs a visual check on 16:9 and 21:9
 - [x] High fps: render rate decoupled from game speed, units/turrets interpolated between logic frames (branch `feat/render-60fps`)
 - [x] Hor+ field of view for widescreen (capped at 16:9 by default)
 - [ ] Test the high-fps build in a real match on the notebook (smoothness, no desync between two mod exe's)
 - [x] Interpolate health bars, ammo/container pips and captions with the drawn position (selection decals still to check)
-- [ ] UI: uniform scaling with left/center/right anchors for menus and control bar (no more stretching on 16:9/21:9), UI scale option
 - [ ] Options menu: max render fps, borderless/vsync; ship DXVK as optional d3d8.dll
 - [ ] Higher resolution control bar textures
 - [ ] Multiplayer interface: lobby, player list, ready/start, chat

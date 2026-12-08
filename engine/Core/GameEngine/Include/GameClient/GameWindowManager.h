@@ -366,6 +366,11 @@ inline GameWinTooltipFunc GameWindowManager::getDefaultTooltip() { return GameWi
 
 // EXTERN /////////////////////////////////////////////////////////////////////////////////////////
 extern GameWindowManager *TheWindowManager;			///< singleton extern definition
+
+// GZHO @feature Anchored UI scaling. Returns whether a layout made for createResX x createResY is drawn
+// with a uniform scale (display height / createResY) instead of being stretched across a wider display.
+// offsetX then receives the x offset that centers the layout on the screen.
+Bool getAnchoredUILayoutTransform( Int createResX, Int createResY, Real* scale, Real* centerOffsetX );
 extern UnsignedInt WindowLayoutCurrentVersion;  ///< current version of our window layouts
 
 // this function lets us generically pass button selections to our parent, we may
