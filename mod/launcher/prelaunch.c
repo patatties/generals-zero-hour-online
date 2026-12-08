@@ -32,7 +32,8 @@
  *   ini         Options.ini FPSLimit or MaxRenderFps + DecoupledRenderFps, AntiAliasing, TextureFilter,
  *               AnisotropyLevel (default anisotropic 16x), FXQuality, UIScale (menu size in percent, 50-100,
  *               default 80), AnchoredUIScaling; Steam.ini Enabled;
- *               ZHO_HDTEX=1/0 (HD textures in the pak)
+ *               ZHO_HDTEX=1/0 (HD textures in the pak), ZHO_REALISM=1/0 (Real-units: the tools/realism models in
+ *               zh-content-realism.pak / RealismMod.big; default off, the game then mounts neither)
  * Feedback: a button opens a window for a message (and an optional name); it goes with the logs (the newest 3 MB of
  * each, 8 MB in all) to the mod's Discord channel through a webhook that mod\tools.ps1 builds in (never in git).
  * While the game runs a thread copies the logs every 2 s to <LogCopy>\<computer name>\ and notes in
@@ -52,7 +53,7 @@ typedef struct {
                *mode, *borderless, *fullscreen, *window, *screen, *resolution, *fps, *aa, *filter,
                *native, *screen_item, *mainscreen, *fullscreen_main,
                *fps_old[2], *fps_new[6], *aa_items[4], *filter_items[6],
-               *upd_check, *upd_found, *upd_dl, *upd_done, *upd_none, *upd_noanswer, *upd_failed, *hdtex, *fx, *fx_items[3], *menusize,
+               *upd_check, *upd_found, *upd_dl, *upd_done, *upd_none, *upd_noanswer, *upd_failed, *hdtex, *realunits, *fx, *fx_items[3], *menusize,
                *feedback, *fb_intro, *fb_button, *fb_name, *fb_msg, *fb_files, *fb_send, *fb_cancel, *fb_sending, *fb_sent,
                *fb_failed, *fb_empty;
 } pl_text;
@@ -74,7 +75,7 @@ static const pl_text PL_EN = {
     { "Off", "2x", "4x", "8x" },
     { "Bilinear", "Trilinear", "Anisotropic 2x", "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x" },
     "Checking for updates...", "UPDATE TO %s", "Downloading... %.1f MB", "Updated to %s", "Up to date",
-    "No connection to GitHub", "Update failed (see launcher.log)", "HD textures", "Effects", { "Classic", "High", "Ultra" },
+    "No connection to GitHub", "Update failed (see launcher.log)", "HD textures", "Real-units", "Effects", { "Classic", "High", "Ultra" },
     "Menu size",
     "FEEDBACK", "Patatties is always looking for feedback and bugs. Send a message and your logs go along with it.",
     "Send feedback...", "Your name (optional)", "What happened, or what could be better?", "Sent along: %s", "SEND", "CANCEL",
@@ -98,7 +99,7 @@ static const pl_text PL_NL = {
     { "Uit", "2x", "4x", "8x" },
     { "Bilineair", "Trilineair", "Anisotroop 2x", "Anisotroop 4x", "Anisotroop 8x", "Anisotroop 16x" },
     "Zoeken naar updates...", "UPDATE NAAR %s", "Downloaden... %.1f MB", "Bijgewerkt naar %s", "Up-to-date",
-    "Geen verbinding met GitHub", "Update mislukt (zie launcher.log)", "HD-textures", "Effecten", { "Origineel", "Hoog", "Ultra" },
+    "Geen verbinding met GitHub", "Update mislukt (zie launcher.log)", "HD-textures", "Real-units", "Effecten", { "Origineel", "Hoog", "Ultra" },
     "Menugrootte",
     "FEEDBACK", "Patatties is altijd op zoek naar feedback en bugs. Stuur een bericht, dan gaan je logs mee.",
     "Feedback sturen...", "Je naam (mag leeg)", "Wat ging er mis, of wat kan beter?", "Gaat mee: %s", "VERSTUREN", "ANNULEREN",
@@ -109,9 +110,9 @@ static const pl_text *T = &PL_EN;
 
 /* ---------------------------------------------------------------------------------------- settings */
 
-enum { PL_SKIPINTRO, PL_NOSHELL, PL_UISCALE, PL_HDTEX, PL_STEAM, PL_MAPS, PL_SHOWSTART, PL_NTOGGLE };
+enum { PL_SKIPINTRO, PL_NOSHELL, PL_UISCALE, PL_HDTEX, PL_REALISM, PL_STEAM, PL_MAPS, PL_SHOWSTART, PL_NTOGGLE };
 enum { MODE_BORDERLESS, MODE_FULLSCREEN, MODE_WINDOW };
-enum { HAS_BORDERLESS, HAS_MAXFPS, HAS_UISCALE, HAS_STEAM, HAS_MAPS, HAS_HDTEX, HAS_FX, HAS_UISCALEPCT, HAS_N };
+enum { HAS_BORDERLESS, HAS_MAXFPS, HAS_UISCALE, HAS_STEAM, HAS_MAPS, HAS_HDTEX, HAS_FX, HAS_UISCALEPCT, HAS_REALISM, HAS_N };
 
 typedef struct {
     int on[PL_NTOGGLE];
@@ -253,14 +254,14 @@ static void pl_resolutions(const pl_screen *s)
 
 /* ------------------------------------------------------------------------------------- load/save */
 
-static const char *PL_KEYS[PL_NTOGGLE] = { "SkipIntro", "NoShellMap", NULL, "HDTextures", NULL, "MapDownload", "ShowAtStart" };
+static const char *PL_KEYS[PL_NTOGGLE] = { "SkipIntro", "NoShellMap", NULL, "HDTextures", "RealUnits", NULL, "MapDownload", "ShowAtStart" };
 static const char *FPS_NEW[6] = { "0", "60", "120", "144", "240", "uncapped" };
 static const int AA_VAL[4] = { 0, 2, 4, 8 };
 static const char *FX_VAL[3] = { "Classic", "High", "Ultra" };   /* Options.ini FXQuality (explosions work) */
 
 static void pl_load(void)
 {
-    static const int def[PL_NTOGGLE] = { 0, 0, 1, 1, 1, 1, 1 };
+    static const int def[PL_NTOGGLE] = { 0, 0, 1, 1, 0, 1, 1, 1 };   /* Real-units: off */
     char v[64];
     for (int i = 0; i < PL_NTOGGLE; i++) g_pl.on[i] = PL_KEYS[i] ? ini_bool(g_pl_ini, PL_KEYS[i], def[i]) : def[i];
     g_pl.on[PL_UISCALE] = ini_bool(g_pl_opt, "AnchoredUIScaling", TRUE);
@@ -331,15 +332,15 @@ static void pl_save(void)
     if (g_pl.uiscale != g_pl_start.uiscale && g_has[HAS_UISCALEPCT]) { snprintf(v, sizeof v, "%d", g_pl.uiscale); ini_put(g_pl_opt, "UIScale", v); }
     if (g_pl.on[PL_UISCALE] != g_pl_start.on[PL_UISCALE]) ini_put(g_pl_opt, "AnchoredUIScaling", g_pl.on[PL_UISCALE] ? "yes" : "no");
     if (g_pl.on[PL_STEAM] != g_pl_start.on[PL_STEAM]) ini_put(g_pl_steam, "Enabled", g_pl.on[PL_STEAM] ? "yes" : "no");
-    logf_("settings: mode %s, screen \"%s\", resolution %s, fps %d, aa %d, filter %d, fx %d, menu size %d%%, skip intro %d, no shell map %d, ui scaling %d, steam %d, map download %d, log level %d, copy logs to \"%s\"",
+    logf_("settings: mode %s, screen \"%s\", resolution %s, fps %d, aa %d, filter %d, fx %d, menu size %d%%, skip intro %d, no shell map %d, ui scaling %d, real units %d, steam %d, map download %d, log level %d, copy logs to \"%s\"",
           modes[g_pl.mode], g_pl.screen, g_pl.resw ? "chosen" : "native", g_pl.fps, g_pl.aa, g_pl.filter, g_pl.fx, g_pl.uiscale, g_pl.on[PL_SKIPINTRO],
-          g_pl.on[PL_NOSHELL], g_pl.on[PL_UISCALE], g_pl.on[PL_STEAM], g_pl.on[PL_MAPS], g_pl.level, g_pl.copyto);
+          g_pl.on[PL_NOSHELL], g_pl.on[PL_UISCALE], g_pl.on[PL_REALISM], g_pl.on[PL_STEAM], g_pl.on[PL_MAPS], g_pl.level, g_pl.copyto);
 }
 
 /* which options the game exe knows: their names are strings inside it */
 static void pl_detect(void)
 {
-    static const char *needle[HAS_N] = { "ZHO_BORDERLESS", "MaxRenderFps", "AnchoredUIScaling", "Steam.ini", "ZHO_NO_MAP_DOWNLOAD", "ZHO_HDTEX", "FXQuality", "UIScale" };
+    static const char *needle[HAS_N] = { "ZHO_BORDERLESS", "MaxRenderFps", "AnchoredUIScaling", "Steam.ini", "ZHO_NO_MAP_DOWNLOAD", "ZHO_HDTEX", "FXQuality", "UIScale", "ZHO_REALISM" };
     const pak *src = &g_self_pak; int k = pak_find(&g_self_pak, GAME_EXE);
     char kp[MAX_PATH], kv[32]; pak kept; BOOL use_kept = FALSE;
     if (best_kept(g_own_ver, kp, kv) && pak_open(&kept, kp)) {   /* a kept update: its game exe */
@@ -369,8 +370,8 @@ static void pl_detect(void)
         free(buf);
     }
     if (use_kept) pak_close(&kept);
-    logf_("settings: game knows borderless %d, max fps %d, ui scaling %d, steam %d, map download %d, hd textures %d, fx quality %d, menu size %d", g_has[HAS_BORDERLESS],
-          g_has[HAS_MAXFPS], g_has[HAS_UISCALE], g_has[HAS_STEAM], g_has[HAS_MAPS], g_has[HAS_HDTEX], g_has[HAS_FX], g_has[HAS_UISCALEPCT]);
+    logf_("settings: game knows borderless %d, max fps %d, ui scaling %d, steam %d, map download %d, hd textures %d, fx quality %d, menu size %d, real units %d", g_has[HAS_BORDERLESS],
+          g_has[HAS_MAXFPS], g_has[HAS_UISCALE], g_has[HAS_STEAM], g_has[HAS_MAPS], g_has[HAS_HDTEX], g_has[HAS_FX], g_has[HAS_UISCALEPCT], g_has[HAS_REALISM]);
 }
 
 /* the version the game will be: the newest kept update's, else ours; after a download the new one */
@@ -1143,7 +1144,7 @@ static BOOL pl_window(void)
     int y_ui = y; label(T->menusize, lx + S(8), y + S(5), S(120), FALSE); y += crow;
     g_note_y = y; y += S(20);
     int ty[PL_NTOGGLE];
-    for (int i = PL_SKIPINTRO; i <= PL_HDTEX; i++) { ty[i] = y; y += row; }
+    for (int i = PL_SKIPINTRO; i <= PL_REALISM; i++) { ty[i] = y; y += row; }
     int left_end = y;
 
     y = top;
@@ -1217,8 +1218,8 @@ static BOOL pl_window(void)
                                g_pl_wnd, (HMENU)ID_UISCALE, NULL, NULL);
     if (!g_has[HAS_UISCALEPCT]) EnableWindow(slc, FALSE);
 
-    const char *lab[PL_NTOGGLE] = { T->skipintro, T->noshell, T->uiscale, T->hdtex, T->steam, T->maps, T->showstart };
-    const int need[PL_NTOGGLE] = { -1, -1, HAS_UISCALE, HAS_HDTEX, HAS_STEAM, HAS_MAPS, -1 };
+    const char *lab[PL_NTOGGLE] = { T->skipintro, T->noshell, T->uiscale, T->hdtex, T->realunits, T->steam, T->maps, T->showstart };
+    const int need[PL_NTOGGLE] = { -1, -1, HAS_UISCALE, HAS_HDTEX, HAS_REALISM, HAS_STEAM, HAS_MAPS, -1 };
     for (int i = 0; i < PL_NTOGGLE; i++) {
         int x = i >= PL_STEAM && i <= PL_MAPS ? rx : lx, w = i == PL_SHOWSTART ? S(560) : (i >= PL_STEAM && i <= PL_MAPS ? rw : lw);
         HWND b = pl_button(g_pl_wnd, ID_TOGGLE + i, lab[i], x, ty[i], w, row);
@@ -1362,6 +1363,7 @@ static const char *prelaunch_cmdline(const char *cmd)
     if (!GetEnvironmentVariableA("ZHO_LOG_LEVEL", NULL, 0)) SetEnvironmentVariableA("ZHO_LOG_LEVEL", lv);
     if (!g_pl.on[PL_MAPS]) SetEnvironmentVariableA("ZHO_NO_MAP_DOWNLOAD", "1");
     if (!GetEnvironmentVariableA("ZHO_HDTEX", NULL, 0)) SetEnvironmentVariableA("ZHO_HDTEX", g_pl.on[PL_HDTEX] ? "1" : "0");
+    if (!GetEnvironmentVariableA("ZHO_REALISM", NULL, 0)) SetEnvironmentVariableA("ZHO_REALISM", g_pl.on[PL_REALISM] ? "1" : "0");
     const char *p = line; while (*p == ' ') p++;
     return p;
 }
