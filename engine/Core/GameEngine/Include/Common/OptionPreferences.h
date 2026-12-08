@@ -133,6 +133,7 @@ public:
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
 
+	Real getUIScale() const; ///< GZHO "UIScale" in percent, default 80: size of the menus and control bar compared to filling the screen height.
 	Bool getAnchoredUIScalingEnabled() const; ///< GZHO "AnchoredUIScaling", default yes: no stretched UI on wide displays.
 	// GZHO @feature Render rate settings, stored in Options.ini.
 	Bool getDecoupledRenderFpsEnabled() const; ///< "DecoupledRenderFps", default yes.

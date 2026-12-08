@@ -484,6 +484,8 @@ public:
 	// for actions that were not found in a CommandMap.ini
 	void generateMetaMap();
 
+	static void replaceMissingText(UnicodeString& text); ///< GZHO readable name for a hotkey text the string table lacks
+
 	void verifyMetaMap();
 
 	const MetaMapRec *getFirstMetaMapRec() const { return m_metaMaps; }

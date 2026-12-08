@@ -6,6 +6,25 @@
   in and out as before. Same for every player (no option), so multiplayer stays fair. The user camera always
   uses the larger terrain draw area so no terrain edge shows when zoomed out. Scripted cameras are unchanged.
 
+## 2026-12-08 (UI scale)
+- Peter: menu scaling too large, should be smaller and more modern. New Options.ini key `UIScale` (percent,
+  default 80, 50 to 100): menus and control bar are drawn at that share of the height-fitted size, also on 4:3.
+- Layouts now anchor vertically too (top/middle/bottom thirds), so the control bar stays at the bottom edge and
+  top bars at the top; the control bar scheme images follow the same offset.
+- Only full width top level windows stretch; all their children (frames included) scale as one centered 4:3
+  layout, so the LAN lobby frame and its dark panel line up again on 16:9.
+- Fonts use the same uniform scale as the layouts when anchored scaling is on (the classic method followed the
+  width, which made "DIRECT CONNECT" wrap out of its button on 1280x720).
+- Button audit (Peter: "een knop heeft een missing item achtig iets"): game.log now lists every text that shows
+  as `MISSING: '...'` (`ui: missing text`) and every layout image the game does not have (`ui: missing image`).
+  `mod/test/ui-audit.py` checks all .wnd layouts and engine text/image lookups against the game's own string
+  table and MappedImages, read only from the installed .big files.
+- Audit result on vanilla Steam Zero Hour: the visible MISSING texts were the hotkeys in the keyboard options
+  (CommandMap.ini names SaveView5-8, ViewView5-8, AddTeam0-9 and SelectHero, which the string table lacks); they
+  now read "Save View 5", "Add Team 0", "Select Hero" (`MetaMap::replaceMissingText`). The random colour "???"
+  and Chat:Players were fixed in fix/missing-labels. The rest is GameSpy/WOL screens that are not reachable,
+  and images missing in vanilla too (they draw nothing).
+
 ## 2026-12-08
 - HD textures (Peter: "textures een stuk mooier, van assets, terrain, alles"): mod/hdtex/build-hdtex.ps1 takes
   every texture of the local Zero Hour install (Art\Textures + Data\<lang>\Art\Textures; Zero Hour's archives over

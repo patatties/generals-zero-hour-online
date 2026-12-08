@@ -56,6 +56,7 @@
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/version.h"
+#include "Lib/ZhoLog.h"
 
 
 
@@ -1289,6 +1290,10 @@ UnicodeString GameTextManager::fetch( const Char *label, Bool *exists )
 		}
 
 		//DEBUG_LOG(("*** MISSING:'%s' ***", label));
+		// GZHO @feature Log every text that shows up as MISSING, once, so a button with a missing label is easy to trace.
+		// A lookup that only checks whether a label exists (exists != nullptr) shows nothing and is not logged.
+		if( exists == nullptr )
+			ZHO_LOG(ZHO_LOG_NORMAL, ("ui: missing text '%s'", label));
 		// Remember file could have been altered at this point.
 		noString = NEW NoString;
 		noString->text = missingString;

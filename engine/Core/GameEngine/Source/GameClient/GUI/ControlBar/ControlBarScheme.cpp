@@ -433,9 +433,10 @@ void ControlBarScheme::init()
 
 	// GZHO @feature On wide displays the control bar keeps its shape and is centered, like ControlBar.wnd.
 	Real resOffsetX = 0.0f;
+	Real resOffsetY = 0.0f;
 	{
 		Real uniformScale;
-		if (getAnchoredUILayoutTransform(m_ScreenCreationRes.x, m_ScreenCreationRes.y, &uniformScale, &resOffsetX))
+		if (getAnchoredUILayoutTransform(m_ScreenCreationRes.x, m_ScreenCreationRes.y, &uniformScale, &resOffsetX, &resOffsetY))
 			resMultiplier.x = resMultiplier.y = uniformScale;
 	}
 
@@ -457,12 +458,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_chatUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_chatUL.y * resMultiplier.y - parY;
+			y = m_chatUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_chatUL.x * resMultiplier.x + resOffsetX;
-			y = m_chatUL.y * resMultiplier.y;
+			y = m_chatUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_chatLR.x - m_chatUL.x)*resMultiplier.x + COMMAND_BAR_SIZE_OFFSET,(m_chatLR.y - m_chatUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
@@ -482,12 +483,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_workerUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_workerUL.y * resMultiplier.y - parY;
+			y = m_workerUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_workerUL.x * resMultiplier.x + resOffsetX;
-			y = m_workerUL.y * resMultiplier.y;
+			y = m_workerUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 
@@ -513,12 +514,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_optionsUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_optionsUL.y * resMultiplier.y - parY;
+			y = m_optionsUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_optionsUL.x * resMultiplier.x + resOffsetX;
-			y = m_optionsUL.y * resMultiplier.y;
+			y = m_optionsUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_optionsLR.x - m_optionsUL.x)*resMultiplier.x+ COMMAND_BAR_SIZE_OFFSET,(m_optionsLR.y - m_optionsUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
@@ -538,12 +539,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_beaconUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_beaconUL.y * resMultiplier.y - parY;
+			y = m_beaconUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_beaconUL.x * resMultiplier.x + resOffsetX;
-			y = m_beaconUL.y * resMultiplier.y;
+			y = m_beaconUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_beaconLR.x - m_beaconUL.x)*resMultiplier.x+ COMMAND_BAR_SIZE_OFFSET,(m_beaconLR.y - m_beaconUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
@@ -560,12 +561,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_moneyUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_moneyUL.y * resMultiplier.y - parY;
+			y = m_moneyUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_moneyUL.x * resMultiplier.x + resOffsetX;
-			y = m_moneyUL.y * resMultiplier.y;
+			y = m_moneyUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_moneyLR.x - m_moneyUL.x)*resMultiplier.x+ COMMAND_BAR_SIZE_OFFSET,(m_moneyLR.y - m_moneyUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
@@ -582,12 +583,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_powerBarUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_powerBarUL.y * resMultiplier.y - parY;
+			y = m_powerBarUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_powerBarUL.x * resMultiplier.x + resOffsetX;
-			y = m_powerBarUL.y * resMultiplier.y;
+			y = m_powerBarUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_powerBarLR.x - m_powerBarUL.x)*resMultiplier.x+ COMMAND_BAR_SIZE_OFFSET,(m_powerBarLR.y - m_powerBarUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
@@ -610,12 +611,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_generalUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_generalUL.y * resMultiplier.y - parY;
+			y = m_generalUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_generalUL.x * resMultiplier.x + resOffsetX;
-			y = m_generalUL.y * resMultiplier.y;
+			y = m_generalUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_generalLR.x - m_generalUL.x)*resMultiplier.x+ COMMAND_BAR_SIZE_OFFSET,(m_generalLR.y - m_generalUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
@@ -636,12 +637,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_minMaxUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_minMaxUL.y * resMultiplier.y - parY;
+			y = m_minMaxUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_minMaxUL.x * resMultiplier.x + resOffsetX;
-			y = m_minMaxUL.y * resMultiplier.y;
+			y = m_minMaxUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_minMaxLR.x - m_minMaxUL.x)*resMultiplier.x + COMMAND_BAR_SIZE_OFFSET,(m_minMaxLR.y - m_minMaxUL.y)*resMultiplier.y + COMMAND_BAR_SIZE_OFFSET);
@@ -660,12 +661,12 @@ void ControlBarScheme::init()
 			Int parX, parY;
 			parent->winGetScreenPosition(&parX, &parY);
 			x = m_uAttackUL.x * resMultiplier.x + resOffsetX - parX;
-			y = m_uAttackUL.y * resMultiplier.y - parY;
+			y = m_uAttackUL.y * resMultiplier.y + resOffsetY - parY;
 		}
 		else
 		{
 			x = m_uAttackUL.x * resMultiplier.x + resOffsetX;
-			y = m_uAttackUL.y * resMultiplier.y;
+			y = m_uAttackUL.y * resMultiplier.y + resOffsetY;
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_uAttackLR.x - m_uAttackUL.x)*resMultiplier.x+ COMMAND_BAR_SIZE_OFFSET,(m_uAttackLR.y - m_uAttackUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
@@ -840,6 +841,7 @@ ControlBarSchemeManager::ControlBarSchemeManager()
 	m_schemeList.clear();
 	m_multiplier.x = m_multiplier.y = 1;
 	m_offsetX = 0.0f;
+	m_offsetY = 0.0f;
 }
 
 //
@@ -1064,7 +1066,7 @@ void ControlBarSchemeManager::setControlBarScheme(AsciiString schemeName)
 		// GZHO @feature Uniform scale and centered on wide displays.
 		{
 			Real uniformScale;
-			if (getAnchoredUILayoutTransform(tempScheme->m_ScreenCreationRes.x, tempScheme->m_ScreenCreationRes.y, &uniformScale, &m_offsetX))
+			if (getAnchoredUILayoutTransform(tempScheme->m_ScreenCreationRes.x, tempScheme->m_ScreenCreationRes.y, &uniformScale, &m_offsetX, &m_offsetY))
 				m_multiplier.x = m_multiplier.y = uniformScale;
 		}
 		m_currentScheme = tempScheme;
@@ -1093,6 +1095,7 @@ void ControlBarSchemeManager::drawForeground( ICoord2D offset )
 	if(m_currentScheme)
 	{
 		offset.x += (Int)m_offsetX; // GZHO
+		offset.y += (Int)m_offsetY;
 		m_currentScheme->drawForeground( m_multiplier, offset);
 	}
 }
@@ -1102,6 +1105,7 @@ void ControlBarSchemeManager::drawBackground( ICoord2D offset )
 	if(m_currentScheme)
 	{
 		offset.x += (Int)m_offsetX; // GZHO
+		offset.y += (Int)m_offsetY;
 		m_currentScheme->drawBackground( m_multiplier, offset );
 	}
 }
@@ -1158,7 +1162,7 @@ void ControlBarSchemeManager::setControlBarSchemeByPlayerTemplate( const PlayerT
 		// GZHO @feature Uniform scale and centered on wide displays.
 		{
 			Real uniformScale;
-			if (getAnchoredUILayoutTransform(tempScheme->m_ScreenCreationRes.x, tempScheme->m_ScreenCreationRes.y, &uniformScale, &m_offsetX))
+			if (getAnchoredUILayoutTransform(tempScheme->m_ScreenCreationRes.x, tempScheme->m_ScreenCreationRes.y, &uniformScale, &m_offsetX, &m_offsetY))
 				m_multiplier.x = m_multiplier.y = uniformScale;
 		}
 		m_currentScheme = tempScheme;
@@ -1232,7 +1236,7 @@ void ControlBarSchemeManager::setControlBarSchemeByPlayer(Player *p)
 		// GZHO @feature Uniform scale and centered on wide displays.
 		{
 			Real uniformScale;
-			if (getAnchoredUILayoutTransform(tempScheme->m_ScreenCreationRes.x, tempScheme->m_ScreenCreationRes.y, &uniformScale, &m_offsetX))
+			if (getAnchoredUILayoutTransform(tempScheme->m_ScreenCreationRes.x, tempScheme->m_ScreenCreationRes.y, &uniformScale, &m_offsetX, &m_offsetY))
 				m_multiplier.x = m_multiplier.y = uniformScale;
 		}
 		m_currentScheme = tempScheme;

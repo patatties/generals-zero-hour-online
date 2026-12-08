@@ -975,3 +975,19 @@ Real OptionPreferences::getMaxViewAspectRatio() const
 
 	return ratio;
 }
+
+// GZHO @feature UI scale in percent of the full screen height scale.
+Real OptionPreferences::getUIScale() const
+{
+	OptionPreferences::const_iterator it = find("UIScale");
+	if (it == end())
+		return 0.8f;
+
+	Int percent = atoi(it->second.str());
+	if (percent < 50)
+		percent = 50;
+	if (percent > 100)
+		percent = 100;
+
+	return percent / 100.0f;
+}
