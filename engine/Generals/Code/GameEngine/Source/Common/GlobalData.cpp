@@ -643,6 +643,7 @@ GlobalData::GlobalData()
 	m_groupFormationMove = TRUE;
 	m_autoSkirmishStress = 0;
 	m_stressFormation = FALSE;
+	m_localAvoidance = TRUE;
 	m_windowed = 0;
 	m_xResolution = DEFAULT_DISPLAY_WIDTH;
 	m_yResolution = DEFAULT_DISPLAY_HEIGHT;

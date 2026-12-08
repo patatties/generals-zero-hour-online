@@ -128,7 +128,8 @@ public:
 	Int m_autoSkirmishSeed;
 	Bool m_groupFormationMove;     // ZHO: player move orders for groups use a formation (Options.ini GroupFormationMove)
 	Int m_autoSkirmishStress;
-	Bool m_stressFormation;        // ZHO stress test: the spawned groups use a formation move instead of an attack-move (-stressFormation)      // ZHO stress test: units spawned per AI player at 1 s (0 = off)
+	Bool m_stressFormation;        // ZHO stress test: the spawned groups use a formation move instead of an attack-move (-stressFormation)
+	Bool m_localAvoidance;         // ZHO: blocked units sidestep / ask idle allies to make way (off only with -noLocalAvoidance)
 	Bool m_background; // ZHO -background: test mode that never takes focus, has no audio and runs next to other instances
 
 	Bool m_windowed;

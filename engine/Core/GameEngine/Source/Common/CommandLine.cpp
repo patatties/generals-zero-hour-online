@@ -469,6 +469,14 @@ Int parseStressFormation(char *args[], int num)
 	return 1;
 }
 
+// ZHO -noLocalAvoidance: bench A/B only (changes the simulation, so never in a multiplayer game): blocked units
+// stop and repath as before instead of sidestepping and asking idle allies to make way.
+Int parseNoLocalAvoidance(char *args[], int num)
+{
+	TheWritableGlobalData->m_localAvoidance = FALSE;
+	return 1;
+}
+
 // ZHO -autoSkirmishStress <units per AI player>: pathfinding stress test. One second into the game every AI
 // player gets this many extra units next to its command center, sent as one group with an attack-move to the
 // command center across the map. Goes through a recorded message, so the replay reproduces it by itself.
@@ -1283,6 +1291,7 @@ static CommandLineParam paramsForStartup[] =
 	{ "-autoSkirmishSeed", parseAutoSkirmishSeed },
 	{ "-autoSkirmishStress", parseAutoSkirmishStress },
 	{ "-stressFormation", parseStressFormation },
+	{ "-noLocalAvoidance", parseNoLocalAvoidance },
 
 	// ZHO: unattended LAN match for network tests, see GameNetwork/NetTest.h and mod\test\lan-test.ps1.
 	{ "-netTest", NetTest_ParseRole },
