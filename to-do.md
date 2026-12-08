@@ -34,6 +34,8 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 
 ## Quality of life
 - [ ] Modern resolutions + high fps: check what the engine already has, make it the default
+- [x] Multiplayer screen (AoE2-DE style): Online/LAN switch, server browser with sort/filters/ping, Steam friends panel, friends-only hosting
+- [ ] Multiplayer interface: game setup screen (ready/start) in the same modern style
 - [x] Anchored UI scaling for menus and control bar (branch `feat/ui-anchored-scaling`), needs a visual check on 16:9 and 21:9
 - [ ] UI scale 80% (`UIScale`, branch `feat/ui-scale`): visual check of menus, lobby and control bar on 1280x720, 1920x1080 and 21:9; prelauncher slider for `UIScale`
 - [x] High fps: render rate decoupled from game speed, units/turrets interpolated between logic frames (branch `feat/render-60fps`)
@@ -42,7 +44,6 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 - [x] Interpolate health bars, ammo/container pips and captions with the drawn position (selection decals still to check)
 - [ ] Options menu: max render fps, borderless/vsync; ship DXVK as optional d3d8.dll
 - [ ] Higher resolution control bar textures
-- [ ] Multiplayer interface: lobby, player list, ready/start, chat
 - [ ] Steam: build and test online play on Windows with two Steam accounts (code in `docs/steam.md`)
 - [ ] Steam: launch option or helper so a Steam "Join game" starts our exe when it is not running on the `NetSocket` interface
 

@@ -606,7 +606,10 @@ void LANAPI::OnGameList( LANGameInfo *gameList )
 
 	if (m_inLobby)
 	{
-		LANDisplayGameList(listboxGames, gameList);
+		if (TheLANGameListDisplayHook)
+			TheLANGameListDisplayHook(listboxGames, gameList);
+		else
+			LANDisplayGameList(listboxGames, gameList);
 	}
 }
 

@@ -196,6 +196,8 @@ void LANGameInfo::resetAccepted()
 // Misc game-related functionality --------------------
 
 
+LANGameListDisplayFunc TheLANGameListDisplayHook = nullptr;
+
 void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList )
 {
 	LANGameInfo *selectedPtr = nullptr;

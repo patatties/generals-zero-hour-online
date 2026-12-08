@@ -30,6 +30,8 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Lib/ZhoLog.h"
+
 #include "gamespy/ghttp/ghttp.h"
 
 #include "Common/GameEngine.h"
@@ -322,6 +324,7 @@ static void doGameStart()
 
 static void shutdownComplete( WindowLayout *layout )
 {
+	ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: shutdown complete"));
 	isShuttingDown = FALSE;
 
 	// hide the layout
@@ -481,17 +484,23 @@ static Bool showSteamUnavailable()
 //-------------------------------------------------------------------------------------------------
 /** Mod: a Steam "Join game" arrived while we are in the main menu: open Online straight away. */
 //-------------------------------------------------------------------------------------------------
+static Bool steamJoinPushed = FALSE;	// reset by MainMenuInit
 static void checkSteamPendingJoin()
 {
-	if (TheSteam == nullptr || TheSteam->getPendingJoin() == 0 || buttonPushed || dontAllowTransitions)
+	// Own flag, not buttonPushed: MainMenuShutdown -> CancelPatchCheckCallback -> HandleCanceledDownload clears
+	// buttonPushed, so the push repeated every frame and restarted the menu's exit animation forever.
+	if (TheSteam == nullptr || TheSteam->getPendingJoin() == 0 || steamJoinPushed || buttonPushed || dontAllowTransitions)
 		return;
 	if (!TheSteam->isAvailable())
 	{
+		ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: Steam join dropped, Steam not available"));
 		TheSteam->clearPendingJoin();
 		return;
 	}
+	// Like the network test: open the lobby straight away, without the menu's button transitions.
+	ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: Steam join of %u, opening Online", TheSteam->getPendingJoin()));
 	buttonPushed = TRUE;
-	dontAllowTransitions = TRUE;
+	steamJoinPushed = TRUE;
 	SteamLAN_SetActive(TRUE);
 	TheShell->push( "Menus/LanLobbyMenu.wnd" );
 }
@@ -501,8 +510,10 @@ static void checkSteamPendingJoin()
 //-------------------------------------------------------------------------------------------------
 void MainMenuInit( WindowLayout *layout, void *userData )
 {
+	ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: init"));
 	// Mod: back in the main menu means out of Online (Steam) play.
 	SteamLAN_SetActive(FALSE);
+	steamJoinPushed = FALSE;
 
 	TheWritableGlobalData->m_breakTheMovie = FALSE;
 
@@ -898,7 +909,10 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	// ZHO: unattended network test goes straight to the LAN lobby.
 	if (!justEntered && !dontAllowTransitions && NetTest_IsActive())
 		NetTest_MainMenuUpdate();
-	checkSteamPendingJoin();
+	// A Steam join or invite waits until the menu is up (pushing a screen during its first frames
+	// left the shell with neither the main menu nor the lobby).
+	if (!justEntered && !dontAllowTransitions)
+		checkSteamPendingJoin();
 
 	if(showLogo && dontAllowTransitions == FALSE)
 	{

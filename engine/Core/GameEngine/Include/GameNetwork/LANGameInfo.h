@@ -170,7 +170,10 @@ private:
 	Bool m_isDirectConnect;															///< Is this game a direct connect game, or a LAN game?
 };
 
-void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList );	///< Displays the list of games in a listbox, preserving selections
+void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList );
+/// Mod: a menu can show the game list its own way (the multiplayer browser). nullptr = LANDisplayGameList.
+typedef void (*LANGameListDisplayFunc)( GameWindow *gameListbox, LANGameInfo *gameList );
+extern LANGameListDisplayFunc TheLANGameListDisplayHook;	///< Displays the list of games in a listbox, preserving selections
 void LANEnableStartButton(Bool enabled);
 
 void LANDisplaySlotList();		///< Displays the slot list according to TheLANGameInfo
