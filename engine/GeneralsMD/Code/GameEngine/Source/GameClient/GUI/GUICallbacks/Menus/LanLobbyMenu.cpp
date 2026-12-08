@@ -391,7 +391,7 @@ static void initSteamLobby()
 	if (TheSteam->isInRoom())
 	{
 		UnicodeString text;
-		text.format(L"Online via Steam: %d players in the lobby.", TheSteam->getRoomMemberCount());
+		{ Int n = TheSteam->getRoomMemberCount(); text.format(L"Online via Steam: %d %ls in the lobby.", n, n == 1 ? L"player" : L"players"); }
 		steamChat(text.str());
 	}
 	else
@@ -408,7 +408,7 @@ static void updateSteamLobby()
 	if (TheSteam->consumeRoomEntered())
 	{
 		UnicodeString text;
-		text.format(L"Connected. %d players in the lobby.", TheSteam->getRoomMemberCount());
+		{ Int n = TheSteam->getRoomMemberCount(); text.format(L"Connected. %d %ls in the lobby.", n, n == 1 ? L"player" : L"players"); }
 		steamChat(text.str());
 		// Introduce ourselves to the room and ask who is hosting what.
 		TheLAN->RequestSetName(TheLAN->GetMyName());
@@ -1152,7 +1152,7 @@ static void mpApplySource()
 	if (mpTitle)
 		GadgetStaticTextSetText(mpTitle, steam ? UnicodeString(L"MULTIPLAYER - ONLINE") : UnicodeString(L"MULTIPLAYER - LAN"));
 	if (buttonDirectConnect)
-		GadgetButtonSetText(buttonDirectConnect, steam ? UnicodeString(L"Invite Friend") : mpDirectConnectText);
+		GadgetButtonSetText(buttonDirectConnect, steam ? UnicodeString(L"INVITE FRIEND") : mpDirectConnectText);
 
 	mpUpdateLobbyTab();
 	mpRefreshFriends();
