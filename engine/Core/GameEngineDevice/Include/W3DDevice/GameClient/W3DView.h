@@ -319,6 +319,7 @@ private:
 	Bool isWithinCameraAreaConstraints() const;
 	Bool isWithinCameraHeightConstraints() const;
 	virtual void setUserControlled(Bool value) override;
+	void updateViewPlane(); ///< GZHO Hor+ fov for the user camera, retail fov for scripted cameras
 	Bool hasScriptedState(ScriptedState state) const;
 	void addScriptedState(ScriptedState state);
 	void removeScriptedState(ScriptedState state);

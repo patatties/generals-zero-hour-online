@@ -447,7 +447,7 @@ static void initLabelVersion()
 		GameFont *font = TheWindowManager->winFindFont( "Arial", 10, FALSE );
 		GameWindow *label = TheWindowManager->gogoGadgetStaticText( parentMainMenu,
 			WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT | WIN_STATUS_NO_FOCUS,
-			6, height - 18, 420, 16, &instData, &textData, font, TRUE );
+			6, height - 18, 420, 16, &instData, &textData, font, FALSE ); // no default look: that is a red box
 		if (label)
 		{
 			label->winSetEnabledTextColors( GameMakeColor( 190, 190, 190, 255 ), GameMakeColor( 0, 0, 0, 255 ) );

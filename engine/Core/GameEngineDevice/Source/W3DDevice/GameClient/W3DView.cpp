@@ -233,17 +233,7 @@ void W3DView::setWidth(Int width)
  	vMax.X=(Real)(m_originX+width)/(Real)TheDisplay->getWidth();
  	m_3DCamera->Set_Viewport(vMin,vMax);
 
-	//we want to maintain the same scale, so we'll need to adjust the fov.
-	//default W3D fov for full-screen is 50 degrees.
-	// GZHO @feature Hor+ field of view. The 50 degree horizontal fov was made for 4:3. Wider displays keep
-	// the 4:3 vertical view and see more at the sides, up to the MaxViewAspectRatio option (default 16:9,
-	// so wider screens get no extra view in multiplayer by default).
-	static const Real s_maxViewAspectRatio = OptionPreferences().getMaxViewAspectRatio();
-	const Real baseAspectRatio = 4.0f / 3.0f;
-	Real viewAspectRatio = (Real)TheDisplay->getWidth() / (Real)TheDisplay->getHeight();
-	viewAspectRatio = max(baseAspectRatio, min(viewAspectRatio, s_maxViewAspectRatio));
-	const Real fullScreenHorizontalFov = 2.0f * atanf(tanf(DEG_TO_RADF(50.0f) * 0.5f) * viewAspectRatio / baseAspectRatio);
-	m_3DCamera->Set_View_Plane((Real)width/(Real)TheDisplay->getWidth()*fullScreenHorizontalFov,-1);
+	updateViewPlane();
 
 	m_cameraAreaConstraintsValid = false;
 	m_recalcCamera = true;
@@ -827,6 +817,30 @@ void W3DView::updateCameraClipPlanes(const Matrix3D &transform)
 	}
 
 	m_3DCamera->Set_Clip_Planes(NearZ, farZ);
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DView::updateViewPlane()
+{
+	if (m_3DCamera == nullptr)
+		return;
+
+	//we want to maintain the same scale, so we'll need to adjust the fov.
+	//default W3D fov for full-screen is 50 degrees.
+	// GZHO @feature Hor+ field of view. The 50 degree horizontal fov was made for 4:3. Wider displays keep
+	// the 4:3 vertical view and see more at the sides, up to the MaxViewAspectRatio option (default 16:9,
+	// so wider screens get no extra view in multiplayer by default).
+	// Scripted cameras (shell map, cinematics) keep the retail 50 degrees: they were framed for it, and
+	// the wider view showed the black area past the edge of the shell map.
+	static const Real s_maxViewAspectRatio = OptionPreferences().getMaxViewAspectRatio();
+	const Real baseAspectRatio = 4.0f / 3.0f;
+	Real viewAspectRatio = (Real)TheDisplay->getWidth() / (Real)TheDisplay->getHeight();
+	viewAspectRatio = max(baseAspectRatio, min(viewAspectRatio, s_maxViewAspectRatio));
+	if (!m_isUserControlled)
+		viewAspectRatio = baseAspectRatio;
+	const Real fullScreenHorizontalFov = 2.0f * atanf(tanf(DEG_TO_RADF(50.0f) * 0.5f) * viewAspectRatio / baseAspectRatio);
+	m_3DCamera->Set_View_Plane((Real)getWidth()/(Real)TheDisplay->getWidth()*fullScreenHorizontalFov,-1);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3399,6 +3413,10 @@ void W3DView::setUserControlled(Bool value)
 	if (m_isUserControlled != value)
 	{
 		m_isUserControlled = value;
+		updateViewPlane(); // GZHO Hor+ only for the user camera
+		m_cameraAreaConstraintsValid = false;
+		m_recalcCamera = true;
+		m_lastScreenToTerrainValid = false;
 #if PRESERVE_RETAIL_SCRIPTED_CAMERA
 		m_zoom = getDesiredZoom(m_pos.x, m_pos.y);
 #endif
