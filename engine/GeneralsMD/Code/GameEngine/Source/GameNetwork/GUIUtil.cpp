@@ -204,9 +204,10 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 	Bool wasObserver = (GadgetComboBoxGetLength(comboArray[comboBox]) == 1);
 	GadgetComboBoxReset(comboArray[comboBox]);
 
+	// ZHO: the random colour reads "Random" (like the side list), not the vanilla "???" that looks like a missing text
 	MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(PLAYERTEMPLATE_RANDOM);
 	Int newIndex = GadgetComboBoxAddEntry(comboArray[comboBox],
-		(isObserver)?TheGameText->fetch("GUI:None"):TheGameText->fetch("GUI:???"), def->getColor());
+		(isObserver)?TheGameText->fetch("GUI:None"):TheGameText->fetch("GUI:Random"), def->getColor());
 	GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)-1);
 
 	if (isObserver)
@@ -238,6 +239,7 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 
 	GadgetComboBoxReset(comboArray[comboBox]);
 
+	// ZHO: the random colour reads "Random" (like the side list), not the vanilla "???" that looks like a missing text
 	MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(PLAYERTEMPLATE_RANDOM);
 	Int newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], TheGameText->fetch("GUI:Random"), def->getColor());
 	GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)PLAYERTEMPLATE_RANDOM);
@@ -298,6 +300,7 @@ void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGa
 
 	GadgetComboBoxReset(comboArray[comboBox]);
 
+	// ZHO: the random colour reads "Random" (like the side list), not the vanilla "???" that looks like a missing text
 	MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(PLAYERTEMPLATE_RANDOM);
 	Int newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], TheGameText->fetch("Team:0"), def->getColor());
 	GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)-1);

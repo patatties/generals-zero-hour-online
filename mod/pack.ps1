@@ -14,6 +14,8 @@ param(
     [string]$GameDir = '',
     [string]$SteamDir = '',
     [string]$Out = '',
+    [string]$HdTexDir = '',
+    [switch]$NoHdTextures,
     [switch]$ExtractAll
 )
 $ErrorActionPreference = 'Stop'
@@ -81,9 +83,20 @@ function Add-Tree([int]$flags, [string]$dir, [string]$prefix, [string[]]$exclude
 Add-File ($F_EXTRACT -bor $F_MOD) $gameExe 'generalszh.exe'
 Get-ChildItem $GameDir -Filter *.dll -File -ErrorAction SilentlyContinue | ForEach-Object { Add-File ($F_EXTRACT -bor $F_MOD) $_.FullName $_.Name }
 
+# our explosion effects (mod/fx): extra INI (Data\INI\FXList\, Data\INI\ParticleSystem\) and the particle
+# textures make-textures.ps1 generates. All our own, so they go into the update pak too.
+$fxArt = Join-Path $repo 'build\fx-art'
+& (Join-Path $PSScriptRoot 'fx\make-textures.ps1') -Out $fxArt | Out-Null
+Add-Tree $F_MOD (Join-Path $PSScriptRoot 'fx\Data') 'Data\'
+Add-Tree $F_MOD $fxArt ''
+
 # EA's programs and the files the game opens with Windows calls (not through its file system): as files
 foreach ($f in 'mss32.dll', 'binkw32.dll', 'Install_Final.bmp') { Add-File $F_EXTRACT (Join-Path $SteamDir $f) $f }
 Add-Tree $F_EXTRACT (Join-Path $SteamDir 'MSS') 'MSS\'
+# Valve's steam_api.dll from the Steam install: Online play (engine GameNetwork/Steam) loads it from next to
+# the game exe, i.e. the run folder. Optional: without it Online says Steam is unavailable and LAN still works.
+$steamApi = Join-Path $SteamDir 'steam_api.dll'
+if (Test-Path $steamApi) { Add-File $F_EXTRACT $steamApi 'steam_api.dll' } else { Write-Warning "steam_api.dll not found in ${SteamDir}: Online (Steam) will not work" }
 
 # EA's data: read from the exe by the game (engine ZhoPak.cpp)
 $dataFlags = if ($ExtractAll) { $F_EXTRACT } else { 0 }
@@ -117,6 +130,26 @@ Add-Tree $dataFlags (Join-Path $repo 'build\bundled-art') ''
 $mapSources = Join-Path $repo 'build\map-sources\maps.sources'
 if (Test-Path $mapSources) { Add-File $F_MOD $mapSources 'BundledMaps\maps.sources' }
 else { Write-Warning "no $mapSources (run mod\maps\fetch-maps.ps1): exes that update themselves will not download new maps" }
+
+# HD textures (mod/hdtex/build-hdtex.ps1, outside the repo): EA's textures upscaled, as HDTextures\Art\Textures\x.dds.zl.
+# The game uses them unless the pre-launcher's switch is off (ZHO_HDTEX=0, engine ZhoPak.cpp).
+if (-not $HdTexDir) { $HdTexDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\out' }
+$hdFirst = $lines.Count
+if (-not $NoHdTextures -and -not $ExtractAll -and (Test-Path (Join-Path $HdTexDir 'HDTextures'))) {
+    Add-Tree 0 (Join-Path $HdTexDir 'HDTextures') 'HDTextures\'
+    "HD textures: $($lines.Count - $hdFirst) from $HdTexDir"
+} elseif (-not $NoHdTextures) { Write-Warning "no HD textures in $HdTexDir (mod\hdtex\build-hdtex.ps1): packed without" }
+
+# Windows does not start an exe file of 4 GB or more ("not a valid application for this OS platform"): leave the
+# HD textures out rather than build an exe that does not run
+$limit = 4294967295 - 64MB   # room for the launcher stub and the pak's tables
+$total = (Get-Item $launcher).Length
+foreach ($l in $lines) { $total += (Get-Item -LiteralPath $l.Split("`t")[1]).Length }
+if ($total -gt $limit -and $lines.Count -gt $hdFirst) {
+    Write-Warning ("the exe would be {0:N0} MB, over Windows' 4 GB limit: packed WITHOUT the HD textures" -f ($total / 1MB))
+    $lines.RemoveRange($hdFirst, $lines.Count - $hdFirst)
+} elseif ($total -gt $limit) { throw ("the exe would be {0:N0} MB: Windows does not run an exe of 4 GB or more" -f ($total / 1MB)) }
+"exe about {0:N0} MB" -f ($total / 1MB)
 
 $list = Join-Path $Out 'generals.list'
 [IO.File]::WriteAllLines($list, $lines)

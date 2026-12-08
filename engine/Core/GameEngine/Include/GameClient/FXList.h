@@ -72,8 +72,14 @@ class FXNugget : public MemoryPoolObject
 	MEMORY_POOL_GLUE_ABC(FXNugget)
 public:
 
-	FXNugget() { }
+	FXNugget() : m_zhoMinQuality(0) { }
 	//virtual ~FXNugget() { }
+
+	/// Zero Hour Online: the lowest FX quality (FXList::ZHO_FX_*) this nugget plays at. 0 = always (EA's own
+	/// nuggets); nuggets from an FXListExtend block get the block's quality. Purely visual: FXLists only make
+	/// client-side effects (they already differ per player through the shroud), so skipping a nugget never
+	/// touches the simulation.
+	UnsignedByte m_zhoMinQuality;
 
 	/**
 		The main guts of the system: actually perform the sound and/or video effects
@@ -135,8 +141,24 @@ public:
 	*/
 	void addFXNugget(FXNugget *fxn)
 	{
+		fxn->m_zhoMinQuality = s_zhoParseQuality;
 		m_nuggets.push_back(fxn);
 	}
+
+	/// Zero Hour Online FX quality (Options.ini FXQuality = Classic|High|Ultra; env ZHO_FX_QUALITY=0|1|2 wins).
+	/// Local to this PC: every player loads the same INI (same INI CRC); the quality only decides at run time
+	/// which of our extra nuggets play.
+	enum
+	{
+		ZHO_FX_CLASSIC = 0,   ///< EA's effects only, exactly as before
+		ZHO_FX_HIGH = 1,      ///< + our extra explosion layers (default)
+		ZHO_FX_ULTRA = 2      ///< + the heaviest layers (long smoke columns, more debris)
+	};
+	static Int getZhoQuality() { return s_zhoQuality; }   ///< as the player chose it
+	static void setZhoQuality(Int q);
+	static Int getZhoEffectiveQuality();                 ///< lowered while the game is under load
+	static UnsignedByte s_zhoParseQuality;               ///< quality of the FXListExtend block being parsed
+	static void zhoDemoTick();                           ///< test aid (env ZHO_FX_DEMO), once per client frame
 
 	/// inline convenience method to avoid having to check for null.
 	inline static void doFXPos(const FXList* fx, const Coord3D *primary, const Matrix3D* primaryMtx = nullptr, const Real primarySpeed = 0.0f, const Coord3D *secondary = nullptr, const Real overrideRadius = 0.0f)
@@ -180,6 +202,8 @@ private:
 
 	FXNuggetList m_nuggets;
 
+	static Int s_zhoQuality;
+
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -194,7 +218,7 @@ public:
 	FXListStore();
 	virtual ~FXListStore() override;
 
-	virtual void init() override { }
+	virtual void init() override;
 	virtual void reset() override { }
 	virtual void update() override { }
 
@@ -205,6 +229,10 @@ public:
 	const FXList *findFXList( const char* name ) const;
 
 	static void parseFXListDefinition(INI* ini);
+
+	/** Zero Hour Online: "FXListExtend <name> [HIGH|ULTRA]" adds nuggets to an existing FXList (EA's own
+		nuggets stay), so our INI holds only our additions. They play from that quality up. */
+	static void parseFXListExtendDefinition(INI* ini);
 
 private:
 

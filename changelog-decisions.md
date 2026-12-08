@@ -6,6 +6,26 @@
   in and out as before. Same for every player (no option), so multiplayer stays fair. The user camera always
   uses the larger terrain draw area so no terrain edge shows when zoomed out. Scripted cameras are unchanged.
 
+## 2026-12-08
+- HD textures (Peter: "textures een stuk mooier, van assets, terrain, alles"): mod/hdtex/build-hdtex.ps1 takes
+  every texture of the local Zero Hour install (Art\Textures + Data\<lang>\Art\Textures; Zero Hour's archives over
+  Generals'), scales it 2x (to at most 2048) and writes DXT1/DXT5 DDS with full mipmaps (own encoder in
+  mod/hdtex/HdTex.cs, C# 5, compiled with the .NET Framework's csc). Upscaler: Real-ESRGAN ncnn-vulkan (x4plus,
+  GPU) when -Upscaler points at it, else Lanczos-3 + light sharpen. The colour is upscaled with wrap padding (no
+  seams on tiling textures); alpha with Lanczos, cut-outs kept hard. Output outside the repo and outside OneDrive
+  (%USERPROFILE%\GeneralsBuild\hdtex): upscaled EA art never goes to GitHub.
+- In the exe as HDTextures\Art\Textures\x.dds.zl (CompressionManager zlib, "ZL9"): uncompressed the set is
+  ~1.5 GB and Windows refuses to start an exe of 4 GB or more (tested: 3.9 GB runs, 4.1 GB "not a valid
+  application"). pack.ps1 leaves the HD textures out, with a warning, when the exe would cross that line.
+- Engine ZhoPak.cpp: at start every HDTextures\... entry also answers to its normal name (.zl unpacked on
+  open), unless ZHO_HDTEX=0 (pre-launcher switch "HD textures", Launcher.ini HDTextures=1, done by the
+  pre-launcher thread). A loose .dds wins over the .big and over the .tga, so nothing else changes in the engine;
+  MappedImage UVs come from the INI sizes, so 2x UI pages work too. Bundled-map art keeps its own textures.
+- generalszh.exe is now large-address-aware (4 GB on 64-bit Windows, as the community 4GB patch): D3D8 keeps a
+  system-memory copy of each managed texture, and 2x textures take four times as much.
+- Not yet: terrain. Terrain tiles are 64 px fixed in the engine (TILE_PIXEL_EXTENT, TileData, the 2048 atlas);
+  HD terrain needs that made variable (follow-up).
+
 ## 2026-12-07 (UI scaling)
 - Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
   scale uniformly with the display height. Top level windows anchor left/center/right by their position,
@@ -134,3 +154,9 @@
   turning off `RETAIL_COMPATIBLE_*` (fixes, GameMath, new pathfinder). Verified: exe not large-address-aware;
   EA's `steam_api.dll` in the game folder exports the lobby/P2P/invite functions; Generals Online's client
   is public GPL-3 and has a Steam-networking transport to learn from.
+- Explosion effects (2026-12-08, `mod/fx`): extra layers on EA's explosion FXLists via a new INI block
+  `FXListExtend` (no copies of EA INI), own generated textures, setting `Options.ini FXQuality`
+  Classic/High/Ultra. Lockstep-safe because FXLists are client-only (they already differ per player via
+  the shroud) and the quality is a run-time filter: every player loads the same INI, so the INI CRC matches.
+  Our layers drop first near the particle cap or at low dynamic LOD. Hard edges where big smoke billboards
+  meet the ground are EA's too (no soft particles in the D3D8 renderer); a possible later renderer job.
