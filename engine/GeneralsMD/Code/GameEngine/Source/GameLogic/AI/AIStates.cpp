@@ -28,6 +28,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 
+#include "Common/TickProfile.h"
 #include "Common/ActionManager.h"
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/CRCDebug.h"
@@ -1827,6 +1828,8 @@ StateReturnType AIInternalMoveToState::update()
 		forceRecompute = true;
 		blocked = true;
 		m_blockedRepathTimestamp = TheGameLogic->getFrame();
+		if (TickProfile::s_enabled)
+			TickProfile::addCount(TickProfile::CNT_BLOCKED_REPATH, 1);
 		// Intense debug logging jba.
 		//DEBUG_LOG(("Info - Blocked - recomputing."));
 	}

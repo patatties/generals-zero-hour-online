@@ -240,6 +240,11 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_curMaxBlockedSpeed = 0;
 	m_bumpSpeedLimit = FAST_AS_POSSIBLE;
 	m_ignoreCollisionsUntil = 0;
+	m_avoidID = INVALID_ID;
+	m_avoidStart = 0;
+	m_avoidUntil = 0;
+	m_avoidSide = 1;
+	m_shoveFrame = 0;
 	m_queueForPathFrame = 0;
 	m_finalPosition.zero();
 	m_repulsor1 = INVALID_ID;
@@ -1429,6 +1434,83 @@ Bool AIUpdateInterface::needToRotate()
 
 
 //-------------------------------------------------------------------------------------------------
+/**
+ * ZHO @feature Local avoidance: a moving unit blocked by a unit that does not get out of the way steers past it
+ * (doLocomotor aims beside it) for up to a second, instead of stopping and repathing at once.  The side is
+ * chosen once per episode: away from where the blocker stands relative to our heading.  Returns FALSE when the
+ * episode has lasted a second: then the caller falls back to the classic stuck handling (repath).
+ */
+Bool AIUpdateInterface::startSidestep(Object *other)
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_avoidID != other->getID() || now > m_avoidUntil + LOGICFRAMES_PER_SECOND)
+	{
+		m_avoidID = other->getID();
+		m_avoidStart = now;
+		const Coord3D *dir = getObject()->getUnitDirectionVector2D();
+		const Real tx = other->getPosition()->x - getObject()->getPosition()->x;
+		const Real ty = other->getPosition()->y - getObject()->getPosition()->y;
+		const Real cross = dir->x * ty - dir->y * tx;	// > 0: blocker is on our left
+		if (cross > 0.0f)
+			m_avoidSide = -1;
+		else if (cross < 0.0f)
+			m_avoidSide = 1;
+		else
+			m_avoidSide = (getObject()->getID() < other->getID()) ? 1 : -1;
+		if (TickProfile::s_enabled)
+			TickProfile::addCount(TickProfile::CNT_SIDESTEP_START, 1);
+	}
+	if (now > m_avoidStart + LOGICFRAMES_PER_SECOND)
+		return FALSE;
+	m_avoidUntil = now + 2;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** ZHO local avoidance: while sidestepping, aim forward and to the chosen side of the blocker, on a cell we
+ * can stand on (else the other side, which then sticks).  FALSE: not sidestepping, or nowhere to go. */
+Bool AIUpdateInterface::sidestepGoal(const Coord3D &pathGoal, Coord3D &goalPos)
+{
+	if (!TheGlobalData->m_localAvoidance || m_avoidID == INVALID_ID || TheGameLogic->getFrame() > m_avoidUntil)
+		return FALSE;
+	Object *blocker = TheGameLogic->findObjectByID(m_avoidID);
+	if (blocker == nullptr || blocker->isEffectivelyDead())
+	{
+		m_avoidID = INVALID_ID;
+		return FALSE;
+	}
+	Object *obj = getObject();
+	const Coord3D *pos = obj->getPosition();
+	Coord2D fwd;
+	fwd.x = pathGoal.x - pos->x;
+	fwd.y = pathGoal.y - pos->y;
+	if (fwd.length() < 0.5f)
+	{
+		fwd.x = obj->getUnitDirectionVector2D()->x;
+		fwd.y = obj->getUnitDirectionVector2D()->y;
+	}
+	fwd.normalize();
+	Real clear = obj->getGeometryInfo().getBoundingCircleRadius() + blocker->getGeometryInfo().getBoundingCircleRadius();
+	if (clear < PATHFIND_CELL_SIZE_F)
+		clear = PATHFIND_CELL_SIZE_F;
+	const Bool isCrusher = obj->getCrusherLevel() > 0;
+	for (Int attempt = 0; attempt < 2; ++attempt)
+	{
+		Coord3D target;
+		target.x = pos->x + fwd.x * clear - fwd.y * clear * m_avoidSide;
+		target.y = pos->y + fwd.y * clear + fwd.x * clear * m_avoidSide;
+		target.z = pos->z;
+		if (TheAI->pathfinder()->validMovementPosition( isCrusher, obj->getLayer(), m_locomotorSet, &target ))
+		{
+			goalPos = target;
+			return TRUE;
+		}
+		m_avoidSide = -m_avoidSide;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /* Returns TRUE if the physics collide should apply the force.  Normally not.
 Also determines whether objects are blocked, and if so, if they are stuck.  jba.*/
 Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other)
@@ -1513,8 +1595,34 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 				// If we are already pointing in the right direction, we may be stuck.
 				if (!otherMoving)
 				{
+					if (TickProfile::s_enabled)
+						TickProfile::addCount(TickProfile::CNT_BLOCK_STILL, 1);
+					if (TheGlobalData->m_localAvoidance)
+					{
+						// ZHO local avoidance (AoE2 style): an idle unit of our own player makes way (at most once a
+						// second per blocked unit, so a unit that cannot move is not asked every frame) ...
+						const UnsignedInt now = TheGameLogic->getFrame();
+						if (other->getControllingPlayer() == getObject()->getControllingPlayer()
+							&& aiOther->isIdle() && !aiOther->isBusy()
+							&& !other->testStatus( OBJECT_STATUS_IS_USING_ABILITY )
+							&& !other->isDisabledByType( DISABLED_HELD )
+							&& !other->isKindOf( KINDOF_IMMOBILE )
+							&& (m_shoveFrame == 0 || now >= m_shoveFrame + LOGICFRAMES_PER_SECOND))
+						{
+							m_shoveFrame = now;
+							if (TickProfile::s_enabled)
+								TickProfile::addCount(TickProfile::CNT_BLOCK_SHOVE, 1);
+							aiOther->aiMoveAwayFromUnit(getObject(), CMD_FROM_AI);
+							return FALSE;
+						}
+						// ... otherwise steer around it for a moment before giving up and repathing.
+						if (startSidestep(other))
+							return FALSE;
+					}
 					// Intense logging jba
 					// DEBUG_LOG(("Blocked&Stuck !otherMoving"));
+					if (TickProfile::s_enabled)
+						TickProfile::addCount(TickProfile::CNT_BLOCK_STUCK, 1);
 					m_isBlockedAndStuck = TRUE;
 					return FALSE;
 				}
@@ -1525,8 +1633,13 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 					if (!aiOther->needToRotate())
 					{
 						// Deadlocked.
+						if (TickProfile::s_enabled)
+							TickProfile::addCount(TickProfile::CNT_BLOCK_DEADLOCK, 1);
 						if (!hasHigherPathPriority(aiOther))
 						{
+							// ZHO local avoidance: pass beside him first; only if that does not help, get out of his way.
+							if (TheGlobalData->m_localAvoidance && startSidestep(other))
+								return FALSE;
 							// get out of his way.
 							aiMoveAwayFromUnit(aiOther->getObject(), CMD_FROM_AI);
 							//m_isBlockedAndStuck = TRUE;
@@ -2223,7 +2336,12 @@ UpdateSleepTime AIUpdateInterface::doLocomotor()
 						if( speed == FAST_AS_POSSIBLE || speed > myMaxSpeed )
 							speed = myMaxSpeed;
 
-						if (blocked && speed>m_curMaxBlockedSpeed)
+						// ZHO local avoidance: while sidestepping aim beside the blocker and keep moving.
+						const Bool sidestepping = isDoingGroundMovement() && sidestepGoal(goalPos, goalPos);
+						if (sidestepping && TickProfile::s_enabled)
+							TickProfile::addCount(TickProfile::CNT_SIDESTEP_FRAMES, 1);
+
+						if (blocked && !sidestepping && speed>m_curMaxBlockedSpeed)
 						{
 							speed = m_curMaxBlockedSpeed;
 							if (m_bumpSpeedLimit>speed) {

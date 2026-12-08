@@ -92,6 +92,13 @@ namespace TickProfile
 		CNT_HIER_GOAL_OBST,		// ... of all hierarchical failures: goal cell is an obstacle
 		CNT_FIND_HIER_RETRY,	// findPath corridors recovered by aiming the hierarchical pass next to an obstacle goal
 		CNT_FIND_CAPPED,		// findPath searches stopped by the cell budget (caller falls back to findClosestPath)
+		CNT_BLOCK_STILL,		// moving unit blocked by a unit that stands still (collision events)
+		CNT_BLOCK_DEADLOCK,		// moving units blocking each other head-on
+		CNT_BLOCK_STUCK,		// collisions that flag the unit as blocked-and-stuck (it repaths)
+		CNT_BLOCK_SHOVE,		// idle allies asked to make way (local avoidance)
+		CNT_SIDESTEP_START,		// sidestep episodes started (local avoidance)
+		CNT_SIDESTEP_FRAMES,	// unit-frames spent sidestepping
+		CNT_BLOCKED_REPATH,		// move-state repaths because the unit was blocked
 		CNT_COUNT
 	};
 

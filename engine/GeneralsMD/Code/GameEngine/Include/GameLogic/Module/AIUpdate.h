@@ -623,6 +623,8 @@ protected:
 	Bool blockedBy(Object *other); ///< Returns true if we are blocked by "other"
 	Bool needToRotate(); ///< Returns true if we are not pointing in the right direction for movement.
 	Real calculateMaxBlockedSpeed(Object *other) const;
+	Bool startSidestep(Object *other);						///< ZHO local avoidance: steer around 'other' for a while; FALSE once that has not helped
+	Bool sidestepGoal(const Coord3D &pathGoal, Coord3D &goalPos);	///< ZHO: goal beside the blocker while sidestepping
 
 	virtual UpdateSleepTime doLocomotor();	// virtual so subclasses can override
 	void chooseGoodLocomotorFromCurrentSet();
@@ -735,6 +737,12 @@ private:
 	Real				m_curMaxBlockedSpeed;				///< Max speed we can have and not run into blocking things.
 	Real				m_bumpSpeedLimit;						///< Max speed after bumping a unit.
 	UnsignedInt	m_ignoreCollisionsUntil;		///< Timer to cheat if we get stuck.
+	// ZHO local avoidance (transient, like the blocked state above: not saved).
+	ObjectID		m_avoidID;									///< unit we are steering around
+	UnsignedInt	m_avoidStart;								///< frame this sidestep episode began
+	UnsignedInt	m_avoidUntil;								///< sidestep while frame <= this
+	Int					m_avoidSide;								///< +1 pass on the left, -1 on the right
+	UnsignedInt	m_shoveFrame;								///< last frame we asked an idle ally to make way
 	/**
 		If nonzero and >= now, frame when we should queueForPath.
 
