@@ -27,8 +27,9 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $repo = Split-Path (Split-Path $here -Parent) -Parent
 
-# what the generated art depends on: every script here (a different -Size or -Samples is not tracked)
-$srcFiles = Get-ChildItem $here -Recurse -File -Include *.py, *.ps1 | Where-Object { $_.FullName -notmatch '__pycache__' } |
+# what the generated art depends on: the Python scripts and this one (not the test scripts; a different -Size or
+# -Samples is not tracked)
+$srcFiles = Get-ChildItem $here -Recurse -File -Include *.py, build.ps1 | Where-Object { $_.FullName -notmatch '__pycache__' } |
     Sort-Object { $_.FullName.Substring($here.Length).ToLowerInvariant() }
 $srcHash = ($srcFiles | ForEach-Object { $_.FullName.Substring($here.Length).ToLowerInvariant() + ':' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash }) -join "`n"
 $srcHash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($srcHash))).Replace('-', '').ToLowerInvariant()
