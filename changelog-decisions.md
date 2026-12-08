@@ -1,5 +1,16 @@
 # Changelog and decisions
 
+## 2026-12-08 (feedback button)
+- Pre-launcher (Peter: players can always send feedback or bugs, a message AND their logs, to his Discord): a
+  FEEDBACK section with a "Send feedback..." button. Its window takes a message and an optional name; it posts them
+  with launcher.log, game.log, game-prev.log, the crash info and the ini files (newest 3 MB of each, 8 MB in all,
+  under Discord's 10 MB) to a Discord webhook. Mentions are switched off (allowed_mentions), so a message cannot
+  ping the channel; a message over 1500 bytes goes along whole as message.txt.
+- The webhook URL is never in the public repo: mod\tools.ps1 reads it from $env:ZHO_FEEDBACK_WEBHOOK or
+  %USERPROFILE%\GeneralsBuild\feedback-webhook.txt and writes it XOR-masked into a generated zho_feedback.h next to
+  the built tools. Without one there is no button. It does end up inside the released exe (masked, not secret):
+  if the channel gets abused, make a new webhook in Discord and rebuild.
+
 ## 2026-12-08 (pathfinding, plan step 2)
 - Found with new counters: the block-level ("hierarchical") path search of Zero Hour never left the start block.
   processHierarchicalCell skipped every cell without pathfind info, i.e. every cell the search had not touched yet.

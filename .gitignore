@@ -3,3 +3,5 @@
 *.dll
 *.log
 build/
+zho_feedback.h
+feedback-webhook.txt
