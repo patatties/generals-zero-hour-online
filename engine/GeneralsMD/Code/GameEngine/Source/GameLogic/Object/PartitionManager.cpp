@@ -49,6 +49,7 @@
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/TickProfile.h"
 #include "Common/ActionManager.h"
 #include "Common/DiscreteCircle.h"
 #include "Common/GameEngine.h"
@@ -2896,22 +2897,30 @@ void PartitionManager::update()
 
 			if (updateEm)
 			{
+				TICK_PROFILE(SEC_PART_CELLS);
 				dirty->friend_updateCellsTouched();
 			}
 
 			if (collideEm && !dirty->getObject()->isKindOf(KINDOF_IMMOBILE))
 			{
+				TICK_PROFILE(SEC_PART_COLLIDE);
 				dirty->addPossibleCollisions(&ctList);
 			}
 		}
 
-		ctList.processContactList();
+		{
+			TICK_PROFILE(SEC_PART_CONTACTS);
+			ctList.processContactList();
+		}
 #ifdef INTENSE_DEBUG
 		DEBUG_ASSERTLOG(cc==0,("updated partition info for %d objects",cc));
 #endif
 		TheContactList = nullptr;
 
-		processPendingUndoShroudRevealQueue();
+		{
+			TICK_PROFILE(SEC_PART_SHROUD);
+			processPendingUndoShroudRevealQueue();
+		}
 	}
 
 #if defined(RTS_DEBUG)

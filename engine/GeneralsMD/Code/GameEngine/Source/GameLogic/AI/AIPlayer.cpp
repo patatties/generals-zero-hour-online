@@ -29,6 +29,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/TickProfile.h"
 #include "Common/GameMemory.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -3056,17 +3057,17 @@ void AIPlayer::update()
 {
 	//USE_PERF_TIMER(AIPlayer_update)
 
-	doBaseBuilding();		// See if it's time to build another building.
+	{ TickProfile::NamedScope s("AIPlayer.doBaseBuilding"); doBaseBuilding(); }		// See if it's time to build another building.
 
-	checkReadyTeams(); // See if any teams are ready to start.
+	{ TickProfile::NamedScope s("AIPlayer.checkReadyTeams"); checkReadyTeams(); } // See if any teams are ready to start.
 
-	checkQueuedTeams(); // See if any teams are complete.
+	{ TickProfile::NamedScope s("AIPlayer.checkQueuedTeams"); checkQueuedTeams(); } // See if any teams are complete.
 
-	doTeamBuilding(); // See if it's time to start another team.
+	{ TickProfile::NamedScope s("AIPlayer.doTeamBuilding"); doTeamBuilding(); } // See if it's time to start another team.
 
-	doUpgradesAndSkills(); // See if it's time to build an upgrade or buy a skill.
+	{ TickProfile::NamedScope s("AIPlayer.doUpgradesAndSkills"); doUpgradesAndSkills(); } // See if it's time to build an upgrade or buy a skill.
 
-	updateBridgeRepair(); // Handle any bridge repairs.
+	{ TickProfile::NamedScope s("AIPlayer.updateBridgeRepair"); updateBridgeRepair(); } // Handle any bridge repairs.
 
 }
 

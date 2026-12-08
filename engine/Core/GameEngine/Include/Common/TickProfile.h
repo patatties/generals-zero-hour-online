@@ -46,6 +46,11 @@ namespace TickProfile
 		SEC_PF_BUILD,
 		SEC_PF_OTHER,		// patchPath, getMoveAwayFromPath, findGroundPath
 		SEC_PARTITION,
+		SEC_PART_CELLS,			// part of SEC_PARTITION: moved objects update the cells they touch (shroud, threat, value)
+		SEC_PART_COLLIDE,		// part of SEC_PARTITION: gather possible collisions
+		SEC_PART_CONTACTS,		// part of SEC_PARTITION: collision callbacks
+		SEC_PART_SHROUD,		// part of SEC_PARTITION: pending shroud reveal undo
+		SEC_PLAYERS,			// part of SEC_AI: player and AI player updates
 		SEC_END_OF_FRAME,
 		SEC_COUNT
 	};
@@ -75,6 +80,19 @@ namespace TickProfile
 	void endTick(UnsignedInt frame, float ms);	// a tick over 33 ms adds its split to the spike totals
 	void resetAll();
 	void printAll();	// to stdout, called by ReplaySimulation after each replay
+
+	Int keyFor(const char* name);	// name key for addModuleTime (only call while s_enabled)
+
+	/// Times a named piece of work into the module table (TickModules / TickWorst top items).
+	class NamedScope
+	{
+	public:
+		NamedScope(const char* name) : m_name(name), m_start(s_enabled ? nowTicks() : 0) {}
+		~NamedScope() { if (s_enabled) addModuleTime(keyFor(m_name), nowTicks() - m_start); }
+	private:
+		const char* m_name;
+		long long m_start;
+	};
 
 	class Scope
 	{
