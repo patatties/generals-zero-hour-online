@@ -865,6 +865,7 @@ public:
 #endif
 
 	void groupMoveToPosition( const Coord3D *pos, Bool addWaypoint, CommandSourceType cmdSource );
+	void groupMoveInFormation( const Coord3D *pos, CommandSourceType cmdSource, const Coord3D *lineStart = nullptr, const Coord3D *lineEnd = nullptr );	///< ZHO: move ground units as a compact formation at the slowest speed; with a line: the front row spans it
 	void groupMoveToAndEvacuate( const Coord3D *pos, CommandSourceType cmdSource );			///< move to given position(s)
 	void groupMoveToAndEvacuateAndExit( const Coord3D *pos, CommandSourceType cmdSource );			///< move to given position & unload transport.
 	void groupIdle(CommandSourceType cmdSource);						///< Enter idle state.

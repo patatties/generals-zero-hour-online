@@ -318,12 +318,59 @@ struct TickTimer
 {
 	LARGE_INTEGER freq;
 	std::vector<float> ms;
-	TickTimer() { QueryPerformanceFrequency(&freq); ms.reserve(60 * 60 * LOGICFRAMES_PER_SECOND); }
+	// Thread CPU time per tick (QueryThreadCycleTime): not inflated when other processes compete for the
+	// CPU, so runs on a busy machine stay comparable.  Cycles are turned into ms with a rate calibrated by
+	// spinning (best of 3 x 50 ms).
+	std::vector<float> cpuMs;
+	double cyclesPerMs;
+	TickTimer() : cyclesPerMs(0.0)
+	{
+		QueryPerformanceFrequency(&freq);
+		ms.reserve(60 * 60 * LOGICFRAMES_PER_SECOND);
+		cpuMs.reserve(60 * 60 * LOGICFRAMES_PER_SECOND);
+		for (int k = 0; k < 3; ++k)
+		{
+			LARGE_INTEGER a, b;
+			ULONG64 ca = 0, cb = 0;
+			QueryPerformanceCounter(&a);
+			QueryThreadCycleTime(GetCurrentThread(), &ca);
+			do { QueryPerformanceCounter(&b); } while (double(b.QuadPart - a.QuadPart) * 1000.0 / double(freq.QuadPart) < 50.0);
+			QueryThreadCycleTime(GetCurrentThread(), &cb);
+			const double wallMs = double(b.QuadPart - a.QuadPart) * 1000.0 / double(freq.QuadPart);
+			const double rate = double(cb - ca) / wallMs;
+			if (rate > cyclesPerMs)
+				cyclesPerMs = rate;
+		}
+		if (cyclesPerMs <= 0.0)
+			cyclesPerMs = 1.0;
+	}
+
+	static void printStats(const char* tag, const char* filename, const std::vector<float>& values)
+	{
+		std::vector<float> sorted(values);
+		std::sort(sorted.begin(), sorted.end());
+		double total = 0.0;
+		size_t over33 = 0;
+		for (size_t i = 0; i < values.size(); ++i)
+		{
+			total += values[i];
+			if (values[i] > 1000.0f / LOGICFRAMES_PER_SECOND)
+				++over33;
+		}
+		const size_t n = sorted.size();
+		printf("%s replay=\"%s\" ticks=%u total_ms=%.0f mean_ms=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f max_ms=%.3f over33ms=%u\n",
+			tag, filename, (unsigned)n, total, total / n, sorted[n / 2], sorted[(n * 95) / 100], sorted[(n * 99) / 100], sorted[n - 1], (unsigned)over33);
+	}
 
 	void printSummary(const char* filename)
 	{
 		if (ms.empty())
 			return;
+		if (cpuMs.size() == ms.size())
+		{
+			printStats("TickCpuStats", filename, cpuMs);
+			printf("TickCpuRate mcycles_per_ms=%.1f\n", cyclesPerMs / 1000.0);
+		}
 		std::vector<float> sorted(ms);
 		std::sort(sorted.begin(), sorted.end());
 		double total = 0.0;
@@ -409,12 +456,16 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 				}
 				LARGE_INTEGER tickStart, tickEnd;
 				const UnsignedInt tickFrame = TheGameLogic->getFrame();
+				ULONG64 cyclesStart = 0, cyclesEnd = 0;
 				TickProfile::beginTick();
+				QueryThreadCycleTime(GetCurrentThread(), &cyclesStart);
 				QueryPerformanceCounter(&tickStart);
 				TheGameLogic->UPDATE();
 				QueryPerformanceCounter(&tickEnd);
+				QueryThreadCycleTime(GetCurrentThread(), &cyclesEnd);
 				const float tickMs = static_cast<float>(double(tickEnd.QuadPart - tickStart.QuadPart) * 1000.0 / double(tickTimer.freq.QuadPart));
 				tickTimer.ms.push_back(tickMs);
+				tickTimer.cpuMs.push_back(static_cast<float>(double(cyclesEnd - cyclesStart) / tickTimer.cyclesPerMs));
 				TickProfile::endTick(tickFrame, tickMs);
 				BehaviorStats::sample(tickFrame);
 				if (TheRecorder->sawCRCMismatch())

@@ -933,6 +933,16 @@ Bool OptionPreferences::getFullViewportEnabled() const
 	return stricmp(it->second.str(), "yes") == 0;
 }
 // GZHO @feature Render rate settings.
+static Bool getYesNoPreference(const OptionPreferences& prefs, const char* key, Bool defaultValue);
+
+// ZHO @feature Formation moves (AoE2 style). A move order for a group of ground units lines them up in a compact
+// formation that keeps its place order and moves at the speed of its slowest unit. "GroupFormationMove = no"
+// gives the classic Zero Hour group move.
+Bool OptionPreferences::getGroupFormationMoveEnabled() const
+{
+	return getYesNoPreference(*this, "GroupFormationMove", TRUE);
+}
+
 static Bool getYesNoPreference(const OptionPreferences& prefs, const char* key, Bool defaultValue)
 {
 	OptionPreferences::const_iterator it = prefs.find(key);

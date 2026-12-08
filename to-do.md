@@ -36,6 +36,9 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
   - [ ] Plan steps 1-5 (stalls, two-level pathfinder, group movement, local avoidance, cheaper object updates); lat: mean <5 ms, p99 <10 ms, 0 ticks >33 ms at 1000 units
   - [x] One-off AI player stalls: AI build-spot search spread over ticks (Defcon 6 worst tick 411 -> 14 ms)
   - [x] Plan step 2: block (hierarchical) path search fixed, cell budgets, goal snap, bounded path optimize, AI findDozer once per frame (1000 units: pathfinding 64 -> 24 s, mean 11.1 -> 8.9 ms)
+  - [x] Plan step 3: formation move by default (GroupFormationMove), group attack-move spreads goals, EMP mine upgrade spread
+  - [ ] Prelauncher checkbox for GroupFormationMove
+  - [ ] Formation blocks of 100+ units collide a lot: wider spacing or split into sub-blocks (with plan step 4)
   - [ ] Zone recalculation after building/destroying structures: 13-15 ms per recalc on Twilight Flame (make incremental)
   - [ ] Group ground path (AIGroup::friend_computeGroundPath from AI scripts): up to 28 ms in one call
   - [ ] Step 3: hierarchical pathfinder + shared group paths; then deterministic parallel pathfinding

@@ -466,7 +466,13 @@ UpdateSleepTime GenerateMinefieldBehavior::update()
 			{
 				const UpgradeMaskType& upgradeMask = upgradeTemplate->getUpgradeMask();
 				const UpgradeMaskType& objMask = getObject()->getObjectCompletedUpgradeMask();
-				if (objMask.testForAny(upgradeMask))
+				// ZHO @performance All structures see the upgrade in the same frame, and replacing every mine of
+				// every structure at once stalled one tick for 150+ ms.  Each structure takes its turn within half a
+				// second (by object ID, so the same frame on every machine); the condition is re-checked every
+				// frame, so no extra state needs saving.
+				const UnsignedInt EMP_MINE_SPREAD_FRAMES = LOGICFRAMES_PER_SECOND / 2;
+				if (objMask.testForAny(upgradeMask)
+					&& (TheGameLogic->getFrame() + getObject()->getID()) % EMP_MINE_SPREAD_FRAMES == 0)
 				{
 					m_upgraded = TRUE;
 
