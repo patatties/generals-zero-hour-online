@@ -44,6 +44,7 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `bonecheck.py` | compares bones of original and new files (name, parent, position, rotation; tolerance 0.001) |
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
+| `stillshots.ps1` | in-game shots of the tank standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
 
 ## What the Crusader is made of (findings)
 
@@ -78,3 +79,8 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 * **In-game shots** (`showcase.ps1`): posted mouse-wheel messages zoom the game camera, but posted
   drags, edge scrolls and radar clicks do not move it (the engine reads those through DirectInput or
   the real cursor). So the shots use a replay where the tanks spawn in the start view.
+* **Still shots** (`stillshots.ps1`): the engine drops mouse moves while its window is not the active one, so a
+  posted middle-drag can't turn the camera either. With `-background` the engine takes `WM_APP + 0x5A1`
+  (single player and replays only): pause at a logic frame, camera yaw, pitch and zoom, and centre on a
+  Crusader (answers its facing). The script pauses a skirmish a few frames after the stress spawn, so the tank
+  stands still, and turns the camera around it.

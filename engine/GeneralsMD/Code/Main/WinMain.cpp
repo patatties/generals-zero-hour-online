@@ -59,6 +59,9 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameClient.h"
 #include "GameLogic/GameLogic.h"  ///< @todo for demo, remove
+#include "GameLogic/Object.h"
+#include "Common/ThingTemplate.h"
+#include "GameClient/View.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/IMEManager.h"
 #include "Win32Device/GameClient/Win32Mouse.h"
@@ -292,6 +295,51 @@ static const char *messageToString(unsigned int message)
 }
 #endif
 
+//=============================================================================
+/** ZHO -background test hook (WM_APP + 0x5A1, posted or sent by a test script): sets up a still scene for
+	* screenshots. cmd 1: pause the logic now (arg 0), at logic frame arg (arg > 0) or resume (arg < 0).
+	* cmd 2: camera yaw in degrees. cmd 3: camera pitch in degrees. cmd 4: camera zoom in 1/100 (100 = default).
+	* cmd 5: centre the camera on the arg-th AmericaTankCrusader (object order); returns 100000 + its facing
+	* in 1/10 degrees, or 0 if there is none. Single player and replays only; returns 0 when not done. */
+//=============================================================================
+static LRESULT zhoTestSceneControl(int cmd, int arg)
+{
+	if (!TheGameLogic || !TheTacticalView || TheGameLogic->isInMultiplayerGame() || !TheGameLogic->isInGame())
+		return 0;
+	switch (cmd)
+	{
+		case 1:
+			if (arg > 0)
+				TheGameLogic->setGamePausedInFrame((UnsignedInt)arg, TRUE);
+			else
+				TheGameLogic->setGamePaused(arg == 0, FALSE, FALSE);
+			return 1;
+		case 2:
+			TheTacticalView->setAngle(((Real)arg * PI / 180.0f));
+			return 1;
+		case 3:
+			TheTacticalView->setPitch(((Real)arg * PI / 180.0f));
+			return 1;
+		case 4:
+			TheTacticalView->setZoom(arg / 100.0f);
+			return 1;
+		case 5:
+		{
+			int n = 0;
+			for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+			{
+				if (obj->getTemplate()->getName() != "AmericaTankCrusader" || n++ != arg)
+					continue;
+				Coord3D pos = *obj->getPosition();
+				TheTacticalView->lookAt(&pos);
+				return 100000 + (LRESULT)floorf(obj->getOrientation() * 1800.0f / PI + 0.5f);
+			}
+			return 0;
+		}
+	}
+	return 0;
+}
+
 // WndProc ====================================================================
 /** Window Procedure */
 //=============================================================================
@@ -362,6 +410,11 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 				TheDisplay->takeScreenShot(SCREENSHOT_PNG);
 			return TheDisplay ? 1 : 0;
 		}
+
+		// ZHO -background: a test script sets up a scene for screenshots (tools/realism/showcase.ps1), since posted
+		// drags never reach an inactive off-screen window. Single player and replays only.
+		if (message == WM_APP + 0x5A1 && TheGlobalData && TheGlobalData->m_background)
+			return zhoTestSceneControl((int)wParam, (int)lParam);
 
 		// handle all window messages
 		switch( message )
