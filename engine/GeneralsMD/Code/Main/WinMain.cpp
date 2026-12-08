@@ -299,8 +299,10 @@ static const char *messageToString(unsigned int message)
 /** ZHO -background test hook (WM_APP + 0x5A1, posted or sent by a test script): sets up a still scene for
 	* screenshots. cmd 1: pause the logic now (arg 0), at logic frame arg (arg > 0) or resume (arg < 0).
 	* cmd 2: camera yaw in degrees. cmd 3: camera pitch in degrees. cmd 4: camera zoom in 1/100 (100 = default).
-	* cmd 5: centre the camera on the arg-th AmericaTankCrusader (object order); returns 100000 + its facing
-	* in 1/10 degrees, or 0 if there is none. Single player and replays only; returns 0 when not done. */
+	* cmd 5: centre the camera on the arg-th object of the template named by ZHO_SCENE_UNIT (default
+	* AmericaTankCrusader; object order); returns 100000 + its facing in 1/10 degrees, or 0 if there is none.
+	* Single player and replays only; returns 0 when not done. WndProc only passes it on with -background, so a
+	* game started normally never takes it. */
 //=============================================================================
 static LRESULT zhoTestSceneControl(int cmd, int arg)
 {
@@ -325,10 +327,13 @@ static LRESULT zhoTestSceneControl(int cmd, int arg)
 			return 1;
 		case 5:
 		{
+			char unit[128] = "";
+			if (!GetEnvironmentVariableA("ZHO_SCENE_UNIT", unit, sizeof(unit)) || !unit[0])
+				strcpy(unit, "AmericaTankCrusader");
 			int n = 0;
 			for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
 			{
-				if (obj->getTemplate()->getName() != "AmericaTankCrusader" || n++ != arg)
+				if (obj->getTemplate()->getName().compareNoCase(unit) != 0 || n++ != arg)
 					continue;
 				Coord3D pos = *obj->getPosition();
 				TheTacticalView->lookAt(&pos);

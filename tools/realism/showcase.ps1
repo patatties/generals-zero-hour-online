@@ -68,6 +68,7 @@ function Invoke-Run([string]$label, [string]$contentDir, [int]$zoom) {
     Remove-Item (Join-Path $saves 'content\*') -ErrorAction SilentlyContinue   # only what $contentDir holds
     Remove-Item (Join-Path $saves 'Logs\game.log') -ErrorAction SilentlyContinue
     $env:ZHO_CONTENT_DIR = $contentDir
+    $env:ZHO_REALISM = '1'      # the realism pak is only mounted with Real-units on (test runs skip the pre-launcher)
     $o = & $zh start -Exe $Exe -Saves $saves -GameArgs "-xres $w -yres $h -replay `"$Replay`""
     $launcher = [int]([regex]::Match(($o -join ' '), 'pid (\d+)').Groups[1].Value)
     $t0 = Get-Date

@@ -24,6 +24,8 @@ param(
     [int]$Tank = 0,
     [int]$PauseFrame = 34,
     [int]$YawOffset = 90,           # camera yaw (degrees) that looks at the front of a unit with facing 0
+    [string]$Unit = 'AmericaTankCrusader',   # the template the camera centres on (engine: ZHO_SCENE_UNIT)
+    [string]$Label = 'abrams',      # shot names: <Label>_<zoom>_<view>.png with the pak, original_... without
     [switch]$Only                   # with the pak only (to try views)
 )
 $ErrorActionPreference = 'Stop'
@@ -60,6 +62,8 @@ function Invoke-Run([string]$label, [string]$contentDir) {
     Remove-Item (Join-Path $saves 'content\*') -ErrorAction SilentlyContinue   # only what $contentDir holds
     Remove-Item (Join-Path $saves 'Logs\game.log') -ErrorAction SilentlyContinue
     $env:ZHO_CONTENT_DIR = $contentDir
+    $env:ZHO_SCENE_UNIT = $Unit
+    $env:ZHO_REALISM = '1'      # the realism pak is only mounted with Real-units on (test runs skip the pre-launcher)
     $o = & $zh start -Exe $Exe -Saves $saves -GameArgs ("-xres $w -yres $h -autoSkirmish `"$Map`" -autoSkirmishAI 2 " +
         "-autoSkirmishMinutes 10 -autoSkirmishSeed $Seed -autoSkirmishStress $Stress")
     $launcher = [int]([regex]::Match(($o -join ' '), 'pid (\d+)').Groups[1].Value)
@@ -80,9 +84,9 @@ function Invoke-Run([string]$label, [string]$contentDir) {
         }
         Start-Sleep 4
         $facing = [RsWin]::Send($hwnd, $WM_SCENE, 5, $Tank)
-        if ($facing -lt 50000) { throw "${label}: no Crusader found (the hook answered $facing)" }
+        if ($facing -lt 50000) { throw "${label}: no $Unit found (the hook answered $facing)" }
         $facing = ($facing - 100000) / 10.0
-        "${label}: Crusader $Tank faces $facing degrees"
+        "${label}: $Unit $Tank faces $facing degrees"
         $shotDir = Join-Path $saves 'Screenshots'
         $shots = @()
         foreach ($z in $zoomList) {
@@ -112,5 +116,5 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $modDir = Join-Path $Out 'content-mod'
 New-Item -ItemType Directory -Force $modDir | Out-Null
 Copy-Item $Pak (Join-Path $modDir 'zh-content-realism.pak') -Force
-Invoke-Run 'abrams' $modDir
+Invoke-Run $Label $modDir
 if (-not $Only) { Invoke-Run 'original' (Join-Path $Out 'content-none') }
