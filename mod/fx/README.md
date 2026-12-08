@@ -57,3 +57,16 @@ $env:ZHO_FX_QUALITY='2'; $env:ZHO_FX_DEMO='FX_GenericTankDeathExplosion,FX_Struc
 .\mod\test\zh.ps1 start -Exe <dist>\generals.exe -GameArgs '-xres 1280 -yres 720 -replay test.rep -ignoreReplaySyncErrors'
 .\mod\test\zh.ps1 shot -Out fx.png -Run <game pid>
 ```
+
+## Sound
+
+Every explosion also gets extra sound layers on top of EA's own bang (`Data\INI\SoundEffects\ZHO_Explosions.ini`,
+added per size and kind by `gen-fxlist.ps1`): a low boom that rolls on for seconds, falling debris (metal on
+vehicles, rubble on buildings), an echo off the landscape on big blasts, a whoosh for fire and a hiss for gas.
+High plays boom and debris, Ultra adds echo and dirt. The engine treats events named ZHO_* specially: the farther
+the listener, the later they start (speed of sound, capped at 0.9 s) and the duller they sound
+(`AudioEventRTS::zhoDistanceDelayMsec` / `zhoDistanceMuffle`). Audio is client-side and not in the INI CRC.
+
+The wav files (`Data\Audio\Sounds\zho_*.wav`, three variants each) are synthesized by `make-sounds.ps1` during
+`pack.ps1`, so no outside recordings are needed. They can be replaced by royalty-free recordings with the same
+names.

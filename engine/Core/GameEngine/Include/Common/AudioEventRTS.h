@@ -92,6 +92,11 @@ public:
 
 	void decrementDelay( Real timeToDecrement );
 
+	// ZHO: distance effects for our own explosion layers (events named ZHO_*), client-side only
+	static Real zhoListenerDistance( const Coord3D *pos );
+	static Real zhoDistanceDelayMsec( Real dist );
+	static Real zhoDistanceMuffle( Real dist );
+
 	PortionToPlay getNextPlayPortion() const;
 	void advanceNextPlayPortion();
 	void setNextPlayPortion( PortionToPlay ptp );

@@ -89,6 +89,10 @@ $fxArt = Join-Path $repo 'build\fx-art'
 & (Join-Path $PSScriptRoot 'fx\make-textures.ps1') -Out $fxArt | Out-Null
 Add-Tree $F_MOD (Join-Path $PSScriptRoot 'fx\Data') 'Data\'
 Add-Tree $F_MOD $fxArt ''
+# and the explosion sound layers make-sounds.ps1 synthesizes (Data\Audio\Sounds\zho_*.wav)
+$fxSounds = Join-Path $repo 'build\fx-sounds'
+& (Join-Path $PSScriptRoot 'fx\make-sounds.ps1') -Out $fxSounds | Out-Null
+Add-Tree $F_MOD $fxSounds ''
 
 # EA's programs and the files the game opens with Windows calls (not through its file system): as files
 foreach ($f in 'mss32.dll', 'binkw32.dll', 'Install_Final.bmp') { Add-File $F_EXTRACT (Join-Path $SteamDir $f) $f }
