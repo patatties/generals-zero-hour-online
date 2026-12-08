@@ -45,7 +45,19 @@ public:
 	GameMessage::Type evaluateForceAttack( Drawable *draw, const Coord3D *pos, CommandEvaluateType type );
 	GameMessage::Type evaluateContextCommand( Drawable *draw, const Coord3D *pos, CommandEvaluateType type );
 
+	/// ZHO: may a right-drag starting at this pixel lay out a formation (instead of scrolling the camera)?
+	static Bool canStartFormationDrag( const ICoord2D &pixel );
+
 private:
+
+	// ZHO: formation drag (BFME2 style): right button held and dragged with ground units selected.
+	enum FormationDragState { FORMATION_DRAG_NONE, FORMATION_DRAG_PENDING, FORMATION_DRAG_ACTIVE };
+	FormationDragState m_formationDrag;
+	ICoord2D m_formationDragPixel;			///< where the right button went down
+	Coord3D m_formationDragStart;				///< world point under it
+	Coord3D m_formationDragEnd;					///< world point under the cursor now
+	void trackFormationDrag( const GameMessage *msg );
+	void cancelFormationDrag();
 
 	Int m_objective;
 	Bool m_teamExists;				///< is there a currently selected "team"?

@@ -1792,6 +1792,224 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 }
 
 //-------------------------------------------------------------------------------------------------
+/** ZHO: middle of a dragged formation line; FALSE (and pos untouched) when there is no usable line. */
+Bool AIGroup::formationLineCenter( const Coord3D *lineStart, const Coord3D *lineEnd, Coord3D *pos )
+{
+	if (lineStart == nullptr || lineEnd == nullptr)
+		return FALSE;
+	const Real dx = lineEnd->x - lineStart->x;
+	const Real dy = lineEnd->y - lineStart->y;
+	if (dx*dx + dy*dy < PATHFIND_CELL_SIZE_F*PATHFIND_CELL_SIZE_F)
+		return FALSE;
+	pos->x = (lineStart->x + lineEnd->x) * 0.5f;
+	pos->y = (lineStart->y + lineEnd->y) * 0.5f;
+	pos->z = TheTerrainLogic->getGroundHeight(pos->x, pos->y);
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/**
+ * ZHO: slots of a formation move, shared by the move itself and the drag preview (InGameUI).
+ * The block faces the move direction (or, with a line, across the line, away from the group); it is a bit
+ * wider than deep (with a line: as wide as the line), units nearest the goal in the front row, each row
+ * ordered left to right as the units stand, so few paths cross.  Without a line the block is centered on
+ * 'position', with a line its front row is.  Pure function of its inputs: every machine computes the same.
+ */
+void AIGroup::computeFormationLayout( const std::vector<Object *> &units, const Coord3D &center, const Coord3D &position,
+	const Coord3D *lineStart, const Coord3D *lineEnd, std::vector<Object *> &outUnits, std::vector<Coord2D> &outOffsets )
+{
+	outUnits.clear();
+	outOffsets.clear();
+	const Bool hasLine = (lineStart != nullptr && lineEnd != nullptr);
+
+	// Move direction and its left-hand normal.
+	Coord2D dir;
+	dir.x = position.x - center.x;
+	dir.y = position.y - center.y;
+	if (dir.length() < 1.0f)
+	{
+		dir.x = 1.0f;
+		dir.y = 0.0f;
+	}
+	dir.normalize();
+	Real lineLength = 0.0f;
+	if (hasLine)
+	{
+		Coord2D lineDir;
+		lineDir.x = lineEnd->x - lineStart->x;
+		lineDir.y = lineEnd->y - lineStart->y;
+		lineLength = lineDir.length();
+		lineDir.normalize();
+		// Face across the line, away from where the group stands now.
+		Coord2D facing;
+		facing.x = lineDir.y;
+		facing.y = -lineDir.x;
+		if (facing.x * dir.x + facing.y * dir.y < 0.0f)
+		{
+			facing.x = -facing.x;
+			facing.y = -facing.y;
+		}
+		dir = facing;
+	}
+	Coord2D side;
+	side.x = -dir.y;
+	side.y = dir.x;
+
+	// Rows: nearest to the goal first.  Ties keep group order (stable sort), so every machine agrees.
+	struct Slot { Object *obj; Real forward; Real lateral; Real diameter; };
+	std::vector<Slot> slots;
+	slots.reserve(units.size());
+	for (size_t k = 0; k < units.size(); ++k)
+	{
+		const Coord3D *p = units[k]->getPosition();
+		Slot s;
+		s.obj = units[k];
+		s.forward = (p->x - center.x)*dir.x + (p->y - center.y)*dir.y;
+		s.lateral = (p->x - center.x)*side.x + (p->y - center.y)*side.y;
+		s.diameter = 2.0f * units[k]->getGeometryInfo().getBoundingCircleRadius();
+		if (s.diameter < PATHFIND_CELL_SIZE_F)
+			s.diameter = PATHFIND_CELL_SIZE_F;
+		slots.push_back(s);
+	}
+	struct ByForward { bool operator()(const Slot &a, const Slot &b) const { return a.forward > b.forward; } };
+	struct ByLateral { bool operator()(const Slot &a, const Slot &b) const { return a.lateral > b.lateral; } };
+	std::stable_sort(slots.begin(), slots.end(), ByForward());
+
+	const Int count = (Int)slots.size();
+	if (count == 0)
+		return;
+	const Real GAP = 1.25f;	// spacing as a multiple of the widest unit in the row
+	Int columns = (Int)ceilf(sqrtf(2.0f * count));
+	if (hasLine)
+	{
+		Real widest = 0.0f;
+		for (Int k = 0; k < count; ++k)
+			if (slots[k].diameter > widest)
+				widest = slots[k].diameter;
+		columns = (Int)(lineLength / (widest * GAP)) + 1;
+	}
+	if (columns > count)
+		columns = count;
+	if (columns < 1)
+		columns = 1;
+
+	// Lay the rows out back from 0.
+	std::vector<Coord2D> local(count);
+	Real depth = 0.0f;
+	for (Int rowStart = 0; rowStart < count; rowStart += columns)
+	{
+		const Int rowEnd = (rowStart + columns < count) ? rowStart + columns : count;
+		std::stable_sort(slots.begin() + rowStart, slots.begin() + rowEnd, ByLateral());
+		Real rowWidth = 0.0f;
+		for (Int k = rowStart; k < rowEnd; ++k)
+			if (slots[k].diameter > rowWidth)
+				rowWidth = slots[k].diameter;
+		const Real spacing = rowWidth * GAP;
+		if (rowStart > 0)
+			depth += spacing;
+		const Int inRow = rowEnd - rowStart;
+		for (Int k = rowStart; k < rowEnd; ++k)
+		{
+			local[k].x = ((k - rowStart) - (inRow - 1) * 0.5f) * spacing;	// along 'side' (left positive)
+			local[k].y = -depth;												// along 'dir' (back is negative)
+		}
+	}
+
+	const Real shift = hasLine ? 0.0f : depth * 0.5f;	// center the block on the goal, or its front row on the line
+	outUnits.reserve(count);
+	outOffsets.reserve(count);
+	for (Int k = 0; k < count; ++k)
+	{
+		Coord2D offset;
+		const Real forward = local[k].y + shift;
+		offset.x = side.x * local[k].x + dir.x * forward;
+		offset.y = side.y * local[k].x + dir.y * forward;
+		outUnits.push_back(slots[k].obj);
+		outOffsets.push_back(offset);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/**
+ * ZHO @feature Formation move (AoE2 style), used for player move orders when GroupFormationMove is on.
+ * The ground units are lined up in a compact block facing the move direction: a bit wider than deep, the units
+ * nearest the goal in the front row, each row ordered left to right as the units stand, so few paths cross.
+ * The block keeps its shape along the shared group path and moves at its slowest unit's speed (the formation
+ * code of AIMoveToState / AIFollowPathState).  Groups with aircraft, held units, a single unit, or a click inside
+ * the group's own area (gather) use the classic group move.
+ */
+void AIGroup::groupMoveInFormation( const Coord3D *p_posIn, CommandSourceType cmdSource, const Coord3D *lineStart, const Coord3D *lineEnd )
+{
+	Coord3D position = *p_posIn;
+	// A dragged line (lineStart -> lineEnd): the front row stands on it, centered on its middle.
+	const Bool hasLine = formationLineCenter( lineStart, lineEnd, &position );
+	if (!hasLine)
+	{
+		lineStart = nullptr;
+		lineEnd = nullptr;
+	}
+
+	if (m_dirty)
+		recompute();
+
+	std::vector<Object *> units;
+	std::list<Object *>::iterator i;
+	Bool eligible = TRUE;
+	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
+	{
+		Object *obj = *i;
+		AIUpdateInterface *ai = obj->getAIUpdateInterface();
+		if (ai == nullptr || obj->isKindOf(KINDOF_IMMOBILE))
+			continue;
+		if (obj->isDisabledByType(DISABLED_HELD) || obj->isKindOf(KINDOF_AIRCRAFT) || obj->isKindOf(KINDOF_PRODUCED_AT_HELIPAD)
+			|| !ai->isDoingGroundMovement())
+		{
+			eligible = FALSE;
+			break;
+		}
+		units.push_back(obj);
+	}
+	if (!eligible || units.size() < 2)
+	{
+		groupMoveToPosition( &position, false, cmdSource );
+		return;
+	}
+
+	Coord3D center;
+	Coord2D min, max;
+	getMinMaxAndCenter( &min, &max, &center );
+	if (!hasLine && TheGlobalData->m_groupMoveClickToGatherFactor > 0.0f)
+	{
+		Coord2D gmin = min, gmax = max;
+		ScaleRect2D( &gmin, &gmax, TheGlobalData->m_groupMoveClickToGatherFactor );
+		if (Coord3DInsideRect2D( &position, &gmin, &gmax ))
+		{
+			groupMoveToPosition( &position, false, cmdSource );
+			return;
+		}
+	}
+	clampWaypointPosition( position, STD_WAYPOINT_CLAMP_MARGIN );
+
+	std::vector<Object *> ordered;
+	std::vector<Coord2D> offsets;
+	computeFormationLayout( units, center, position, lineStart, lineEnd, ordered, offsets );
+	const Int count = (Int)ordered.size();
+
+	const FormationID id = TheAI->getNextFormationID();
+	for (Int k = 0; k < count; ++k)
+	{
+		Object *obj = ordered[k];
+		TheAI->pathfinder()->removeGoal(obj);
+		obj->setFormationID(id);
+		obj->setFormationOffset(offsets[k]);
+	}
+
+	m_dirty = TRUE;	// group speed is the slowest member's; recomputed on use
+	friend_computeGroundPath( &position, cmdSource );
+	friend_moveFormationToPos( &position, cmdSource );
+}
+
+//-------------------------------------------------------------------------------------------------
 // AI Command Interface implementation for AIGroup
 //
 
@@ -2326,6 +2544,50 @@ void AIGroup::groupAttackPosition( const Coord3D *pos, Int maxShotsToFire, Comma
  */
 void AIGroup::groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource )
 {
+#if !RETAIL_COMPATIBLE_AIGROUP
+	// ZHO: every ground unit used to get the exact same goal, so a big group funnelled into one point, crowded
+	// there, and kept colliding and repathing.  Like a normal group move, ground units now keep their place in
+	// the group (offset from the group center, clamped to a few unit radii) and reserve their own goal cell,
+	// nearest to the goal first.  Aircraft and units that are not on the ground keep the shared goal.
+	Coord3D center;
+	if (getCount() > 1 && getCenter(&center))
+	{
+		MemoryPoolObjectHolder iterHolder;
+		SimpleObjectIterator *iter = newInstance(SimpleObjectIterator);
+		iterHolder.hold(iter);
+		std::list<Object *>::iterator i;
+		for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
+		{
+			AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
+			if (!ai)
+				continue;
+			if (!ai->isDoingGroundMovement() || (*i)->isKindOf(KINDOF_IMMOBILE))
+			{
+				if ((*i)->isAbleToAttack())
+					ai->aiAttackMoveToPosition( pos, maxShotsToFire, cmdSource );
+				else
+					ai->aiMoveToPosition( pos, cmdSource );
+				continue;
+			}
+			TheAI->pathfinder()->removeGoal(*i);
+			const Real dx = (*i)->getPosition()->x - pos->x;
+			const Real dy = (*i)->getPosition()->y - pos->y;
+			iter->insert((*i), dx*dx + dy*dy);
+		}
+		iter->sort(ITER_SORTED_NEAR_TO_FAR);
+		for (Object *theUnit = iter->first(); theUnit; theUnit = iter->next())
+		{
+			AIUpdateInterface *ai = theUnit->getAIUpdateInterface();
+			Coord3D dest;
+			computeIndividualDestination( &dest, pos, theUnit, &center, FALSE );
+			if (theUnit->isAbleToAttack())
+				ai->aiAttackMoveToPosition( &dest, maxShotsToFire, cmdSource );
+			else
+				ai->aiMoveToPosition( &dest, cmdSource );
+		}
+		return;
+	}
+#endif
 	std::list<Object *>::iterator i;
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
 	{

@@ -49,6 +49,7 @@
 #include "GameClient/View.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/LookAtXlat.h"
+#include "GameClient/CommandXlat.h"
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/GameLogic.h"
 
@@ -264,7 +265,9 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 
 			const Bool userWantsRMBScroll = !TheGlobalData->m_useAlternateMouse || TheGlobalData->m_useRightMouseScrollWithAlternateMouse;
 
-			if (userWantsRMBScroll && !TheInGameUI->isSelecting() && !m_isScrolling)
+			// ZHO: with ground units selected, right-drag lays out a formation (CommandTranslator) instead of scrolling.
+			if (userWantsRMBScroll && !TheInGameUI->isSelecting() && !m_isScrolling
+				&& !CommandTranslator::canStartFormationDrag( m_anchor ))
 			{
 				setScrolling(SCROLL_RMB);
 			}

@@ -76,6 +76,9 @@
 #include "GameClient/GlobalLanguage.h"
 
 #include "GameLogic/AIGuard.h"
+#include "GameLogic/AI.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
@@ -1245,6 +1248,9 @@ InGameUI::InGameUI()
 	m_forceAttackMode		= false;
 	m_forceMoveToMode		= false;
 	m_attackMoveToMode	= false;
+	m_formationDragPreview = FALSE;
+	m_formationDragStart.zero();
+	m_formationDragEnd.zero();
 	m_preferSelection		= false;
 
 	m_curRcType = RADIUSCURSOR_NONE;
@@ -2146,6 +2152,7 @@ void InGameUI::unregisterWindowLayout( WindowLayout *layout )
 void InGameUI::reset()
 {
 	m_isQuitMenuVisible = FALSE;
+	m_formationDragPreview = FALSE;
 	m_inputEnabled = true;
 	// reset the command bar
 	TheControlBar->reset();
@@ -3790,6 +3797,8 @@ void InGameUI::postWindowDraw()
 //-------------------------------------------------------------------------------------------------
 void InGameUI::postDraw()
 {
+	drawFormationDragPreview();
+
 
 	// render our display strings for the messages if on
 	if( m_messagesOn )
@@ -4547,6 +4556,112 @@ Bool InGameUI::areSelectedObjectsControllable() const
 
 	// Nothing selected...
 	return FALSE;
+}
+
+//------------------------------------------------------------------------------
+// ZHO: the units a formation move lines up, as AIGroup::groupMoveInFormation picks them. FALSE: the
+// selection holds a unit that makes the logic fall back to a classic group move (aircraft, riders, ...).
+//------------------------------------------------------------------------------
+static Bool collectFormationUnits( const DrawableList *selected, std::vector<Object *> &units )
+{
+	units.clear();
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		Object *obj = (*it)->getObject();
+		if (obj == nullptr || obj->isEffectivelyDead())
+			continue;
+		AIUpdateInterface *ai = obj->getAIUpdateInterface();
+		if (ai == nullptr || obj->isKindOf(KINDOF_IMMOBILE))
+			continue;
+		if (obj->isDisabledByType(DISABLED_HELD) || obj->isKindOf(KINDOF_AIRCRAFT) || obj->isKindOf(KINDOF_PRODUCED_AT_HELIPAD)
+			|| !ai->isDoingGroundMovement())
+			return FALSE;
+		units.push_back(obj);
+	}
+	return units.size() >= 2;
+}
+
+//------------------------------------------------------------------------------
+Bool InGameUI::canFormationDrag() const
+{
+	if (!areSelectedObjectsControllable())
+		return FALSE;
+	std::vector<Object *> units;
+	return collectFormationUnits( getAllSelectedDrawables(), units );
+}
+
+//------------------------------------------------------------------------------
+void InGameUI::setFormationDragPreview( Bool on, const Coord3D *start, const Coord3D *end )
+{
+	m_formationDragPreview = on && start != nullptr && end != nullptr;
+	if (m_formationDragPreview)
+	{
+		m_formationDragStart = *start;
+		m_formationDragEnd = *end;
+	}
+}
+
+//------------------------------------------------------------------------------
+// ZHO: where each unit of the selection will stand: the logic's own layout (AIGroup::computeFormationLayout)
+// on the dragged line, drawn as small markers, with the line itself.
+//------------------------------------------------------------------------------
+void InGameUI::drawFormationDragPreview()
+{
+	if (!m_formationDragPreview || TheTacticalView == nullptr || TheDisplay == nullptr)
+		return;
+
+	const Color lineColor = GameMakeColor( 80, 255, 80, 200 );
+	const Color slotColor = GameMakeColor( 80, 255, 80, 230 );
+	const Color dropColor = GameMakeColor( 0, 0, 0, 160 );
+
+	ICoord2D a, b;
+	if (TheTacticalView->worldToScreen( &m_formationDragStart, &a ) && TheTacticalView->worldToScreen( &m_formationDragEnd, &b ))
+	{
+		TheDisplay->drawLine( a.x, a.y + 1, b.x, b.y + 1, 2.0f, dropColor );
+		TheDisplay->drawLine( a.x, a.y, b.x, b.y, 2.0f, lineColor );
+	}
+
+	std::vector<Object *> units;
+	if (!collectFormationUnits( getAllSelectedDrawables(), units ))
+		return;
+
+	Coord3D center;
+	center.zero();
+	for (size_t k = 0; k < units.size(); ++k)
+	{
+		center.x += units[k]->getPosition()->x;
+		center.y += units[k]->getPosition()->y;
+	}
+	center.x /= (Real)units.size();
+	center.y /= (Real)units.size();
+
+	Coord3D position;
+	const Coord3D *lineStart = &m_formationDragStart;
+	const Coord3D *lineEnd = &m_formationDragEnd;
+	if (!AIGroup::formationLineCenter( lineStart, lineEnd, &position ))
+	{
+		// Too short to be a line yet: the logic would form the block on the drag start.
+		position = m_formationDragStart;
+		lineStart = nullptr;
+		lineEnd = nullptr;
+	}
+
+	std::vector<Object *> ordered;
+	std::vector<Coord2D> offsets;
+	AIGroup::computeFormationLayout( units, center, position, lineStart, lineEnd, ordered, offsets );
+	const Int r = 3;
+	for (size_t k = 0; k < offsets.size(); ++k)
+	{
+		Coord3D slot;
+		slot.x = position.x + offsets[k].x;
+		slot.y = position.y + offsets[k].y;
+		slot.z = TheTerrainLogic->getGroundHeight( slot.x, slot.y );
+		ICoord2D s;
+		if (!TheTacticalView->worldToScreen( &slot, &s ))
+			continue;
+		TheDisplay->drawFillRect( s.x - r - 1, s.y - r - 1, 2*r + 3, 2*r + 3, dropColor );
+		TheDisplay->drawFillRect( s.x - r, s.y - r, 2*r + 1, 2*r + 1, slotColor );
+	}
 }
 
 //------------------------------------------------------------------------------

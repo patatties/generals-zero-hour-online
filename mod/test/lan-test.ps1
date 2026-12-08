@@ -6,6 +6,7 @@
 #   -Loss <percent>      every instance drops that share of incoming game packets
 #   -DesyncPlayer <n>    joiner n (1-based) reports a wrong CRC from -DesyncFrame on (mismatch handling test)
 #   -Stress <units>      at 1 s every player gets that many units that attack-move across the map (pathfinding load)
+#   -StressFormation     the stress groups move in formation (AoE2-style formation move) instead
 param(
     [string]$Exe = (Join-Path $env:USERPROFILE 'GeneralsBuild\dist\generals.exe'),
     [int]$Players = 2,
@@ -14,6 +15,7 @@ param(
     [int]$DesyncPlayer = 0,
     [int]$DesyncFrame = 600,
     [int]$Stress = 0,
+    [switch]$StressFormation,
     [string]$Root = (Join-Path $env:USERPROFILE 'GeneralsBuild\lan-test'),
     [int]$TimeoutSeconds = 0
 )
@@ -33,6 +35,7 @@ for ($i = 0; $i -lt $Players; $i++) {
     if ($i -gt 0) { $args += ' -netTestJoin 127.0.0.1' }
     if ($Loss) { $args += " -netTestLoss $Loss" }
     if ($Stress) { $args += " -netTestStress $Stress" }
+    if ($StressFormation) { $args += " -stressFormation" }
     if ($DesyncPlayer -and $i -eq $DesyncPlayer) { $args += " -netTestDesyncFrame $DesyncFrame" }
     $out = & $zh start -Exe $Exe -Saves $saves -GameArgs $args
     $out

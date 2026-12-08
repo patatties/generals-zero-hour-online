@@ -461,6 +461,14 @@ Int parseAutoSkirmishSeed(char *args[], int num)
 	return 2;
 }
 
+// ZHO -stressFormation: the stress test groups (-autoSkirmishStress, -netTestStress) move in formation
+// (AIGroup::groupMoveInFormation) instead of attack-moving.
+Int parseStressFormation(char *args[], int num)
+{
+	TheWritableGlobalData->m_stressFormation = TRUE;
+	return 1;
+}
+
 // ZHO -autoSkirmishStress <units per AI player>: pathfinding stress test. One second into the game every AI
 // player gets this many extra units next to its command center, sent as one group with an attack-move to the
 // command center across the map. Goes through a recorded message, so the replay reproduces it by itself.
@@ -1274,6 +1282,7 @@ static CommandLineParam paramsForStartup[] =
 	{ "-autoSkirmishMinutes", parseAutoSkirmishMinutes },
 	{ "-autoSkirmishSeed", parseAutoSkirmishSeed },
 	{ "-autoSkirmishStress", parseAutoSkirmishStress },
+	{ "-stressFormation", parseStressFormation },
 
 	// ZHO: unattended LAN match for network tests, see GameNetwork/NetTest.h and mod\test\lan-test.ps1.
 	{ "-netTest", NetTest_ParseRole },

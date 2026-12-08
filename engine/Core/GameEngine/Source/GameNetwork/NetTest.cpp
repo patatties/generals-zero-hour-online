@@ -272,6 +272,7 @@ void NetTest_OnLogicFrame( UnsignedInt frame )
 		s_stressSent = TRUE;
 		GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_ZHO_STRESS_SPAWN);
 		msg->appendIntegerArgument(TheNetTest.stressUnits);
+		msg->appendBooleanArgument(TheGlobalData->m_stressFormation);
 	}
 
 	if ((Int)frame >= TheNetTest.seconds * LOGICFRAMES_PER_SECOND)

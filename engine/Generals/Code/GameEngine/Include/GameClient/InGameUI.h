@@ -484,6 +484,9 @@ public:  // ********************************************************************
 
 	//Provides a global way to determine whether or not we can issue orders to what we have selected.
 	Bool areSelectedObjectsControllable() const;
+	// ZHO: formation drag is a Zero Hour feature; Generals keeps right-drag scrolling.
+	Bool canFormationDrag() const { return FALSE; }
+	void setFormationDragPreview( Bool, const Coord3D * = nullptr, const Coord3D * = nullptr ) {}
 	//Wrapper function that includes any non-attack canSelectedObjectsXXX checks.
 	Bool canSelectedObjectsNonAttackInteractWithObject( const Object *objectToInteractWith, SelectionRules rule ) const;
 	//Wrapper function that checks a specific action.

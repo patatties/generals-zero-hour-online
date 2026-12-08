@@ -1058,6 +1058,10 @@ GameMessage::Type CommandTranslator::issueMoveToLocationCommand( const Coord3D *
 				movemsg->appendObjectIDArgument( obj->getID() );
 			else
 				movemsg->appendLocationArgument( *pos );
+			// ZHO: the issuing player's formation preference travels with the order, so every machine (and the
+			// replay) moves the group the same way whatever the local setting is.
+			if (msgType == GameMessage::MSG_DO_MOVETO)
+				movemsg->appendBooleanArgument( TheGlobalData->m_groupFormationMove );
 
 		}
 	}
@@ -1478,10 +1482,118 @@ CommandTranslator::CommandTranslator() :
 	m_objective(0),
 	m_teamExists(false),
 	m_rightMouseDownTimeMs(0),
-	m_rightMouseUpTimeMs(0)
+	m_rightMouseUpTimeMs(0),
+	m_formationDrag(FORMATION_DRAG_NONE)
 {
 	m_rightMouseDownAnchor.zero();
 	m_rightMouseUpAnchor.zero();
+	m_formationDragPixel.zero();
+	m_formationDragStart.zero();
+	m_formationDragEnd.zero();
+}
+
+//====================================================================================
+/**
+ * ZHO @feature Formation drag (BFME2 style): with ground units selected, holding the right button and dragging
+ * lays the formation out along the dragged line (its width and facing); a preview shows the slots.  On release
+ * one MSG_DO_MOVETO goes out with the line (middle, formation flag, start, end), so the logic lays it out the
+ * same on every machine.  Without a suitable selection, or in a command mode, right-drag scrolls as before.
+ */
+Bool CommandTranslator::canStartFormationDrag( const ICoord2D &pixel )
+{
+	if (TheInGameUI == nullptr || TheTacticalView == nullptr || !TheInGameUI->getInputEnabled())
+		return FALSE;
+	if (TheInGameUI->isSelecting() || TheInGameUI->getGUICommand() != nullptr || TheInGameUI->getPendingPlaceType() != nullptr)
+		return FALSE;
+	if (TheInGameUI->isInWaypointMode() || TheInGameUI->isInAttackMoveToMode() || TheInGameUI->isInForceMoveToMode()
+		|| TheInGameUI->isInForceAttackMode())
+		return FALSE;
+	if (!TheInGameUI->canFormationDrag())
+		return FALSE;
+	Coord3D pos;
+	return TheTacticalView->screenToTerrain( &pixel, &pos );
+}
+
+//====================================================================================
+void CommandTranslator::cancelFormationDrag()
+{
+	if (m_formationDrag == FORMATION_DRAG_ACTIVE)
+		TheInGameUI->setFormationDragPreview( FALSE );
+	m_formationDrag = FORMATION_DRAG_NONE;
+}
+
+//====================================================================================
+void CommandTranslator::trackFormationDrag( const GameMessage *msg )
+{
+	switch (msg->getType())
+	{
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK:
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN:
+		{
+			cancelFormationDrag();
+			const ICoord2D pixel = msg->getArgument( 0 )->pixel;
+			if (canStartFormationDrag( pixel ) && TheTacticalView->screenToTerrain( &pixel, &m_formationDragStart ))
+			{
+				m_formationDragPixel = pixel;
+				m_formationDragEnd = m_formationDragStart;
+				m_formationDrag = FORMATION_DRAG_PENDING;
+			}
+			break;
+		}
+
+		case GameMessage::MSG_RAW_MOUSE_POSITION:
+		{
+			if (m_formationDrag == FORMATION_DRAG_NONE)
+				break;
+			const ICoord2D pixel = msg->getArgument( 0 )->pixel;
+			if (m_formationDrag == FORMATION_DRAG_PENDING)
+			{
+				const Int tolerance = TheMouse ? (Int)TheMouse->m_dragTolerance : 5;
+				if (abs(pixel.x - m_formationDragPixel.x) < tolerance && abs(pixel.y - m_formationDragPixel.y) < tolerance)
+					break;
+				m_formationDrag = FORMATION_DRAG_ACTIVE;
+			}
+			Coord3D pos;
+			if (TheTacticalView->screenToTerrain( &pixel, &pos ))
+				m_formationDragEnd = pos;
+			TheInGameUI->setFormationDragPreview( TRUE, &m_formationDragStart, &m_formationDragEnd );
+			break;
+		}
+
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP:
+		{
+			const Bool active = (m_formationDrag == FORMATION_DRAG_ACTIVE);
+			cancelFormationDrag();
+			// The selection may have changed while dragging; then it is no drag order any more.
+			if (!active || !TheInGameUI->canFormationDrag())
+				break;
+
+			Coord3D middle;
+			middle.x = (m_formationDragStart.x + m_formationDragEnd.x) * 0.5f;
+			middle.y = (m_formationDragStart.y + m_formationDragEnd.y) * 0.5f;
+			middle.z = TheTerrainLogic->getGroundHeight( middle.x, middle.y );
+
+			GameMessage *movemsg = TheMessageStream->appendMessage( GameMessage::MSG_DO_MOVETO );
+			movemsg->appendLocationArgument( middle );
+			movemsg->appendBooleanArgument( TRUE );
+			movemsg->appendLocationArgument( m_formationDragStart );
+			movemsg->appendLocationArgument( m_formationDragEnd );
+
+			pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_DO_MOVETO );
+			if (TheStatsCollector)
+				TheStatsCollector->incrementMoveCount();
+			break;
+		}
+
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
+		{
+			cancelFormationDrag();
+			break;
+		}
+
+		default:
+			break;
+	}
 }
 
 //====================================================================================
@@ -2589,6 +2701,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 		break;
 	}
+
+	trackFormationDrag( msg );
 
 #if defined(RTS_DEBUG)
 	ExtentModType extentModType = EXTENTMOD_INVALID;
