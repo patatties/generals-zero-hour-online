@@ -183,7 +183,9 @@ if ($LASTEXITCODE) { throw 'zhopack failed (update pak)' }
 if ($hdLines.Count) {
     $hlist = Join-Path $Out 'hdtex.list'
     [IO.File]::WriteAllLines($hlist, $hdLines)
-    & $zhopack pack $hdPak $hlist --version $version
+    # a fixed footer version, not the mod's: the same textures give the same bytes (SHA-256), so release-full.ps1
+    # uploads the pak and players download it only when the textures changed (the launcher ignores this version)
+    & $zhopack pack $hdPak $hlist --version content
     if ($LASTEXITCODE) { throw 'zhopack failed (HD textures content pak)' }
 }
 "built $full and $upd (version $version)$(if ($hdLines.Count) { " and $hdPak" })"
