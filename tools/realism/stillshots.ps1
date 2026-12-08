@@ -7,8 +7,12 @@
 #
 #   tools\realism\stillshots.ps1 -Pak <zh-content-realism.pak> -Out <dir> [-Exe <generals.exe>]
 #       [-Views 'front:0,front34:35,side:90,rear34:145,rear:180'] [-Zooms 'rts:100,close:13:28'] [-Res 1600x900]
-#       [-Tank 0] [-PauseFrame 34] [-YawOffset 90] [-Stress 1]
+#       [-Tank 0] [-PauseFrame 34] [-YawOffset 90] [-Stress 1] [-Unit AmericaTankCrusader] [-Label abrams]
+#       [-StressUnits AmericaJetAurora]
 #
+# -StressUnits: the stress test spawns these templates (comma list) for every side instead of its tank/infantry lists,
+# so units no AI owns at the start (an Aurora) stand in the scene; a jet spawned this way still sits on the ground
+# at the pause frame, before its take-off. Needs an exe with that engine switch (GameLogicDispatch.cpp, ZHO_STRESS_UNITS).
 # Views: name:degrees around the tank, 0 = looking at its front. Zooms: name:zoom[:pitch] (zoom in 1/100, 100 = the normal
 # RTS distance; pitch in degrees, 0 = level with the ground). Shots: <Out>\<abrams|original>_<zoom>_<view>.png. Needs a game exe with the 0x5A1 hook.
 param(
@@ -26,6 +30,7 @@ param(
     [int]$YawOffset = 90,           # camera yaw (degrees) that looks at the front of a unit with facing 0
     [string]$Unit = 'AmericaTankCrusader',   # the template the camera centres on (engine: ZHO_SCENE_UNIT)
     [string]$Label = 'abrams',      # shot names: <Label>_<zoom>_<view>.png with the pak, original_... without
+    [string]$StressUnits = '',      # templates the stress test spawns instead of its own lists (engine: ZHO_STRESS_UNITS)
     [string]$RealUnits = '1',       # ZHO_REALISM for the run with the pak (0: check that the switch keeps it out)
     [switch]$Only                   # with the pak only (to try views)
 )
@@ -64,6 +69,7 @@ function Invoke-Run([string]$label, [string]$contentDir) {
     Remove-Item (Join-Path $saves 'Logs\game.log') -ErrorAction SilentlyContinue
     $env:ZHO_CONTENT_DIR = $contentDir
     $env:ZHO_SCENE_UNIT = $Unit
+    $env:ZHO_STRESS_UNITS = $StressUnits
     $env:ZHO_REALISM = $RealUnits   # the realism pak is only mounted with Real-units on (test runs skip the pre-launcher)
     $o = & $zh start -Exe $Exe -Saves $saves -GameArgs ("-xres $w -yres $h -autoSkirmish `"$Map`" -autoSkirmishAI 2 " +
         "-autoSkirmishMinutes 10 -autoSkirmishSeed $Seed -autoSkirmishStress $Stress")

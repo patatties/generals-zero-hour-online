@@ -419,3 +419,35 @@ def export_w3d(path, name, pivots, parts):
         md.update(name=p["name"], bone=p["bone"], kind=p["kind"], texture=p["texture"], local=p.get("local", False))
         meshes.append(md)
     return w3dwrite.write(path, name, pivots, meshes)
+
+
+# ------------------------------------------------------------------------------------------- variants
+def drop_groups(ob, groups):
+    """Deletes the faces of the given face groups (damaged variants: missing panels, stores, a wing)."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    gl = bm.faces.layers.int.get("group")
+    kill = [f for f in bm.faces if f[gl] in groups]
+    bmesh.ops.delete(bm, geom=kill, context="FACES")
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def copy_object(ob, name):
+    c = ob.copy()
+    c.data = ob.data.copy()
+    c.name = name
+    bpy.context.scene.collection.objects.link(c)
+    return c
+
+
+def save_png(path, img):
+    """HxWx3 float image (top row first) as PNG."""
+    h, w = img.shape[:2]
+    im = bpy.data.images.new(os.path.basename(path), w, h)
+    px = np.concatenate([img[::-1], np.ones((h, w, 1), np.float32)], -1).ravel()
+    im.pixels.foreach_set(px.astype(np.float32))
+    im.filepath_raw = path
+    im.file_format = "PNG"
+    im.save()
+    bpy.data.images.remove(im)

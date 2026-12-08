@@ -233,7 +233,26 @@ static void doStressSpawn(Int unitsPerPlayer, Bool formation)
 	static const char* const s_usa[] = { "AmericaTankCrusader", "AmericaInfantryRanger", "AmericaVehicleHumvee", "AmericaTankPaladin", "AmericaInfantryMissileDefender" };
 	static const char* const s_china[] = { "ChinaTankBattleMaster", "ChinaInfantryRedguard", "ChinaTankGattling", "ChinaInfantryTankHunter", "ChinaTankOverlord" };
 	static const char* const s_gla[] = { "GLATankScorpion", "GLAInfantryRebel", "GLAVehicleTechnical", "GLAInfantryTunnelDefender", "GLATankMarauder" };
-	const Int listSize = 5;
+	Int listSize = 5;
+
+	// ZHO -background test only (tools/realism/stillshots.ps1 -StressUnits): ZHO_STRESS_UNITS=<template>[,<template>...]
+	// replaces the unit lists of every side, so a still-shot run can place units the stress lists don't have
+	// (an Aurora). Never read in a normal game.
+	static char s_envBuf[512];
+	static const char* s_envNames[16];
+	static Int s_envCount = -1;
+	if (s_envCount < 0)
+	{
+		s_envCount = 0;
+		const char* env = TheGlobalData->m_background ? getenv("ZHO_STRESS_UNITS") : nullptr;
+		if (env && *env)
+		{
+			strncpy(s_envBuf, env, sizeof(s_envBuf) - 1);
+			s_envBuf[sizeof(s_envBuf) - 1] = 0;
+			for (char* tok = strtok(s_envBuf, ", "); tok && s_envCount < 16; tok = strtok(nullptr, ", "))
+				s_envNames[s_envCount++] = tok;
+		}
+	}
 
 	// players with a command center, in player list order; the first command center in object order
 	Player* players[MAX_PLAYER_COUNT];
@@ -270,6 +289,11 @@ static void doStressSpawn(Int unitsPerPlayer, Bool formation)
 			names = s_china;
 		else if (side.startsWithNoCase("GLA"))
 			names = s_gla;
+		if (s_envCount > 0)
+		{
+			names = s_envNames;
+			listSize = s_envCount;
+		}
 
 		// block of rows of 20, its front 200 units from the base towards the target
 		Real dx = target.x - base.x;
