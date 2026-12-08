@@ -2,7 +2,9 @@
 
 Extra layers on ALL of Zero Hour's explosions (155 FXLists), each in its own way: a short flash, a turbulent
 fireball, a shockwave ring on the ground, a dust ring that rolls outward, embers and debris, a light pulse, and in the
-style of World in Conflict burning fragments that fly out on long arcs and leave a smoke trail, and a thick cloud of
+style of World in Conflict burning fragments that shoot up in a fan of straight lines and burn out while still
+rising (they never fall back down), each leaving a smoke trail that stays as a straight line and then spreads (trail
+puffs plus a STREAK slave that draws one continuous ribbon through them), and a thick cloud of
 smoke that hangs over the wreck for 10-15 seconds and slowly blows away with one steady wind (all smoke on the map
 drifts the same way). Ultra adds smoke columns, dirt spikes on impacts and more embers. EA's own effects stay as
 they are; ours are added on top.
