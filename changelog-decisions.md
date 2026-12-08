@@ -15,7 +15,7 @@
   the player's dozers are now collected once per frame.
 - 1000-unit test (Twilight Flame, 4 AI x 250, 15 min, seed 4242): mean 11.1 -> 8.9 ms, ticks >33 ms 280 -> 4
   (apart from loading), pathfinding 64 -> 24 s, failed searches 7391 -> 72, stuck unit-seconds 134k -> 108k.
-  LAN 2 x 500 units: 0 desyncs, 27.9 fps, max stall 159 ms. Simulation changed: not compatible with 0.6.0.
+  LAN 2 x 500 units: 0 desyncs, 27.9 fps, max stall 159 ms. Simulation changed: not compatible with 0.6.x.
 - Left: partition contacts (114 of 241 s, plan steps 3-4), zone recalculation 13-15 ms when structures change,
   AI script group paths up to 28 ms.
 
