@@ -127,7 +127,9 @@ public:
 	Int m_autoSkirmishAI;          // number of AI players (1-7)
 	Int m_autoSkirmishMinutes;     // quit after this much game time (0 = play until the game ends)
 	Int m_autoSkirmishSeed;        // game seed (0 = use the tick count)
-	Int m_autoSkirmishStress;      // ZHO stress test: units spawned per AI player at 1 s (0 = off)
+	Bool m_groupFormationMove;     // ZHO: player move orders for groups use a formation (Options.ini GroupFormationMove)
+	Int m_autoSkirmishStress;
+	Bool m_stressFormation;        // ZHO stress test: the spawned groups use a formation move instead of an attack-move (-stressFormation)      // ZHO stress test: units spawned per AI player at 1 s (0 = off)
 	Bool m_background; // ZHO -background: test mode that never takes focus, has no audio and runs next to other instances
 
 	Bool m_windowed;

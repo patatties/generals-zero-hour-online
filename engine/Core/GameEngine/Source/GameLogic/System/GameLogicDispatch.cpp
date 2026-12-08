@@ -221,7 +221,7 @@ static Player *getMessagePlayer(GameMessage *msg)
 	* the player half the list further on, so the armies cross the map and meet. Only in skirmish and
 	* replay, and in network games only during the unattended LAN test (-netTest). Runs entirely in the logic, so it is deterministic and replayable. */
 // ------------------------------------------------------------------------------------------------
-static void doStressSpawn(Int unitsPerPlayer)
+static void doStressSpawn(Int unitsPerPlayer, Bool formation)
 {
 	// network games only in the unattended LAN test, where every instance runs with -netTest
 	if (!TheGameLogic->isInSkirmishGame() && !TheGameLogic->isInReplayGame() && !NetTest_IsActive())
@@ -313,7 +313,10 @@ static void doStressSpawn(Int unitsPerPlayer)
 			}
 		}
 		Coord3D dest = target;
-		group->groupAttackMoveToPosition(&dest, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT);
+		if (formation)
+			group->groupMoveInFormation(&dest, CMD_FROM_SCRIPT);
+		else
+			group->groupAttackMoveToPosition(&dest, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT);
 	}
 }
 
@@ -602,7 +605,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		}
 		case GameMessage::MSG_ZHO_STRESS_SPAWN:
 		{
-			doStressSpawn(msg->getArgument(0)->integer);
+			doStressSpawn(msg->getArgument(0)->integer, msg->getArgumentCount() > 1 && msg->getArgument(1)->boolean);
 			break;
 		}
 		case GameMessage::MSG_DO_WEAPON_AT_LOCATION:
@@ -1446,7 +1449,11 @@ bool GameLogic::onDoMoveto(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &currentlyS
 	{
 		//DEBUG_LOG(("GameLogicDispatch - got a MSG_DO_MOVETO command"));
 		currentlySelectedGroup->releaseWeaponLockForGroup(LOCKED_TEMPORARILY);	// release any temporary locks.
-		currentlySelectedGroup->groupMoveToPosition( &dest, false, CMD_FROM_PLAYER );
+		const Bool formation = msg->getArgumentCount() > 1 && msg->getArgument( 1 )->boolean;
+		if (formation)
+			currentlySelectedGroup->groupMoveInFormation( &dest, CMD_FROM_PLAYER );
+		else
+			currentlySelectedGroup->groupMoveToPosition( &dest, false, CMD_FROM_PLAYER );
 	}
 
 	return true;

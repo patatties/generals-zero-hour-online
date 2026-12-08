@@ -1058,6 +1058,10 @@ GameMessage::Type CommandTranslator::issueMoveToLocationCommand( const Coord3D *
 				movemsg->appendObjectIDArgument( obj->getID() );
 			else
 				movemsg->appendLocationArgument( *pos );
+			// ZHO: the issuing player's formation preference travels with the order, so every machine (and the
+			// replay) moves the group the same way whatever the local setting is.
+			if (msgType == GameMessage::MSG_DO_MOVETO)
+				movemsg->appendBooleanArgument( TheGlobalData->m_groupFormationMove );
 
 		}
 	}

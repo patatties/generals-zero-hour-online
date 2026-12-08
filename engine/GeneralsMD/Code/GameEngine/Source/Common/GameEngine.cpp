@@ -1011,6 +1011,7 @@ void GameEngine::execute()
 						s_stressSent = TRUE;
 						GameMessage *stress = TheMessageStream->appendMessage(GameMessage::MSG_ZHO_STRESS_SPAWN);
 						stress->appendIntegerArgument(TheGlobalData->m_autoSkirmishStress);
+						stress->appendBooleanArgument(TheGlobalData->m_stressFormation);
 					}
 					const UnsignedInt endFrame = (UnsignedInt)TheGlobalData->m_autoSkirmishMinutes * 60 * LOGICFRAMES_PER_SECOND;
 					if (endFrame > 0 && TheGameLogic->getFrame() >= endFrame)
