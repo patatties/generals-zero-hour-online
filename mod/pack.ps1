@@ -81,6 +81,13 @@ function Add-Tree([int]$flags, [string]$dir, [string]$prefix, [string[]]$exclude
 Add-File ($F_EXTRACT -bor $F_MOD) $gameExe 'generalszh.exe'
 Get-ChildItem $GameDir -Filter *.dll -File -ErrorAction SilentlyContinue | ForEach-Object { Add-File ($F_EXTRACT -bor $F_MOD) $_.FullName $_.Name }
 
+# our explosion effects (mod/fx): extra INI (Data\INI\FXList\, Data\INI\ParticleSystem\) and the particle
+# textures make-textures.ps1 generates. All our own, so they go into the update pak too.
+$fxArt = Join-Path $repo 'build\fx-art'
+& (Join-Path $PSScriptRoot 'fx\make-textures.ps1') -Out $fxArt | Out-Null
+Add-Tree $F_MOD (Join-Path $PSScriptRoot 'fx\Data') 'Data\'
+Add-Tree $F_MOD $fxArt ''
+
 # EA's programs and the files the game opens with Windows calls (not through its file system): as files
 foreach ($f in 'mss32.dll', 'binkw32.dll', 'Install_Final.bmp') { Add-File $F_EXTRACT (Join-Path $SteamDir $f) $f }
 Add-Tree $F_EXTRACT (Join-Path $SteamDir 'MSS') 'MSS\'

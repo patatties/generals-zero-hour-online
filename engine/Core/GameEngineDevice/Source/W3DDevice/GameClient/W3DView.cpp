@@ -55,6 +55,7 @@
 #include "GameClient/Color.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
@@ -3618,14 +3619,31 @@ void W3DView::shake( const Coord3D *epicenter, CameraShakeType shakeType )
 	if (dist > TheGlobalData->m_maxShakeRange)
 		return;
 
-	intensity *= 1.0f - (dist/TheGlobalData->m_maxShakeRange);
+	if (FXList::getZhoQuality() == FXList::ZHO_FX_CLASSIC)
+	{
+		intensity *= 1.0f - (dist/TheGlobalData->m_maxShakeRange);
 
-	// add intensity and clamp
-	m_shakeIntensity += intensity;
+		// add intensity and clamp
+		m_shakeIntensity += intensity;
 
-	//const Real maxIntensity = 10.0f;
-	const Real maxIntensity = 3.0f;
-	if (m_shakeIntensity > TheGlobalData->m_maxShakeIntensity)
+		//const Real maxIntensity = 10.0f;
+		const Real maxIntensity = 3.0f;
+		if (m_shakeIntensity > TheGlobalData->m_maxShakeIntensity)
+			m_shakeIntensity = maxIntensity;
+		return;
+	}
+
+	// Zero Hour Online: shake in proportion. A smooth falloff (a heavy blast near the camera is felt, a far
+	// one barely), and shakes that pile up saturate softly: a barrage of small hits no longer hammers the view
+	// to the maximum, while one heavy blast still gets there. (EA's clamp set 3.0 whatever the INI's maximum.)
+	const Real f = 1.0f - (dist/TheGlobalData->m_maxShakeRange);
+	intensity *= f * f;
+
+	const Real maxIntensity = TheGlobalData->m_maxShakeIntensity > 0.0f ? TheGlobalData->m_maxShakeIntensity : 3.0f;
+	const Real strong = max(m_shakeIntensity, intensity);
+	const Real weak = min(m_shakeIntensity, intensity);
+	m_shakeIntensity = strong + weak * 0.35f * (1.0f - strong / maxIntensity);
+	if (m_shakeIntensity > maxIntensity)
 		m_shakeIntensity = maxIntensity;
 }
 
