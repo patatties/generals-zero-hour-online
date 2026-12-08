@@ -323,6 +323,42 @@ static BOOL http_req(const char *url, sink *s, int timeout_ms, const char *range
 
 static BOOL http_get(const char *url, sink *s, int timeout_ms) { return http_req(url, s, timeout_ms, NULL); }
 
+/* POST body to url; the HTTP status (0: no answer). For the feedback button (prelaunch.c). */
+static DWORD http_post(const char *url, const char *ctype, const void *body, DWORD len, int timeout_ms)
+{
+    wchar_t wurl[2048];
+    if (!MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 2048)) return 0;
+    URL_COMPONENTSW uc; memset(&uc, 0, sizeof uc); uc.dwStructSize = sizeof uc;
+    wchar_t host[256], path[1800], hdr[300];
+    uc.lpszHostName = host; uc.dwHostNameLength = 256; uc.lpszUrlPath = path; uc.dwUrlPathLength = 1800;
+    uc.dwSchemeLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) return 0;
+    BOOL https = uc.nScheme == INTERNET_SCHEME_HTTPS;
+    if (!https && !g_allow_http) { logf_("http: refusing plain http"); return 0; }
+    HINTERNET ses = WinHttpOpen(L"zh-online-launcher/" STR(ZHO_VERSION_RAW), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) ses = WinHttpOpen(L"zh-online-launcher", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) return 0;
+    WinHttpSetTimeouts(ses, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
+    DWORD code = 0;
+    HINTERNET con = WinHttpConnect(ses, host, uc.nPort, 0);
+    HINTERNET req = con ? WinHttpOpenRequest(con, L"POST", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                             https ? WINHTTP_FLAG_SECURE : 0) : NULL;
+    swprintf(hdr, 300, L"Content-Type: %hs\r\n", ctype);
+    if (req && WinHttpSendRequest(req, hdr, (DWORD)-1, (LPVOID)body, len, len, 0) && WinHttpReceiveResponse(req, NULL)) {
+        DWORD cl = sizeof code;
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &cl, NULL);
+        if (code >= 300) {   /* the error text, for launcher.log */
+            char buf[512]; DWORD got = 0;
+            if (WinHttpReadData(req, buf, sizeof buf - 1, &got)) { buf[got] = 0; logf_("http: POST answered %lu: %s", code, buf); }
+        }
+    } else logf_("http: POST failed (error %lu)", GetLastError());
+    if (req) WinHttpCloseHandle(req);
+    if (con) WinHttpCloseHandle(con);
+    WinHttpCloseHandle(ses);
+    return code;
+}
+
 /* ------------------------------------------------------------------------------------- self-update */
 
 static char g_own_ver[32];                    /* the mod version inside this exe */
