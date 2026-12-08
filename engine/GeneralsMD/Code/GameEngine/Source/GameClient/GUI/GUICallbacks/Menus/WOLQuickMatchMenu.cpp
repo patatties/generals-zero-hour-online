@@ -267,7 +267,7 @@ static void populateQMColorComboBox(QuickMatchPreferences& pref)
 	GadgetComboBoxReset(comboBoxColor);
 
 	MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(PLAYERTEMPLATE_RANDOM);
-	Int newIndex = GadgetComboBoxAddEntry(comboBoxColor, TheGameText->fetch("GUI:???"), def->getColor());
+	Int newIndex = GadgetComboBoxAddEntry(comboBoxColor, TheGameText->fetch("GUI:Random"), def->getColor());
 	GadgetComboBoxSetItemData(comboBoxColor, newIndex, (void *)-1);
 
 	for (Int c=0; c<numColors; ++c)
