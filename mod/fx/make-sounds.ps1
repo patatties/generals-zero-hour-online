@@ -203,5 +203,7 @@ for ($i = 0; $i -lt 3; $i++) {
     Save "zho_dirt_$($v[$i])"    ([ZhoSound]::Debris(1.2, 250, 1600, 2.0, 22, 24, 0.2, $s + 7)) -4
     Save "zho_whoosh_$($v[$i])"  ([ZhoSound]::Whoosh($s + 8)) -2
     Save "zho_hiss_$($v[$i])"    ([ZhoSound]::Hiss($s + 9)) -4
+    Save "zho_tank_$($v[$i])"    ([ZhoSound]::Boom(1.8, 55, 3200, 0.45, $s + 10)) -1
+    Save "zho_tanks_$($v[$i])"   ([ZhoSound]::Boom(1.3, 65, 3500, 0.35, $s + 11)) -2
 }
 "wrote $made sounds to $dir"

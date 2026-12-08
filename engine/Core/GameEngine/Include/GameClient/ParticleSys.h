@@ -932,6 +932,12 @@ protected:
 private:
 	TemplateMap m_templateMap;		///< a hash map of all particle system templates
 	ParticleSystemIDMap m_systemMap; ///< a hash map of all particle systems
+
+	// ZHO: per FX quality, our richer replacements of EA systems (ZHO_HIGH_<name> / ZHO_ULTRA_<name>)
+	struct ZhoOverride { const ParticleSystemTemplate *high; const ParticleSystemTemplate *ultra; ZhoOverride() : high(nullptr), ultra(nullptr) {} };
+	typedef std::map<const ParticleSystemTemplate *, ZhoOverride> ZhoOverrideMap;
+	ZhoOverrideMap m_zhoOverrides;
+	const ParticleSystemTemplate *zhoQualityTemplate( const ParticleSystemTemplate *sysTemplate );
 };
 
 

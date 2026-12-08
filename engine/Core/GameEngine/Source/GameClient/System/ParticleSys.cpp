@@ -42,6 +42,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/DebugDisplay.h"
 #include "GameClient/Display.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
@@ -3358,9 +3359,47 @@ ParticleSystem *ParticleSystemManager::createParticleSystem( const ParticleSyste
 	if (sysTemplate == nullptr)
 		return nullptr;
 
+	// ZHO: at FX quality High/Ultra, play our richer version of an EA system when we have one
+	sysTemplate = zhoQualityTemplate(sysTemplate);
+
 	m_uniqueSystemID = (ParticleSystemID)((UnsignedInt)m_uniqueSystemID + 1);
 	ParticleSystem *sys = newInstance(ParticleSystem)( sysTemplate, m_uniqueSystemID, createSlaves );
 	return sys;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** ZHO: a system named X is replaced by ZHO_ULTRA_X (quality Ultra) or ZHO_HIGH_X (High and up) when those are
+	defined (mod/fx ParticleSystem INI). Uses the effective quality, so under load the game falls back to EA's own
+	system. Particle systems are client-side only (the manager's crc() is empty): nothing in the simulation depends
+	on which one plays. */
+// ------------------------------------------------------------------------------------------------
+const ParticleSystemTemplate *ParticleSystemManager::zhoQualityTemplate( const ParticleSystemTemplate *sysTemplate )
+{
+	const Int quality = FXList::getZhoEffectiveQuality();
+	if (quality <= FXList::ZHO_FX_CLASSIC)
+		return sysTemplate;
+
+	ZhoOverrideMap::iterator it = m_zhoOverrides.find(sysTemplate);
+	if (it == m_zhoOverrides.end())
+	{
+		ZhoOverride o;
+		const AsciiString &name = sysTemplate->getName();
+		if (!name.startsWith("ZHO_"))
+		{
+			AsciiString n;
+			n.format("ZHO_HIGH_%s", name.str());
+			o.high = findTemplate(n);
+			n.format("ZHO_ULTRA_%s", name.str());
+			o.ultra = findTemplate(n);
+		}
+		it = m_zhoOverrides.insert(ZhoOverrideMap::value_type(sysTemplate, o)).first;
+	}
+
+	if (quality >= FXList::ZHO_FX_ULTRA && it->second.ultra)
+		return it->second.ultra;
+	if (it->second.high)
+		return it->second.high;
+	return sysTemplate;
 }
 
 // ------------------------------------------------------------------------------------------------

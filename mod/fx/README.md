@@ -70,3 +70,12 @@ the listener, the later they start (speed of sound, capped at 0.9 s) and the dul
 The wav files (`Data\Audio\Sounds\zho_*.wav`, three variants each) are synthesized by `make-sounds.ps1` during
 `pack.ps1`, so no outside recordings are needed. They can be replaced by royalty-free recordings with the same
 names.
+
+## Rocket trails and tank shots
+
+`gen-weapons.ps1` writes `Data\INI\ParticleSystem\ZHO_Weapons.ini` and `Data\INI\FXList\ZHO_Weapons.ini`. The
+engine (`ParticleSystemManager::zhoQualityTemplate`) plays `ZHO_HIGH_<name>` / `ZHO_ULTRA_<name>` instead of
+EA's particle system `<name>` at FX quality High / Ultra, and EA's own on Classic or under load. Rocket exhausts
+(MissileExhaust and the stinger/TOW/defender/raptor/chem variants) become thick white smoke trails that hang for
+3-5 seconds and drift with the wind, keeping EA's nozzle flare. Tank guns get a heavy smoke blast from the barrel,
+a dust kick on the ground and a low thump (`ZHO_SndTankShot`).
