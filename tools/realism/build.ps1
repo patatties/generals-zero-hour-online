@@ -10,7 +10,7 @@
 #   RealismMod.big                                          for a normal Zero Hour install (game folder)
 #   zh-content-realism.pak                                  for the one-file generals.exe: put it next to the exe
 #                                                           (the launcher brings zh-content-*.pak into the profile)
-#   renders\abrams_*.png                                    turntable renders (-Render)
+#   renders\abrams_*.png                                    renders from 4 views, and sheets (-Render)
 # Not part of mod\pack.ps1 / the release yet: load it locally only.
 param(
     [string]$Out = (Join-Path $env:USERPROFILE 'GeneralsBuild\realism'),
@@ -97,10 +97,10 @@ if ($Render) {
     $rd = Join-Path $Out 'renders'
     New-Item -ItemType Directory -Force $rd | Out-Null
     Invoke-Blender @('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'render.py')`"", '--', "`"$addon`"",
-        "`"$(Join-Path $rd 'abrams')`"", "`"$(Join-Path $gen 'Art\W3D\avleopard.w3d')`"", '--angles', '35,140,300',
+        "`"$(Join-Path $rd 'abrams')`"", "`"$(Join-Path $gen 'Art\W3D\avleopard.w3d')`"", '--views', 'front34,side,rear34,top',
         '--samples', '48') (Join-Path $Out 'render.log')
     Invoke-Blender @('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'render.py')`"", '--', "`"$addon`"",
         "`"$(Join-Path $rd 'abrams_damaged')`"", "`"$(Join-Path $gen 'Art\W3D\avleopard_d.w3d')`"",
-        "`"$(Join-Path $gen 'Art\W3D\avleopard_d1.w3d')`"", '--angles', '35', '--samples', '48') (Join-Path $Out 'render-d.log')
+        "`"$(Join-Path $gen 'Art\W3D\avleopard_d1.w3d')`"", '--views', 'front34,side,rear34,top', '--samples', '48') (Join-Path $Out 'render-d.log')
     "renders in $rd"
 }
