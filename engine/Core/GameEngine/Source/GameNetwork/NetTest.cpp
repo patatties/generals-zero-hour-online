@@ -35,6 +35,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
@@ -67,6 +68,20 @@ namespace
 	const char *roleName()
 	{
 		return TheNetTest.role == NETTEST_HOST ? "host" : "join";
+	}
+
+	Bool s_stressSent = FALSE;
+	Int s_maxGroundUnits = 0;
+
+	Int countGroundUnits()
+	{
+		Int n = 0;
+		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+		{
+			if (!obj->isEffectivelyDead() && (obj->isKindOf(KINDOF_INFANTRY) || obj->isKindOf(KINDOF_VEHICLE)) && !obj->isKindOf(KINDOF_AIRCRAFT))
+				++n;
+		}
+		return n;
 	}
 
 	void writeResult( const char *outcome, UnsignedInt frame )
@@ -105,6 +120,7 @@ namespace
 			fprintf(fp, "outBytesPerSec=%.0f\n", TheNetwork->getOutgoingBytesPerSecond());
 		}
 		fprintf(fp, "exeCRC=%8.8X\niniCRC=%8.8X\n", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC);
+		fprintf(fp, "stressUnits=%d\nstressSent=%d\nmaxGroundUnits=%d\n", TheNetTest.stressUnits, s_stressSent ? 1 : 0, s_maxGroundUnits);
 		fclose(fp);
 	}
 } // namespace
@@ -245,7 +261,12 @@ void NetTest_OnLogicFrame( UnsignedInt frame )
 	}
 
 	// ZHO -netTestStress: the host orders the stress spawn once, through the normal command stream
-	static Bool s_stressSent = FALSE;
+	if (frame % LOGICFRAMES_PER_SECOND == 0)
+	{
+		const Int units = countGroundUnits();
+		if (units > s_maxGroundUnits)
+			s_maxGroundUnits = units;
+	}
 	if (!s_stressSent && TheNetTest.role == NETTEST_HOST && TheNetTest.stressUnits > 0 && frame >= LOGICFRAMES_PER_SECOND)
 	{
 		s_stressSent = TRUE;
