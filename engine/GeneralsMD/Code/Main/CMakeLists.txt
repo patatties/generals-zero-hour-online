@@ -38,6 +38,9 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/BuildVersion.h
 
 if(MSVC)
     target_link_options(z_generals PRIVATE "/NODEFAULTLIB:libci.lib")
+    # Zero Hour Online: 4 GB of address space instead of 2 GB on 64-bit Windows (the community "4GB patch").
+    # The HD textures (mod/hdtex) need it: D3D8 keeps a system-memory copy of every managed texture.
+    target_link_options(z_generals PRIVATE "/LARGEADDRESSAWARE")
 endif()
 
 target_include_directories(z_generals PRIVATE

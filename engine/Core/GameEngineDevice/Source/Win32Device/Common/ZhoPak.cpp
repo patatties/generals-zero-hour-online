@@ -31,6 +31,7 @@
 #include "Common/File.h"
 #include "Common/RAMFile.h"
 #include "Win32Device/Common/ZhoPak.h"
+#include "Compression.h"
 
 #include "zhopak.h"   // mod/pak: the format, shared with the launcher
 
@@ -52,6 +53,7 @@ namespace
 		UnsignedInt64 offset;
 		UnsignedInt64 size;
 		std::string name;       ///< as packed (original case), relative to the game folder
+		Bool compressed;        ///< an HD texture packed as <name>.zl: CompressionManager data ("ZL9" + size + zlib)
 	};
 
 	std::vector<Source> s_sources;
@@ -173,6 +175,7 @@ namespace
 			entry.offset = e.data_off;
 			entry.size = e.size;
 			entry.name = name;
+			entry.compressed = FALSE;
 			s_entries[key] = entry;
 			++added;
 		}
@@ -194,6 +197,43 @@ namespace
 			++pattern;
 		return *pattern == 0;
 	}
+
+	/// The HD textures (mod/hdtex) are packed as HDTextures\Art\Textures\x.dds etc. Unless ZHO_HDTEX is "0" (the
+	/// pre-launcher's "HD textures" switch), each is also found under its normal name, so the game loads it in
+	/// place of EA's: a loose Art\Textures\x.dds wins over the one in the .big, and over x.tga (the texture loader
+	/// tries .dds first). A loose file that is already there (a bundled map's own art) is left as it is.
+	void useHdTextures()
+	{
+		static const char prefix[] = "hdtextures\\";
+		const size_t prefixLen = sizeof(prefix) - 1;
+		char env[16] = "";
+		GetEnvironmentVariableA("ZHO_HDTEX", env, sizeof(env));
+		Bool enabled = !(env[0] == '0' && env[1] == 0);
+		std::vector<std::pair<std::string, Entry> > aliases;
+		Int packed = 0;
+		for (std::unordered_map<std::string, Entry>::const_iterator it = s_entries.begin(); it != s_entries.end(); ++it)
+		{
+			if (it->first.compare(0, prefixLen, prefix) != 0)
+				continue;
+			++packed;
+			std::string key = it->first.substr(prefixLen);
+			Entry e = it->second;
+			e.name = e.name.substr(prefixLen);
+			// packed compressed (mod/hdtex: the one-file exe must stay under the 4 GB Windows runs)
+			if (key.size() > 3 && key.compare(key.size() - 3, 3, ".zl") == 0)
+			{
+				key.erase(key.size() - 3);
+				e.name.erase(e.name.size() - 3);
+				e.compressed = TRUE;
+			}
+			if (!enabled || key.empty() || s_entries.find(key) != s_entries.end())
+				continue;
+			aliases.push_back(std::make_pair(key, e));
+		}
+		for (size_t i = 0; i < aliases.size(); ++i)
+			s_entries[aliases[i].first] = aliases[i].second;
+		ZhoPak::log("HD textures: %s, %d packed, %d in use (ZHO_HDTEX=%s)", enabled ? "on" : "off", packed, (Int)aliases.size(), env[0] ? env : "unset");
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -205,7 +245,7 @@ class ZhoPakFile : public File
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(ZhoPakFile, "ZhoPakFile")
 
 public:
-	ZhoPakFile() : m_handle(INVALID_HANDLE_VALUE), m_base(0), m_size(0), m_pos(0), m_buf(nullptr), m_bufStart(0), m_bufLen(0) {}
+	ZhoPakFile() : m_handle(INVALID_HANDLE_VALUE), m_base(0), m_size(0), m_pos(0), m_buf(nullptr), m_bufStart(0), m_bufLen(0), m_memory(FALSE) {}
 
 	Bool openEntry(const Char *filename, HANDLE handle, UnsignedInt64 base, UnsignedInt64 size)
 	{
@@ -218,9 +258,41 @@ public:
 		return TRUE;
 	}
 
+	/// a compressed entry (HD textures): unpacked whole into the buffer, then read from memory
+	Bool openCompressed(const Char *filename, HANDLE handle, UnsignedInt64 base, UnsignedInt64 size)
+	{
+		if (size < 8 || size > 0x7fffffff || !File::open(filename, File::READ | File::BINARY))
+			return FALSE;
+		std::vector<char> packed((size_t)size);
+		Int original = 0;
+		if (readAt(handle, base, &packed[0], (DWORD)size))
+			original = CompressionManager::getUncompressedSize(&packed[0], (Int)size);
+		if (original <= 0 || !CompressionManager::isDataCompressed(&packed[0], (Int)size))
+		{
+			File::close();
+			return FALSE;
+		}
+		m_buf = NEW char[original];
+		if (CompressionManager::decompressData(&packed[0], (Int)size, m_buf, original) != original)
+		{
+			freeBuffer();
+			File::close();
+			return FALSE;
+		}
+		m_handle = INVALID_HANDLE_VALUE;
+		m_base = 0;
+		m_size = original;
+		m_pos = 0;
+		m_bufStart = 0;
+		m_bufLen = original;
+		m_memory = TRUE;
+		return TRUE;
+	}
+
 	virtual void close() override
 	{
 		freeBuffer();
+		m_memory = FALSE;
 		File::close();
 	}
 
@@ -242,6 +314,12 @@ public:
 
 		// big reads straight from the pak; small ones (BIG headers are read byte by byte) through a buffer,
 		// which matters a lot when generals.exe is on a network share
+		if (m_memory)
+		{
+			memcpy(buffer, m_buf + m_pos, bytes);
+			m_pos += bytes;
+			return bytes;
+		}
 		if (bytes >= BUFFER_SIZE / 2)
 		{
 			if (!readAt(m_handle, m_base + m_pos, buffer, (DWORD)bytes))
@@ -433,6 +511,7 @@ protected:
 	char *m_buf;
 	Int m_bufStart;
 	Int m_bufLen;
+	Bool m_memory;                ///< openCompressed: m_buf holds the whole unpacked file
 };
 
 ZhoPakFile::~ZhoPakFile()
@@ -499,6 +578,7 @@ void ZhoPak::init()
 	if (overlay[0])
 		mount(overlay, TRUE);
 	mount(pak, FALSE);
+	useHdTextures();
 }
 
 Bool ZhoPak::isActive()
@@ -512,6 +592,17 @@ File *ZhoPak::openFile(const Char *filename)
 	if (e == nullptr)
 		return nullptr;
 	ZhoPakFile *file = newInstance(ZhoPakFile);
+	if (e->compressed)
+	{
+		if (!file->openCompressed(filename, s_sources[e->source].handle, e->offset, e->size))
+		{
+			deleteInstance(file);
+			log("cannot unpack %s from the pak", filename);
+			return nullptr;
+		}
+		file->deleteOnClose();
+		return file;
+	}
 	if (!file->openEntry(filename, s_sources[e->source].handle, e->offset, e->size))
 	{
 		deleteInstance(file);
@@ -532,8 +623,14 @@ Bool ZhoPak::getFileInfo(const AsciiString &filename, FileInfo *fileInfo)
 	const Entry *e = lookup(filename.str());
 	if (e == nullptr)
 		return FALSE;
-	fileInfo->sizeHigh = (Int)(e->size >> 32);
-	fileInfo->sizeLow = (Int)(e->size & 0xffffffff);
+	UnsignedInt64 size = e->size;
+	if (e->compressed)
+	{
+		Int original = 0;   // the size after unpacking, stored after the "ZL9" tag
+		size = (e->size >= 8 && readAt(s_sources[e->source].handle, e->offset + 4, &original, 4) && original > 0) ? (UnsignedInt64)original : 0;
+	}
+	fileInfo->sizeHigh = (Int)(size >> 32);
+	fileInfo->sizeLow = (Int)(size & 0xffffffff);
 	fileInfo->timestampHigh = (Int)s_sources[e->source].time.dwHighDateTime;
 	fileInfo->timestampLow = (Int)s_sources[e->source].time.dwLowDateTime;
 	return TRUE;
@@ -573,7 +670,7 @@ Bool ZhoPak::materialize(const Char *filename)
 	if (GetFileAttributesA(filename) != INVALID_FILE_ATTRIBUTES)
 		return TRUE;
 	const Entry *e = lookup(filename);
-	if (e == nullptr)
+	if (e == nullptr || e->compressed)
 		return FALSE;
 	// write next to the game (the run folder, inside the user's profile folder), then rename into place
 	std::string path = filename;
