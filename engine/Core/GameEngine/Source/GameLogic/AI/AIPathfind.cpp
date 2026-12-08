@@ -2294,19 +2294,6 @@ struct ExamineCellsStruct
 	PathfindCell				*goalCell;
 };
 
-// ZHO experiment (benchmark only, read once from ZHO_PF_LINEMODE): 0 = original line expansion,
-// 1 = stop the line at a closed cell that is already as cheap (it cast its own line to the goal),
-// 2 = also stop at such an open cell (it will cast its own line when expanded).
-static Int pathLineMode()
-{
-	static Int mode = -1;
-	if (mode < 0) {
-		const char* env = getenv("ZHO_PF_LINEMODE");
-		mode = env ? atoi(env) : 0;
-	}
-	return mode;
-}
-
 /*static*/ Int Pathfinder::examineCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData)
 {
 	ExamineCellsStruct* d = (ExamineCellsStruct*)userData;
@@ -2314,11 +2301,16 @@ static Int pathLineMode()
 	if (from && to) {
 			if (TickProfile::s_enabled)
 				TickProfile::addCount(TickProfile::CNT_LINE_CELLS, 1);
-			const Int lineMode = pathLineMode();
-			if (lineMode > 0 && to->hasInfo() && (to->getClosed() || (lineMode > 1 && to->getOpen()))
+#if !RETAIL_COMPATIBLE_PATHFINDING
+			// ZHO @performance Stop the straight-line expansion at a cell that is already on the open or
+			// closed list at least as cheaply: that cell casts (or already cast) its own line to the goal.
+			// The original walked on, so every expanded cell re-walked the same line across the map; long
+			// searches spent ~90% of their time there (single paths of 100+ ms on Twilight Flame).
+			if (to->hasInfo() && (to->getOpen() || to->getClosed())
 				&& to->getCostSoFar() <= from->getCostSoFar() + 0.5f*COST_ORTHOGONAL) {
-				return 1; // this cell already searched (or will search) towards the goal at least as cheaply
+				return 1;
 			}
+#endif
 			if (!d->thePathfinder->validMovementPosition( d->isCrusher, d->theLoco->getValidSurfaces(), to, from )) {
 				return 1;
 			}
@@ -3058,6 +3050,57 @@ Int Pathfinder::clearCellForDiameter(Bool crusher, Int cellX, Int cellY, Pathfin
 	return clearCellForDiameter(crusher, cellX, cellY, layer, pathDiameter-2);
 }
 
+// ZHO: findGroundPath (group moves, script team moves) asks clearCellForDiameter for every line
+// cell and every neighbor, each a scan of up to 6x6 cells, so the same cell is scanned many times per
+// search. The map does not change during one search, so the answer per cell is memoized for the
+// duration of the search. Results are identical to calling clearCellForDiameter directly.
+static std::vector<UnsignedInt> s_clearMemoStamp;
+static std::vector<UnsignedByte> s_clearMemoValue;
+static UnsignedInt s_clearMemoGen = 0;
+static Bool s_clearMemoActive = false;
+static Bool s_clearMemoCrusher = false;
+static Int s_clearMemoDiameter = 0;
+
+Int Pathfinder::clearCellForDiameterMemo(Bool crusher, Int cellX, Int cellY, PathfindLayerEnum layer, Int pathDiameter)
+{
+	if (!s_clearMemoActive || layer != LAYER_GROUND || crusher != s_clearMemoCrusher || pathDiameter != s_clearMemoDiameter ||
+		cellX < m_extent.lo.x || cellX > m_extent.hi.x || cellY < m_extent.lo.y || cellY > m_extent.hi.y) {
+		return clearCellForDiameter(crusher, cellX, cellY, layer, pathDiameter);
+	}
+	const Int width = m_extent.hi.x - m_extent.lo.x + 1;
+	const size_t ndx = (size_t)(cellY - m_extent.lo.y) * width + (cellX - m_extent.lo.x);
+	if (s_clearMemoStamp[ndx] != s_clearMemoGen) {
+		s_clearMemoStamp[ndx] = s_clearMemoGen;
+		s_clearMemoValue[ndx] = (UnsignedByte)clearCellForDiameter(crusher, cellX, cellY, layer, pathDiameter);
+	}
+	return s_clearMemoValue[ndx];
+}
+
+namespace
+{
+	// Turns the memo on for the lifetime of one findGroundPath search.
+	struct ClearMemoScope
+	{
+		ClearMemoScope(const IRegion2D& extent, Bool crusher, Int diameter)
+		{
+			const size_t cells = (size_t)(extent.hi.x - extent.lo.x + 1) * (extent.hi.y - extent.lo.y + 1);
+			if (s_clearMemoStamp.size() != cells) {
+				s_clearMemoStamp.assign(cells, 0);
+				s_clearMemoValue.assign(cells, 0);
+				s_clearMemoGen = 0;
+			}
+			if (++s_clearMemoGen == 0) {	// wrapped: clear stale stamps
+				s_clearMemoStamp.assign(cells, 0);
+				s_clearMemoGen = 1;
+			}
+			s_clearMemoActive = diameter <= 255;
+			s_clearMemoCrusher = crusher;
+			s_clearMemoDiameter = diameter;
+		}
+		~ClearMemoScope() { s_clearMemoActive = false; }
+	};
+}
+
 /**
  * Work backwards from goal cell to construct final path.
  */
@@ -3247,7 +3290,7 @@ struct GroundCellsStruct
 				}
 			}
 			// See how wide the cell is.
-			Int clearDiameter = d->thePathfinder->clearCellForDiameter(d->crusher, to_x, to_y, to->getLayer(), d->pathDiameter);
+			Int clearDiameter = d->thePathfinder->clearCellForDiameterMemo(d->crusher, to_x, to_y, to->getLayer(), d->pathDiameter);
 			if (clearDiameter != d->pathDiameter) {
 				return 1;
 			}
@@ -3418,6 +3461,7 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 #if RETAIL_COMPATIBLE_CRC
 	UnsignedInt newCostSoFar = 0;
 #endif
+	ClearMemoScope clearMemo(m_extent, crusher, pathDiameter);
 
 	//
 	// Continue search until "open" list is empty, or
@@ -3550,7 +3594,7 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 				}
 
 				// See how wide the cell is.
-				clearDiameter = clearCellForDiameter(crusher, newCellCoord.x, newCellCoord.y, newCell->getLayer(), pathDiameter);
+				clearDiameter = clearCellForDiameterMemo(crusher, newCellCoord.x, newCellCoord.y, newCell->getLayer(), pathDiameter);
 				if (newCell->getType() != PathfindCell::CELL_CLEAR) {
 					continue;
 				}

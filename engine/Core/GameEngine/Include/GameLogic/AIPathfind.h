@@ -251,6 +251,7 @@ public:
 
 	static void classifyMapCell( Int x, Int y, PathfindCell *cell);					///< Classify the given map cell
 	Int clearCellForDiameter( Bool crusher, Int cellX, Int cellY, PathfindLayerEnum layer, Int pathDiameter );		///< Return true if given position is a valid movement location
+	Int clearCellForDiameterMemo( Bool crusher, Int cellX, Int cellY, PathfindLayerEnum layer, Int pathDiameter );	///< ZHO: same result, memoized during one findGroundPath search
 
 protected:
 	virtual Path *internalFindPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to);	///< Find a short, valid path between given locations
