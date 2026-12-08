@@ -70,6 +70,16 @@ namespace TickProfile
 		CNT_CONTACT_PAIRS,		// partition contact pairs tested
 		CNT_COLLISIONS,			// pairs that really collide (onCollide called)
 		CNT_PLACE_SPOTS,		// AI build spot tests
+		CNT_FIND_CELLS,			// cells examined by findPath (incl. its hierarchical pre-pass)
+		CNT_CLOSEST_CALLS,		// findClosestPath calls
+		CNT_CLOSEST_CELLS,		// cells examined by findClosestPath (incl. hierarchical pre-pass)
+		CNT_CLOSEST_BIG,		// findClosestPath calls that examined more than 4000 cells
+		CNT_CLOSEST_NOHIER,		// findClosestPath calls without a hierarchical corridor (tunneling or no hier path)
+		CNT_CLOSEST_REACHED,	// findClosestPath calls that reached the goal cell itself
+		CNT_CLOSEST_FAILED,		// findClosestPath calls that returned no path
+		CNT_CLOSEST_BLOCKED,	// findClosestPath calls with the blocked (stuck) flag
+		CNT_CLOSEST_FALLBACK,	// findClosestPath calls made because findPath failed (AIUpdate::computePath)
+		CNT_ATTACK_CELLS,		// cells examined by findAttackPath
 		CNT_COUNT
 	};
 

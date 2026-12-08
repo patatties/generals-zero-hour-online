@@ -2641,6 +2641,39 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 }
 
 
+namespace
+{
+	// Diagnostics only: counts the cells a path search examined (via m_cumulativeCellsAllocated) and how it ended.
+	struct PathSearchStats
+	{
+		const Int &total;
+		const Int before;
+		TickProfile::Counter cellCounter;
+		Bool closest;
+		Bool noHier;
+		Bool reached;
+		Bool failed;
+		Bool blocked;
+		PathSearchStats(const Int &t, TickProfile::Counter c, Bool isClosest)
+			: total(t), before(t), cellCounter(c), closest(isClosest), noHier(FALSE), reached(FALSE), failed(FALSE), blocked(FALSE) {}
+		~PathSearchStats()
+		{
+			if (!TickProfile::s_enabled)
+				return;
+			const Int cells = total - before;
+			TickProfile::addCount(cellCounter, cells);
+			if (!closest)
+				return;
+			TickProfile::addCount(TickProfile::CNT_CLOSEST_CALLS, 1);
+			if (cells > 4000) TickProfile::addCount(TickProfile::CNT_CLOSEST_BIG, 1);
+			if (noHier) TickProfile::addCount(TickProfile::CNT_CLOSEST_NOHIER, 1);
+			if (reached) TickProfile::addCount(TickProfile::CNT_CLOSEST_REACHED, 1);
+			if (failed) TickProfile::addCount(TickProfile::CNT_CLOSEST_FAILED, 1);
+			if (blocked) TickProfile::addCount(TickProfile::CNT_CLOSEST_BLOCKED, 1);
+		}
+	};
+}
+
 /**
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
@@ -2649,6 +2682,7 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 													 const Coord3D *rawTo)
 {
 	TICK_PROFILE(SEC_PF_FIND);
+	PathSearchStats searchStats(m_cumulativeCellsAllocated, TickProfile::CNT_FIND_CELLS, FALSE);
 	if (!clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
 		return nullptr;
 	}
@@ -4959,6 +4993,8 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 																	Coord3D *rawTo, Bool blocked, Real pathCostMultiplier, Bool moveAllies)
 {
 	TICK_PROFILE(SEC_PF_CLOSEST);
+	PathSearchStats searchStats(m_cumulativeCellsAllocated, TickProfile::CNT_CLOSEST_CELLS, TRUE);
+	searchStats.blocked = blocked;
 	//CRCDEBUG_LOG(("Pathfinder::findClosestPath()"));
 #ifdef DEBUG_LOGGING
 	Int startTimeMS = ::GetTickCount();
@@ -5073,6 +5109,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		}
 	}
 	const Bool startedStuck = m_isTunneling;
+	searchStats.noHier = !gotHierarchicalPath;
 
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
@@ -5163,6 +5200,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 #endif
 			if (show)
 				debugShowSearch(true);
+			searchStats.reached = TRUE;
 			m_isTunneling = false;
 			// construct and return path
 			Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, blocked);
@@ -5273,6 +5311,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		return path;
 	}
 
+	searchStats.failed = TRUE;
 	// failure - goal cannot be reached
 #ifdef DEBUG_LOGGING
 	Bool valid;
@@ -7022,6 +7061,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 		const Object *victim, const Coord3D* victimPos, const Weapon *weapon )
 {
 	TICK_PROFILE(SEC_PF_ATTACK);
+	PathSearchStats searchStats(m_cumulativeCellsAllocated, TickProfile::CNT_ATTACK_CELLS, FALSE);
 	if (!m_isMapReady)
 		return nullptr; // Should always be ok.
 
