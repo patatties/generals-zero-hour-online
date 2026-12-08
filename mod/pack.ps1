@@ -14,6 +14,8 @@ param(
     [string]$GameDir = '',
     [string]$SteamDir = '',
     [string]$Out = '',
+    [string]$HdTexDir = '',
+    [switch]$NoHdTextures,
     [switch]$ExtractAll
 )
 $ErrorActionPreference = 'Stop'
@@ -121,6 +123,26 @@ Add-Tree $dataFlags (Join-Path $repo 'build\bundled-art') ''
 $mapSources = Join-Path $repo 'build\map-sources\maps.sources'
 if (Test-Path $mapSources) { Add-File $F_MOD $mapSources 'BundledMaps\maps.sources' }
 else { Write-Warning "no $mapSources (run mod\maps\fetch-maps.ps1): exes that update themselves will not download new maps" }
+
+# HD textures (mod/hdtex/build-hdtex.ps1, outside the repo): EA's textures upscaled, as HDTextures\Art\Textures\x.dds.zl.
+# The game uses them unless the pre-launcher's switch is off (ZHO_HDTEX=0, engine ZhoPak.cpp).
+if (-not $HdTexDir) { $HdTexDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\out' }
+$hdFirst = $lines.Count
+if (-not $NoHdTextures -and -not $ExtractAll -and (Test-Path (Join-Path $HdTexDir 'HDTextures'))) {
+    Add-Tree 0 (Join-Path $HdTexDir 'HDTextures') 'HDTextures\'
+    "HD textures: $($lines.Count - $hdFirst) from $HdTexDir"
+} elseif (-not $NoHdTextures) { Write-Warning "no HD textures in $HdTexDir (mod\hdtex\build-hdtex.ps1): packed without" }
+
+# Windows does not start an exe file of 4 GB or more ("not a valid application for this OS platform"): leave the
+# HD textures out rather than build an exe that does not run
+$limit = 4294967295 - 64MB   # room for the launcher stub and the pak's tables
+$total = (Get-Item $launcher).Length
+foreach ($l in $lines) { $total += (Get-Item -LiteralPath $l.Split("`t")[1]).Length }
+if ($total -gt $limit -and $lines.Count -gt $hdFirst) {
+    Write-Warning ("the exe would be {0:N0} MB, over Windows' 4 GB limit: packed WITHOUT the HD textures" -f ($total / 1MB))
+    $lines.RemoveRange($hdFirst, $lines.Count - $hdFirst)
+} elseif ($total -gt $limit) { throw ("the exe would be {0:N0} MB: Windows does not run an exe of 4 GB or more" -f ($total / 1MB)) }
+"exe about {0:N0} MB" -f ($total / 1MB)
 
 $list = Join-Path $Out 'generals.list'
 [IO.File]::WriteAllLines($list, $lines)
