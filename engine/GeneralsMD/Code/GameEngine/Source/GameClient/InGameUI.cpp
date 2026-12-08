@@ -6206,7 +6206,8 @@ void InGameUI::updateRenderFpsString()
 	if (renderFps != m_lastRenderFps)
 	{
 		UnicodeString fpsStr;
-		fpsStr.format(L"%u", renderFps);
+		// GZHO @tweak labelled HUD: average render FPS
+		fpsStr.format(L"FPS %u", renderFps);
 		m_renderFpsString->setText(fpsStr);
 		m_lastRenderFps = renderFps;
 	}
@@ -6215,7 +6216,8 @@ void InGameUI::updateRenderFpsString()
 	if (renderFpsLow != m_lastRenderFpsLow)
 	{
 		UnicodeString fpsLowStr;
-		fpsLowStr.format(L"\x25BC%u", renderFpsLow);
+		// GZHO @tweak labelled HUD: 1% low render FPS
+		fpsLowStr.format(L"low %u", renderFpsLow);
 		m_renderFpsLowString->setText(fpsLowStr);
 		m_lastRenderFpsLow = renderFpsLow;
 	}
@@ -6228,7 +6230,8 @@ void InGameUI::drawNetworkLatency(Int &x, Int &y)
 	if (networkLatencyFrames != m_lastNetworkLatencyFrames)
 	{
 		UnicodeString latencyStr;
-		latencyStr.format(L"%u", networkLatencyFrames);
+		// GZHO @tweak labelled HUD: network run-ahead (input delay) in logic frames
+		latencyStr.format(L"Delay %uf", networkLatencyFrames);
 		m_networkLatencyString->setText(latencyStr);
 		m_lastNetworkLatencyFrames = networkLatencyFrames;
 	}
@@ -6269,11 +6272,11 @@ void InGameUI::drawRenderFps(Int &x, Int &y)
 		UnicodeString fpsLimitStr;
 		if (renderFpsLimit == RenderFpsPreset::UncappedFpsValue)
 		{
-			fpsLimitStr.format(L"\x25B2X");
+			fpsLimitStr.format(L"cap off");
 		}
 		else
 		{
-			fpsLimitStr.format(L"\x25B2%u", renderFpsLimit);
+			fpsLimitStr.format(L"cap %u", renderFpsLimit);
 		}
 		m_renderFpsLimitString->setText(fpsLimitStr);
 		m_lastRenderFpsLimit = renderFpsLimit;
@@ -6309,7 +6312,8 @@ void InGameUI::drawSystemTime(Int &x, Int &y)
 	GetLocalTime( &systemTime );
 
 	UnicodeString TimeString;
-	TimeString.format(L"%2.2d:%2.2d:%2.2d", systemTime.wHour, systemTime.wMinute, systemTime.wSecond);
+	// GZHO @tweak labelled HUD: local wall-clock time
+	TimeString.format(L"Clock %2.2d:%2.2d:%2.2d", systemTime.wHour, systemTime.wMinute, systemTime.wSecond);
 	m_systemTimeString->setText(TimeString);
 
 	// TheSuperHackers @info at the HUD anchor this draws inline and advances x otherwise uses configured position
@@ -6334,7 +6338,8 @@ void InGameUI::drawGameTime()
 	Int frame = currentFrame % 30;
 
     UnicodeString gameTimeString;
-    gameTimeString.format(L"%2.2d:%2.2d:%2.2d", hours, minutes, seconds);
+    // GZHO @tweak labelled HUD: elapsed game time (logic frames), .NN = frame within the second
+    gameTimeString.format(L"Game %2.2d:%2.2d:%2.2d", hours, minutes, seconds);
     m_gameTimeString->setText(gameTimeString);
 
 	UnicodeString gameTimeFrameString;
