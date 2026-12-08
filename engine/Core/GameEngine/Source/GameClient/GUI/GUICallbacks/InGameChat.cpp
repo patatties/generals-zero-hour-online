@@ -136,7 +136,7 @@ void SetInGameChatType( InGameChatType chatType )
 			GadgetStaticTextSetText( chatTypeStaticText, TheGameText->fetch("Chat:Allies") );
 			break;
 		case INGAME_CHAT_PLAYERS:
-			GadgetStaticTextSetText( chatTypeStaticText, TheGameText->fetch("Chat:Players") );
+			GadgetStaticTextSetText( chatTypeStaticText, TheGameText->FETCH_OR_SUBSTITUTE("Chat:Players", L"Players") );
 			break;
 		}
 	}

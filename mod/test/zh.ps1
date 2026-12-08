@@ -158,6 +158,7 @@ switch ($Cmd) {
     }
     'shot' {
         if (-not $Out) { throw '-Out file.png' }
+        New-Item -ItemType Directory -Force (Split-Path ([IO.Path]::GetFullPath($Out))) | Out-Null
         $pids = @(Get-TestProcs | ForEach-Object { [int]$_.ProcessId })
         $t0 = Get-Date
         if ([ZhDesk]::AskShot($Desk, $pids)) {
