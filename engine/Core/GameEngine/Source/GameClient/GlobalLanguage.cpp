@@ -60,6 +60,7 @@
 
 #include "GameClient/Display.h"
 #include "GameClient/GlobalLanguage.h"
+#include "GameClient/GameWindowManager.h"
 
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -282,7 +283,10 @@ Int GlobalLanguage::adjustFontSize(Int theFontSize)
 	// Therefore cache the adjustFactor on resolution change to not recompute it on every call.
 	const Real resolutionScaler = getResolutionFontSizeAdjustment();
 	const Real adjustFactor = getResolutionFontSizeScale(m_resolutionFontSizeMethod, resolutionScaler);
-	const Int pointSize = REAL_TO_INT_FLOOR(theFontSize * adjustFactor);
+	// GZHO @feature With anchored UI scaling fonts use the uniform scale of the layouts,
+	// so text keeps fitting its window on wide screens (the classic method follows the width).
+	const Real anchoredScale = getAnchoredUIFontScale();
+	const Int pointSize = REAL_TO_INT_FLOOR(theFontSize * (anchoredScale > 0.0f ? anchoredScale : adjustFactor));
 
 	return pointSize;
 }

@@ -194,20 +194,23 @@ static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(WindowStyleNames) - 1, GWS_END)
 static GameWindow *windowStack[ WIN_STACK_DEPTH ];
 static GameWindow **stackPtr;
 
-// GZHO @feature Anchored UI scaling. On displays wider than the 4:3 layouts were made for, windows keep
-// their shape: they scale uniformly with the display height. Top level windows stick to the left, the
-// center or the right of the screen, by where they were in the layout. Windows that span the full layout
-// width (backgrounds, full screen panels) still stretch across the screen, and their content is centered
-// as one 4:3 layout. A child of an anchored window uses its parent's anchor.
-enum UIAnchor
+// GZHO @feature Anchored UI scaling. Layouts were made for 800x600 and used to be stretched to the display.
+// Now a layout keeps its shape: it scales uniformly by the smallest of the display/layout ratios times the
+// UIScale option (default 80%, so menus are less oversized on modern displays). Top level windows stick to
+// the left, center or right and the top, middle or bottom of the screen, by where they were in the layout.
+// Windows that cover nearly the whole layout width (backgrounds, full screen panels) still stretch across the
+// screen, and their content is one centered layout. A child of an anchored window uses its parent's anchor.
+enum UIAnchorX { UI_ANCHOR_STRETCH_X, UI_ANCHOR_LEFT, UI_ANCHOR_CENTER, UI_ANCHOR_RIGHT };
+enum UIAnchorY { UI_ANCHOR_STRETCH_Y, UI_ANCHOR_TOP, UI_ANCHOR_MIDDLE, UI_ANCHOR_BOTTOM };
+struct UIAnchor
 {
-	UI_ANCHOR_STRETCH,	///< Original behavior: x scaled by width, y by height.
-	UI_ANCHOR_LEFT,
-	UI_ANCHOR_CENTER,
-	UI_ANCHOR_RIGHT,
+	UIAnchorX x;
+	UIAnchorY y;
+	Bool isStretched() const { return x == UI_ANCHOR_STRETCH_X; }
 };
+static const UIAnchor UIAnchorStretch = { UI_ANCHOR_STRETCH_X, UI_ANCHOR_STRETCH_Y };
 static UIAnchor anchorStack[ WIN_STACK_DEPTH ];	///< Anchor of each window in windowStack.
-static UIAnchor lastParsedAnchor = UI_ANCHOR_STRETCH;	///< Anchor of the window whose SCREENRECT was parsed last.
+static UIAnchor lastParsedAnchor = UIAnchorStretch;	///< Anchor of the window whose SCREENRECT was parsed last.
 static Bool forceCenterAnchor = FALSE;	///< Top level windows of the file being loaded are centered as a whole.
 
 static Bool isAnchoredUIScalingEnabled()
@@ -216,20 +219,48 @@ static Bool isAnchoredUIScalingEnabled()
 	return s_enabled;
 }
 
-Bool getAnchoredUILayoutTransform( Int createResX, Int createResY, Real* scale, Real* centerOffsetX )
+static Real getUIScaleOption()
 {
-	*scale = 1.0f;
-	*centerOffsetX = 0.0f;
-	if( createResX <= 0 || createResY <= 0 )
-		return FALSE;
+	static const Real s_scale = OptionPreferences().getUIScale();
+	return s_scale;
+}
+
+/// Uniform scale for a layout, or 0 when the layout is stretched the original way.
+static Real getAnchoredUIScale( Int createResX, Int createResY )
+{
+	if( !isAnchoredUIScalingEnabled() || createResX <= 0 || createResY <= 0 )
+		return 0.0f;
 
 	const Real xScale = (Real)TheDisplay->getWidth() / (Real)createResX;
 	const Real yScale = (Real)TheDisplay->getHeight() / (Real)createResY;
-	if( !isAnchoredUIScalingEnabled() || xScale <= yScale * 1.01f )
+	const Real uiScale = getUIScaleOption();
+
+	// Same shape and full size: nothing to anchor.
+	if( fabs(xScale - yScale) <= yScale * 0.01f && uiScale >= 0.99f )
+		return 0.0f;
+
+	return min(xScale, yScale) * uiScale;
+}
+
+Real getAnchoredUIFontScale()
+{
+	// Same factor as the 800x600 layouts, so text scales exactly like the window it sits in.
+	return getAnchoredUIScale( DEFAULT_DISPLAY_WIDTH, DEFAULT_DISPLAY_HEIGHT );
+}
+
+Bool getAnchoredUILayoutTransform( Int createResX, Int createResY, Real* scale, Real* centerOffsetX, Real* bottomOffsetY )
+{
+	*scale = 1.0f;
+	*centerOffsetX = 0.0f;
+	*bottomOffsetY = 0.0f;
+
+	const Real uniformScale = getAnchoredUIScale( createResX, createResY );
+	if( uniformScale <= 0.0f )
 		return FALSE;
 
-	*scale = yScale;
-	*centerOffsetX = ((Real)TheDisplay->getWidth() - (Real)createResX * yScale) * 0.5f;
+	*scale = uniformScale;
+	*centerOffsetX = ((Real)TheDisplay->getWidth() - (Real)createResX * uniformScale) * 0.5f;
+	*bottomOffsetY = (Real)TheDisplay->getHeight() - (Real)createResY * uniformScale;
 	return TRUE;
 }
 
@@ -415,7 +446,7 @@ static void resetWindowStack()
 
   memset( windowStack, 0, sizeof( windowStack ) );
   stackPtr = windowStack;
-  lastParsedAnchor = UI_ANCHOR_STRETCH;
+  lastParsedAnchor = UIAnchorStretch;
 
 }
 
@@ -607,58 +638,79 @@ static Bool parseScreenRect( const char *token, char *buffer,
 	Real yScale = (Real)TheDisplay->getHeight() / (Real)createRes.y;
 
 	// GZHO @feature Anchored UI scaling, see UIAnchor.
-	UIAnchor anchor = UI_ANCHOR_STRETCH;
-	if( isAnchoredUIScalingEnabled() && createRes.x > 0 && xScale > yScale * 1.01f )
+	UIAnchor anchor = UIAnchorStretch;
+	const Real uniformScale = getAnchoredUIScale( createRes.x, createRes.y );
+	if( uniformScale > 0.0f )
 	{
 		const Int layoutWidth = screenRegion.hi.x - screenRegion.lo.x;
-		const UIAnchor parentAnchor = parent ? anchorStack[ stackPtr - windowStack - 1 ] : UI_ANCHOR_STRETCH;
-
+		const UIAnchor parentAnchor = parent ? anchorStack[ stackPtr - windowStack - 1 ] : UIAnchorStretch;
 		const Bool isFullWidth = layoutWidth >= createRes.x * 9 / 10;
+		const Int centerX = (screenRegion.lo.x + screenRegion.hi.x) / 2;
+		const Int centerY = (screenRegion.lo.y + screenRegion.hi.y) / 2;
 
-		if( parentAnchor != UI_ANCHOR_STRETCH )
+		UIAnchorY thirdY = UI_ANCHOR_MIDDLE;
+		if( centerY < createRes.y / 3 )
+			thirdY = UI_ANCHOR_TOP;
+		else if( centerY > createRes.y * 2 / 3 )
+			thirdY = UI_ANCHOR_BOTTOM;
+
+		if( !parentAnchor.isStretched() )
 			anchor = parentAnchor;
 		else if( parent == nullptr && forceCenterAnchor )
-			anchor = UI_ANCHOR_CENTER;
-		else if( isFullWidth )
-			anchor = UI_ANCHOR_STRETCH;
+		{
+			anchor.x = UI_ANCHOR_CENTER;
+			anchor.y = thirdY;
+		}
+		else if( parent == nullptr && isFullWidth )
+			anchor = UIAnchorStretch;
 		else if( parent != nullptr )
 		{
-			// The content of a full screen panel stays together as one centered 4:3 layout,
-			// so labels, buttons and lists that belong together are not pulled apart.
-			anchor = UI_ANCHOR_CENTER;
+			// The content of a full screen panel stays together as one centered layout,
+			// so frames, labels, buttons and lists that belong together are not pulled apart.
+			anchor.x = UI_ANCHOR_CENTER;
+			anchor.y = UI_ANCHOR_MIDDLE;
 		}
 		else
 		{
-			const Int centerX = (screenRegion.lo.x + screenRegion.hi.x) / 2;
+			anchor.x = UI_ANCHOR_CENTER;
 			if( centerX < createRes.x / 3 )
-				anchor = UI_ANCHOR_LEFT;
+				anchor.x = UI_ANCHOR_LEFT;
 			else if( centerX > createRes.x * 2 / 3 )
-				anchor = UI_ANCHOR_RIGHT;
-			else
-				anchor = UI_ANCHOR_CENTER;
+				anchor.x = UI_ANCHOR_RIGHT;
+			anchor.y = thirdY;
 		}
 	}
 	lastParsedAnchor = anchor;
 
-	if( anchor != UI_ANCHOR_STRETCH )
+	if( !anchor.isStretched() )
 	{
-		const Real scaledLayoutWidth = (Real)createRes.x * yScale;
-		Real offsetX = 0.0f;
-		if( anchor == UI_ANCHOR_CENTER )
-			offsetX = ((Real)TheDisplay->getWidth() - scaledLayoutWidth) * 0.5f;
-		else if( anchor == UI_ANCHOR_RIGHT )
-			offsetX = (Real)TheDisplay->getWidth() - scaledLayoutWidth;
+		const Real freeWidth = (Real)TheDisplay->getWidth() - (Real)createRes.x * uniformScale;
+		const Real freeHeight = (Real)TheDisplay->getHeight() - (Real)createRes.y * uniformScale;
 
-		screenRegion.lo.x = (Int)((Real)screenRegion.lo.x * yScale + offsetX);
-		screenRegion.hi.x = (Int)((Real)screenRegion.hi.x * yScale + offsetX);
+		Real offsetX = 0.0f;
+		if( anchor.x == UI_ANCHOR_CENTER )
+			offsetX = freeWidth * 0.5f;
+		else if( anchor.x == UI_ANCHOR_RIGHT )
+			offsetX = freeWidth;
+
+		Real offsetY = 0.0f;
+		if( anchor.y == UI_ANCHOR_MIDDLE )
+			offsetY = freeHeight * 0.5f;
+		else if( anchor.y == UI_ANCHOR_BOTTOM )
+			offsetY = freeHeight;
+
+		screenRegion.lo.x = (Int)((Real)screenRegion.lo.x * uniformScale + offsetX);
+		screenRegion.hi.x = (Int)((Real)screenRegion.hi.x * uniformScale + offsetX);
+		screenRegion.lo.y = (Int)((Real)screenRegion.lo.y * uniformScale + offsetY);
+		screenRegion.hi.y = (Int)((Real)screenRegion.hi.y * uniformScale + offsetY);
 	}
 	else
 	{
 		screenRegion.lo.x = (Int)((Real)screenRegion.lo.x * xScale);
 		screenRegion.hi.x = (Int)((Real)screenRegion.hi.x * xScale);
+		screenRegion.lo.y = (Int)((Real)screenRegion.lo.y * yScale);
+		screenRegion.hi.y = (Int)((Real)screenRegion.hi.y * yScale);
 	}
-	screenRegion.lo.y = (Int)((Real)screenRegion.lo.y * yScale);
-	screenRegion.hi.y = (Int)((Real)screenRegion.hi.y * yScale);
 
 	//
 	// given the screen region upper left compute the upper left that we

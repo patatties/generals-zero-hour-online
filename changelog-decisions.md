@@ -1,5 +1,15 @@
 # Changelog and decisions
 
+## 2026-12-08 (UI scale)
+- Peter: menu scaling too large, should be smaller and more modern. New Options.ini key `UIScale` (percent,
+  default 80, 50 to 100): menus and control bar are drawn at that share of the height-fitted size, also on 4:3.
+- Layouts now anchor vertically too (top/middle/bottom thirds), so the control bar stays at the bottom edge and
+  top bars at the top; the control bar scheme images follow the same offset.
+- Only full width top level windows stretch; all their children (frames included) scale as one centered 4:3
+  layout, so the LAN lobby frame and its dark panel line up again on 16:9.
+- Fonts use the same uniform scale as the layouts when anchored scaling is on (the classic method followed the
+  width, which made "DIRECT CONNECT" wrap out of its button on 1280x720).
+
 ## 2026-12-07 (UI scaling)
 - Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
   scale uniformly with the display height. Top level windows anchor left/center/right by their position,

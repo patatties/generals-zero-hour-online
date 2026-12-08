@@ -35,6 +35,7 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 ## Quality of life
 - [ ] Modern resolutions + high fps: check what the engine already has, make it the default
 - [x] Anchored UI scaling for menus and control bar (branch `feat/ui-anchored-scaling`), needs a visual check on 16:9 and 21:9
+- [ ] UI scale 80% (`UIScale`, branch `feat/ui-scale`): visual check of menus, lobby and control bar on 1280x720, 1920x1080 and 21:9; prelauncher slider for `UIScale`
 - [x] High fps: render rate decoupled from game speed, units/turrets interpolated between logic frames (branch `feat/render-60fps`)
 - [x] Hor+ field of view for widescreen (capped at 16:9 by default)
 - [ ] Test the high-fps build in a real match on the notebook (smoothness, no desync between two mod exe's)
