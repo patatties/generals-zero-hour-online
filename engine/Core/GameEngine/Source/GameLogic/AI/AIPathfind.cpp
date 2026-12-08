@@ -31,6 +31,7 @@
 #include "GameLogic/Pathfinder/PathfindConstants.h"
 
 #include "Common/PerfTimer.h"
+#include "Common/TickProfile.h"
 #include "Common/Player.h"
 #include "Common/CRCDebug.h"
 #include "Common/GlobalData.h"
@@ -1137,6 +1138,8 @@ void Pathfinder::cleanOpenAndClosedLists() {
 #endif
 
 	m_cumulativeCellsAllocated += count;
+	if (TickProfile::s_enabled)
+		TickProfile::addCount(TickProfile::CNT_ALL_CELLS, count);
 }
 
 
@@ -2174,6 +2177,9 @@ void Pathfinder::processPathfindQueue()
 #endif
 
 	if (m_zoneManager.needToCalculateZones()) {
+		TICK_PROFILE(SEC_PATHFIND_ZONES);
+		if (TickProfile::s_enabled)
+			TickProfile::addCount(TickProfile::CNT_ZONE_CALCS, 1);
 		m_zoneManager.calculateZones(m_map, m_layers, m_extent);
 		return;
 	}
@@ -2199,7 +2205,11 @@ void Pathfinder::processPathfindQueue()
 		if (obj) {
 			AIUpdateInterface *ai = obj->getAIUpdateInterface();
 			if (ai) {
+				const Int cellsBefore = m_cumulativeCellsAllocated;
+				const long long pathStart = TickProfile::s_enabled ? TickProfile::nowTicks() : 0;
 				ai->doPathfind(this);
+				if (TickProfile::s_enabled)
+					TickProfile::noteQueuedPath(m_cumulativeCellsAllocated - cellsBefore, TickProfile::nowTicks() - pathStart);
 				pathsFound++;
 			}
 		}

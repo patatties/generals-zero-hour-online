@@ -36,9 +36,19 @@ namespace TickProfile
 		SEC_OBJECT_UPDATES,
 		SEC_AI,
 		SEC_PATHFIND_QUEUE,	// part of SEC_AI
+		SEC_PATHFIND_ZONES,	// part of SEC_PATHFIND_QUEUE: zone recalculation
 		SEC_PARTITION,
 		SEC_END_OF_FRAME,
 		SEC_COUNT
+	};
+
+	enum Counter
+	{
+		CNT_QUEUED_PATHS,		// paths computed from the pathfind queue
+		CNT_QUEUED_CELLS,		// cells examined by those paths
+		CNT_ALL_CELLS,			// cells examined by every path search, queued or direct
+		CNT_ZONE_CALCS,			// full zone recalculations
+		CNT_COUNT
 	};
 
 	extern Bool s_enabled;
@@ -46,6 +56,10 @@ namespace TickProfile
 	long long nowTicks();
 	void addSection(Section s, long long ticks);
 	void addModuleTime(Int moduleNameKey, long long ticks);
+	void addCount(Counter c, Int n);
+	void noteQueuedPath(Int cells, long long ticks);	// one path from the queue: counts it and keeps the worst
+	void beginTick();
+	void endTick(UnsignedInt frame, float ms);	// a tick over 33 ms adds its split to the spike totals
 	void resetAll();
 	void printAll();	// to stdout, called by ReplaySimulation after each replay
 

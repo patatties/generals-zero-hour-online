@@ -39,7 +39,32 @@ namespace TickProfile
 {
 	Bool s_enabled = FALSE;
 	static long long s_section[SEC_COUNT];
+	static long long s_tickSection[SEC_COUNT];
+	static long long s_spikeSection[SEC_COUNT];
+	static long long s_count[CNT_COUNT];
+	static long long s_tickCount[CNT_COUNT];
+	static long long s_spikeCount[CNT_COUNT];
+	static Int s_spikeTicks = 0;
+	static Int s_worstPathCells = 0;
+	static long long s_worstPathTicks = 0;
 	static std::map<Int, long long> s_module;
+	static std::map<Int, long long> s_tickModule;
+	static std::map<Int, long long> s_spikeModule;
+
+	// the worst ticks, with their split
+	struct WorstTick
+	{
+		float ms;
+		UnsignedInt frame;
+		long long section[SEC_COUNT];
+		long long count[CNT_COUNT];
+		bool operator<(const WorstTick& o) const { return ms > o.ms; }
+	};
+	static std::vector<WorstTick> s_worst;
+	enum { WORST_KEPT = 12 };
+
+	static const char* s_sectionNames[SEC_COUNT] = { "scripts", "terrain", "crc", "commands", "object_updates", "ai", "pathfind_queue", "pathfind_zones", "partition", "end_of_frame" };
+	static const char* s_countNames[CNT_COUNT] = { "queued_paths", "queued_cells", "all_cells", "zone_calcs" };
 
 	long long nowTicks()
 	{
@@ -48,37 +73,118 @@ namespace TickProfile
 		return t.QuadPart;
 	}
 
-	void addSection(Section s, long long ticks) { s_section[s] += ticks; }
-	void addModuleTime(Int moduleNameKey, long long ticks) { s_module[moduleNameKey] += ticks; }
+	void addSection(Section s, long long ticks) { s_section[s] += ticks; s_tickSection[s] += ticks; }
+	void addModuleTime(Int moduleNameKey, long long ticks) { s_module[moduleNameKey] += ticks; s_tickModule[moduleNameKey] += ticks; }
+	void addCount(Counter c, Int n) { s_count[c] += n; s_tickCount[c] += n; }
+
+	void noteQueuedPath(Int cells, long long ticks)
+	{
+		addCount(CNT_QUEUED_PATHS, 1);
+		addCount(CNT_QUEUED_CELLS, cells);
+		if (ticks > s_worstPathTicks)
+		{
+			s_worstPathTicks = ticks;
+			s_worstPathCells = cells;
+		}
+	}
+
+	void beginTick()
+	{
+		for (Int i = 0; i < SEC_COUNT; ++i)
+			s_tickSection[i] = 0;
+		for (Int i = 0; i < CNT_COUNT; ++i)
+			s_tickCount[i] = 0;
+		s_tickModule.clear();
+	}
+
+	void endTick(UnsignedInt frame, float ms)
+	{
+		if (ms > 1000.0f / LOGICFRAMES_PER_SECOND)
+		{
+			++s_spikeTicks;
+			for (Int i = 0; i < SEC_COUNT; ++i)
+				s_spikeSection[i] += s_tickSection[i];
+			for (Int i = 0; i < CNT_COUNT; ++i)
+				s_spikeCount[i] += s_tickCount[i];
+			for (std::map<Int, long long>::const_iterator it = s_tickModule.begin(); it != s_tickModule.end(); ++it)
+				s_spikeModule[it->first] += it->second;
+		}
+		if (s_worst.size() < WORST_KEPT || ms > s_worst.back().ms)
+		{
+			WorstTick w;
+			w.ms = ms;
+			w.frame = frame;
+			for (Int i = 0; i < SEC_COUNT; ++i)
+				w.section[i] = s_tickSection[i];
+			for (Int i = 0; i < CNT_COUNT; ++i)
+				w.count[i] = s_tickCount[i];
+			s_worst.push_back(w);
+			std::sort(s_worst.begin(), s_worst.end());
+			if (s_worst.size() > WORST_KEPT)
+				s_worst.pop_back();
+		}
+	}
 
 	void resetAll()
 	{
 		for (Int i = 0; i < SEC_COUNT; ++i)
-			s_section[i] = 0;
+			s_section[i] = s_tickSection[i] = s_spikeSection[i] = 0;
+		for (Int i = 0; i < CNT_COUNT; ++i)
+			s_count[i] = s_tickCount[i] = s_spikeCount[i] = 0;
+		s_spikeTicks = 0;
+		s_worstPathCells = 0;
+		s_worstPathTicks = 0;
 		s_module.clear();
+		s_tickModule.clear();
+		s_spikeModule.clear();
+		s_worst.clear();
+	}
+
+	static void printModules(const char* label, const std::map<Int, long long>& modules, double toMs)
+	{
+		// update modules by total time, top 15
+		std::vector< std::pair<long long, Int> > byTime;
+		for (std::map<Int, long long>::const_iterator it = modules.begin(); it != modules.end(); ++it)
+			byTime.push_back(std::make_pair(it->second, it->first));
+		std::sort(byTime.begin(), byTime.end());
+		printf("%s", label);
+		Int shown = 0;
+		for (Int i = (Int)byTime.size() - 1; i >= 0 && shown < 15; --i, ++shown)
+			printf(" %s=%.0f", TheNameKeyGenerator->keyToName((NameKeyType)byTime[i].second).str(), byTime[i].first * toMs);
+		printf("\n");
 	}
 
 	void printAll()
 	{
-		static const char* names[SEC_COUNT] = { "scripts", "terrain", "crc", "commands", "object_updates", "ai", "pathfind_queue", "partition", "end_of_frame" };
 		LARGE_INTEGER freq;
 		QueryPerformanceFrequency(&freq);
 		const double toMs = 1000.0 / double(freq.QuadPart);
 		printf("TickSections");
 		for (Int i = 0; i < SEC_COUNT; ++i)
-			printf(" %s=%.0f", names[i], s_section[i] * toMs);
+			printf(" %s=%.0f", s_sectionNames[i], s_section[i] * toMs);
+		for (Int i = 0; i < CNT_COUNT; ++i)
+			printf(" %s=%lld", s_countNames[i], s_count[i]);
+		printf(" worst_path_ms=%.1f worst_path_cells=%d\n", s_worstPathTicks * toMs, s_worstPathCells);
+
+		printf("TickSpikeSections ticks=%d", s_spikeTicks);
+		for (Int i = 0; i < SEC_COUNT; ++i)
+			printf(" %s=%.0f", s_sectionNames[i], s_spikeSection[i] * toMs);
+		for (Int i = 0; i < CNT_COUNT; ++i)
+			printf(" %s=%lld", s_countNames[i], s_spikeCount[i]);
 		printf("\n");
 
-		// update modules by total time, top 15
-		std::vector< std::pair<long long, Int> > byTime;
-		for (std::map<Int, long long>::const_iterator it = s_module.begin(); it != s_module.end(); ++it)
-			byTime.push_back(std::make_pair(it->second, it->first));
-		std::sort(byTime.begin(), byTime.end());
-		printf("TickModules");
-		Int shown = 0;
-		for (Int i = (Int)byTime.size() - 1; i >= 0 && shown < 15; --i, ++shown)
-			printf(" %s=%.0f", TheNameKeyGenerator->keyToName((NameKeyType)byTime[i].second).str(), byTime[i].first * toMs);
-		printf("\n");
+		printModules("TickModules", s_module, toMs);
+		printModules("TickSpikeModules", s_spikeModule, toMs);
+
+		for (size_t w = 0; w < s_worst.size(); ++w)
+		{
+			printf("TickWorst frame=%u ms=%.1f", s_worst[w].frame, s_worst[w].ms);
+			for (Int i = 0; i < SEC_COUNT; ++i)
+				printf(" %s=%.1f", s_sectionNames[i], s_worst[w].section[i] * toMs);
+			for (Int i = 0; i < CNT_COUNT; ++i)
+				printf(" %s=%lld", s_countNames[i], s_worst[w].count[i]);
+			printf("\n");
+		}
 		fflush(stdout);
 	}
 }
@@ -196,10 +302,14 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 					fflush(stdout);
 				}
 				LARGE_INTEGER tickStart, tickEnd;
+				const UnsignedInt tickFrame = TheGameLogic->getFrame();
+				TickProfile::beginTick();
 				QueryPerformanceCounter(&tickStart);
 				TheGameLogic->UPDATE();
 				QueryPerformanceCounter(&tickEnd);
-				tickTimer.ms.push_back(static_cast<float>(double(tickEnd.QuadPart - tickStart.QuadPart) * 1000.0 / double(tickTimer.freq.QuadPart)));
+				const float tickMs = static_cast<float>(double(tickEnd.QuadPart - tickStart.QuadPart) * 1000.0 / double(tickTimer.freq.QuadPart));
+				tickTimer.ms.push_back(tickMs);
+				TickProfile::endTick(tickFrame, tickMs);
 				if (TheRecorder->sawCRCMismatch())
 				{
 					numErrors++;
