@@ -31,7 +31,7 @@ $python = Join-Path $tools 'python\python.exe'
 foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not found (Blender 4.2 LTS and Python 3.12 under GeneralsBuild\tools)" } }
 
 # The units. Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
-# <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big (bones
+# <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big / W3DZH.big (bones
 # only). Models: every file that must keep the original's bones. Renders: <name> = models, one render.py run each.
 $allUnits = [ordered]@{
     abrams = @{
@@ -39,6 +39,12 @@ $allUnits = [ordered]@{
         Extract = @('art\w3d\avleopard')
         Models  = @('avleopard', 'avleopard_d', 'avleopard_d1', 'avleopard_d2', 'avleopard_d3')
         Renders = [ordered]@{ abrams = @('avleopard'); abrams_damaged = @('avleopard_d', 'avleopard_d1') }
+    }
+    f16 = @{
+        Script  = 'models\f16.py'
+        Extract = @('art\w3d\avaurora')
+        Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')
+        Renders = [ordered]@{ f16 = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw') }
     }
 }
 if (-not $Units) { $Units = @($allUnits.Keys) }
@@ -71,8 +77,12 @@ $origW3d = Join-Path $orig 'Art\W3D'
 foreach ($u in $Units) {
     $unit = $allUnits[$u]
     # 1. the original models, only for their bones (never packed, never committed)
-    & $python -I (Join-Path $here 'bigtool.py') extract (Join-Path $SteamDir 'ZH_Generals\W3D.big') $orig @($unit.Extract)
-    if ($LASTEXITCODE) { throw "${u}: extracting the original models failed" }
+    # (Generals' W3D.big, then Zero Hour's W3DZH.big, which the game prefers: the SupW_ Aurora is only there)
+    foreach ($big in (Join-Path $SteamDir 'ZH_Generals\W3D.big'), (Join-Path $SteamDir 'W3DZH.big')) {
+        if (-not (Test-Path $big)) { continue }
+        & $python -I (Join-Path $here 'bigtool.py') extract $big $orig @($unit.Extract)
+        if ($LASTEXITCODE) { throw "${u}: extracting the original models failed" }
+    }
 
     # 2. the models and textures
     Invoke-Blender @('-b', '--factory-startup', '--python', "`"$(Join-Path $here $unit.Script)`"", '--',

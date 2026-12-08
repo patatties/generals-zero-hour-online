@@ -1,7 +1,8 @@
 # Realism mod: generated unit models
 
 A "realism" look for Zero Hour units, made **from scratch by scripts**. The first unit is a proof:
-the USA **Crusader** is drawn as an **M1A2 SEPv3 Abrams**. Only the look changes. INI files, bones,
+the USA **Crusader** is drawn as an **M1A2 SEPv3 Abrams**; the second, the USA **Aurora** bomber, as an
+**F-16C Fighting Falcon** (Block 50/52, see below). Only the look changes. INI files, bones,
 weapons and the simulation stay the same, so games stay in sync with players who don't have it.
 
 No model or texture is downloaded or copied. EA's files are only **read** at build time, to take over
@@ -14,7 +15,10 @@ This is not part of `mod\pack.ps1` or the release yet. Load it locally only.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Render
+powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Units f16 -Out %USERPROFILE%\GeneralsBuild\realism-f16 -Render
 ```
+
+`-Units` picks units from the table `$allUnits` in `build.ps1` (default: all); the packs then hold only those.
 
 Needs Blender 4.2 LTS, the OpenSAGE W3D plugin and Python 3.12 under `%USERPROFILE%\GeneralsBuild\tools`,
 and a Zero Hour install (found through Steam, or pass `-SteamDir`). Blender bakes with Cycles on the
@@ -30,6 +34,7 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `zh-content-realism.pak` | the one-file `generals.exe`: put it next to the exe |
 | `renders\abrams_*.png` | turntable renders of the exported files (`-Render`) |
 | `out\build-report.txt`, `out\abrams.blend` | triangle counts; the scene, for inspection |
+| `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |
 
 ## Files
 
@@ -37,6 +42,8 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 |---|---|
 | `models\abrams.py` | the Abrams: geometry, UVs, bakes, the five W3D files |
 | `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
+| `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
+| `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
 | `rmlib.py` | Blender helpers: primitives (loft, prism, tube, ...), atlas unwrap, CPU bake (AO, edge and height masks), export |
 | `w3dwrite.py` | W3D writer: hierarchy, meshes, HLOD; copies the original bone table exactly |
 | `w3d.py` | W3D reader (`python w3d.py file.w3d` prints bones and meshes) |
@@ -45,7 +52,8 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `bonecheck.py` | compares bones of original and new files (name, parent, position, rotation; tolerance 0.001) |
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
-| `stillshots.ps1` | in-game shots of the tank standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
+| `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
+| `overview.py` | one grid of the still shots: rows = view, columns = original / new at RTS distance and zoomed (needs Pillow) |
 
 ## What the Crusader is made of (findings)
 
@@ -103,3 +111,49 @@ paints from saved bakes, for tuning without baking again.
   (single player and replays only): pause at a logic frame, camera yaw, pitch and zoom, and centre on a
   Crusader (answers its facing). The script pauses a skirmish a few frames after the stress spawn, so the tank
   stands still, and turns the camera around it.
+
+## What the Aurora is made of (findings, F-16)
+
+* Model `AVAurora` (`W3DModelDraw`) for `AmericaJetAurora`, `AirF_`, `Lazr_` and `Boss_`; `SupW_AmericaJetAurora`
+  uses `AVAuroraSW` / `AVAuroraSW_D` (only in Zero Hour's `W3DZH.big`, so `build.ps1` extracts from `W3D.big` and
+  `W3DZH.big`). `AVAurora_D`: REALLYDAMAGED; `AVAurora_D1`: RUBBLE and the hulk (`AmericaJetAuroraHulk`, also for
+  SupW_). `AVAuroraAG(_D)` and `AVAurora_D2-D4` are in the archives but no INI uses them: not replaced. There is no
+  afterburner or supersonic model swap: JETAFTERBURNER shows the sub-objects `BurnerFX03/04`.
+* 12 bones: `ROOTTRANSFORM`, `MESH01` (rotated: the original mesh is authored in a turned frame), `SMOKE01/02`
+  (damage smoke), `ENGINE01/02` (lens flares, x = -12.5), `HOUSECOLOR01`, `WEAPONA01` (bomb release, x = 9.4),
+  `BURNERFX03/04` (x = -17.9), `WINGTIP01/02` (contrails, x = -7.5, y = +-16.4). `_D1` has 8: no `HOUSECOLOR01`,
+  no burners and no `WINGTIP01` (its left wing is gone). Forward is +x as for every unit.
+* The original: 199 triangles (SW 243), 41.2 x 33.4 x 7.3 game units, x from -19.2 to 22.0, z from -2.3 to 5.0.
+  It also has a `WEAPONA01` box mesh and an oriented `PICKBOX` (no collision flags) in its HLOD; the engine uses
+  neither (selection goes by the INI geometry), so the F-16 leaves them out, like the Abrams.
+* **Team colour**: one mesh `HOUSECOLOR01` with `Housecolor.tga` (tail stripes, wing patches, nose). The F-16's
+  `HOUSECOLOR01` mesh (on that bone) is real geometry, not a decal: the outer wing panels with the launcher rail roots,
+  the fin cap with its antenna fairing and the stabiliser tips. No coplanar overlays, so nothing flickers.
+
+### The F-16C
+
+* **Scale**: 2.8 game units per metre, built in metres from the nose tip. The jet is then as long as the Aurora
+  (42 units with the pitot; real 15.0 m), the nose where the Aurora's nose was, the wingtip AIM-9s under the contrail
+  bones' x. Span 27.9 units over the missiles (real 9.96 m) against the Aurora's broader 33.4: the contrail bones sit
+  about 1 m outside the missile tips. The engine axis is at z = 1.0 (the Aurora's engines at 0.84); the lowest point
+  (intake lip) is at -2.8, the Aurora's at -2.3. The afterburner flames are our own crossed quads behind our nozzle
+  (x = -19.5), hung on the original BURNERFX bones; the lens-flare bones stay over the rear fuselage.
+* **Parts**: lofted fuselage (superellipse sections), chin intake with lip and dark duct, strakes, gold-tinted bubble
+  canopy with the seat and helmet painted in, dorsal fairing, fin with drag-chute housing, all-moving stabilisers
+  (10 degree anhedral), canted ventral fins, tail booms, nozzle petals. Bomber load-out: four Mk 84 (stations 3, 4,
+  6, 7) with sway braces, AIM-120 on 2/8, AIM-9 on the wingtips, Sniper and HTS pods on the intake cheeks. The
+  Superweapon general's jets (`AVAuroraSW`) carry thermobaric bombs inboard (other paint, same shapes).
+* **Triangles**: `avaurora` 6084 (6068 airframe + 16 afterburner), `avaurora_d` 5154, `avaurora_d1` 3074,
+  `avaurorasw` 6084, `avaurorasw_d` 5154.
+* **Paint** (`f16_paint.py`): the Abrams' method (sun, AO and short AO bakes, tone match, painted lines with a lit
+  edge, rivet rows, grime) with the USAF "Hill Gray II" scheme: FS 36118 on the spine, strakes and inner upper wing
+  with soft-sprayed edges, FS 36270 elsewhere, both as three-tone ramps kept light like Zero Hour's own aircraft.
+  Low-vis markings (SW tail code and serial, star-and-bar on the intakes and wings), formation lights, darker leading
+  edges, refuelling receptacle, gun port soot, heat-tinted nozzle, olive Mk 84 with yellow bands, white missiles.
+* **Damage**: `_D` is scorched and has lost its right stabiliser, the left AIM-9, a Mk 84 and the right AIM-120;
+  `_D1` (hulk) is burnt out, without canopy, stores and left wing (the original hulk also loses its left wing).
+* **In-game shots**: no AI owns an Aurora at the start, so the engine's stress spawn got a test switch:
+  `ZHO_STRESS_UNITS=<template>[,...]` (read only with `-background`) replaces its unit lists
+  (`GameLogicDispatch.cpp`, `doStressSpawn`); `stillshots.ps1 -StressUnits AmericaJetAurora -Unit AmericaJetAurora
+  -Label f16` uses it. The jet spawns in front of each command centre and is paused 4 frames later, before it moves.
+  `overview.py <shot dir> f16 overview.png --name F-16C` makes the grid.

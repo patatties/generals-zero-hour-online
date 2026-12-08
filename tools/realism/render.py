@@ -8,7 +8,7 @@ Views are named (front34, side, rear34, top, front, rear, front34r, rear34r) or 
 in degrees (the model's front, the gun, points to azimuth 0). Each model is rendered alone and framed to fit:
 one PNG per model and view (<prefix>[_<model>]_<view>.png, the view name burnt in at the bottom) and a sheet
 with one row per model and one column per view (<prefix>_sheet.png). HOUSECOLOR meshes get the team colour
-multiplied in as the game does; the muzzle flash mesh is hidden.
+multiplied in as the game does; the muzzle flash and afterburner meshes are hidden.
 """
 import math, os, shutil, sys, tempfile
 import bpy
@@ -76,6 +76,13 @@ r.stamp_font_size = max(16, h // 22)
 r.stamp_foreground = (1, 1, 1, 1)
 r.stamp_background = (0, 0, 0, 0.6)
 
+
+
+def is_fx(name):
+    """Effect meshes the game shows only now and then (muzzle flash, afterburner flames): hidden."""
+    return "TURRETFX" in name or "BURNERFX" in name
+
+
 tmp = tempfile.mkdtemp(prefix="rm_render_")
 groups = []   # (name, [objects])
 for k, path in enumerate(models):
@@ -95,7 +102,7 @@ for k, path in enumerate(models):
         if o.type != "MESH":
             continue
         name = o.name.upper()
-        if "TURRETFX" in name:
+        if is_fx(name):
             o.hide_render = True
             continue
         img = None
@@ -194,7 +201,7 @@ for gname, objs in groups:
     # only this model in the picture (its muzzle flash stays hidden)
     for _, others in groups:
         for o in others:
-            o.hide_render = others is not objs or "TURRETFX" in o.name.upper()
+            o.hide_render = others is not objs or is_fx(o.name.upper())
     pts = corners(objs)
     tag = "" if len(groups) == 1 else "_" + gname
     row = []
