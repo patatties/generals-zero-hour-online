@@ -29,7 +29,8 @@
  *   arguments   -nologo (no intro movies; the EA logo is where some PCs hang), -noshellmap
  *   env         ZHO_LOG_LEVEL 0/1/2 (engine: Lib/ZhoLog.h, <profile>\Logs\game.log), ZHO_NO_MAP_DOWNLOAD=1
  *   ini         Options.ini FPSLimit or MaxRenderFps + DecoupledRenderFps, AntiAliasing, TextureFilter,
- *               AnisotropyLevel (default anisotropic 16x), FXQuality, AnchoredUIScaling; Steam.ini Enabled;
+ *               AnisotropyLevel (default anisotropic 16x), FXQuality, UIScale (menu size in percent, 50-100,
+ *               default 80), AnchoredUIScaling; Steam.ini Enabled;
  *               ZHO_HDTEX=1/0 (HD textures in the pak)
  * While the game runs a thread copies the logs every 2 s to <LogCopy>\<computer name>\ and notes in
  * launcher.log when the game window is minimized, loses the foreground or stops answering.
@@ -48,7 +49,7 @@ typedef struct {
                *mode, *borderless, *fullscreen, *window, *screen, *resolution, *fps, *aa, *filter,
                *native, *screen_item, *mainscreen, *fullscreen_main,
                *fps_old[2], *fps_new[6], *aa_items[4], *filter_items[6],
-               *upd_check, *upd_found, *upd_dl, *upd_done, *upd_none, *upd_noanswer, *upd_failed, *hdtex, *fx, *fx_items[3];
+               *upd_check, *upd_found, *upd_dl, *upd_done, *upd_none, *upd_noanswer, *upd_failed, *hdtex, *fx, *fx_items[3], *menusize;
 } pl_text;
 
 static const pl_text PL_EN = {
@@ -68,7 +69,8 @@ static const pl_text PL_EN = {
     { "Off", "2x", "4x", "8x" },
     { "Bilinear", "Trilinear", "Anisotropic 2x", "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x" },
     "Checking for updates...", "UPDATE TO %s", "Downloading... %.1f MB", "Updated to %s", "Up to date",
-    "No connection to GitHub", "Update failed (see launcher.log)", "HD textures", "Effects", { "Classic", "High", "Ultra" }
+    "No connection to GitHub", "Update failed (see launcher.log)", "HD textures", "Effects", { "Classic", "High", "Ultra" },
+    "Menu size"
 };
 
 static const pl_text PL_NL = {
@@ -88,7 +90,8 @@ static const pl_text PL_NL = {
     { "Uit", "2x", "4x", "8x" },
     { "Bilineair", "Trilineair", "Anisotroop 2x", "Anisotroop 4x", "Anisotroop 8x", "Anisotroop 16x" },
     "Zoeken naar updates...", "UPDATE NAAR %s", "Downloaden... %.1f MB", "Bijgewerkt naar %s", "Up-to-date",
-    "Geen verbinding met GitHub", "Update mislukt (zie launcher.log)", "HD-textures", "Effecten", { "Origineel", "Hoog", "Ultra" }
+    "Geen verbinding met GitHub", "Update mislukt (zie launcher.log)", "HD-textures", "Effecten", { "Origineel", "Hoog", "Ultra" },
+    "Menugrootte"
 };
 
 static const pl_text *T = &PL_EN;
@@ -97,7 +100,7 @@ static const pl_text *T = &PL_EN;
 
 enum { PL_SKIPINTRO, PL_NOSHELL, PL_UISCALE, PL_HDTEX, PL_STEAM, PL_MAPS, PL_SHOWSTART, PL_NTOGGLE };
 enum { MODE_BORDERLESS, MODE_FULLSCREEN, MODE_WINDOW };
-enum { HAS_BORDERLESS, HAS_MAXFPS, HAS_UISCALE, HAS_STEAM, HAS_MAPS, HAS_HDTEX, HAS_FX, HAS_N };
+enum { HAS_BORDERLESS, HAS_MAXFPS, HAS_UISCALE, HAS_STEAM, HAS_MAPS, HAS_HDTEX, HAS_FX, HAS_UISCALEPCT, HAS_N };
 
 typedef struct {
     int on[PL_NTOGGLE];
@@ -105,6 +108,7 @@ typedef struct {
     char screen[CCHDEVICENAME];   /* "\\.\DISPLAY2"; "" = the main screen */
     int resw, resh;               /* 0 = the screen's own resolution */
     int fps, aa, filter, fx;      /* indexes into the lists above */
+    int uiscale;                  /* Options.ini UIScale: menu size in percent, 50-100 */
     int level;                    /* 0 off, 1 normal, 2 detailed */
     char copyto[MAX_PATH];
 } pl_settings;
@@ -280,6 +284,9 @@ static void pl_load(void)
     }
     g_pl.fx = 1;
     if (ini_get(g_pl_opt, "FXQuality", v, sizeof v)) for (int i = 0; i < 3; i++) if (!_stricmp(v, FX_VAL[i])) g_pl.fx = i;
+    g_pl.uiscale = ini_get(g_pl_opt, "UIScale", v, sizeof v) ? atoi(v) : 80;
+    if (g_pl.uiscale < 50) g_pl.uiscale = 50;
+    if (g_pl.uiscale > 100) g_pl.uiscale = 100;
     g_pl.level = ini_get(g_pl_ini, "LogLevel", v, sizeof v) ? atoi(v) : 1;
     if (g_pl.level < 0 || g_pl.level > 2) g_pl.level = 1;
     if (!ini_get(g_pl_ini, "LogCopyTo", g_pl.copyto, sizeof g_pl.copyto)) g_pl.copyto[0] = 0;
@@ -310,17 +317,18 @@ static void pl_save(void)
         if (g_pl.filter >= 2) { snprintf(v, sizeof v, "%d", 2 << (g_pl.filter - 2)); ini_put(g_pl_opt, "AnisotropyLevel", v); }
     }
     if (g_pl.fx != g_pl_start.fx && g_has[HAS_FX]) ini_put(g_pl_opt, "FXQuality", FX_VAL[g_pl.fx]);
+    if (g_pl.uiscale != g_pl_start.uiscale && g_has[HAS_UISCALEPCT]) { snprintf(v, sizeof v, "%d", g_pl.uiscale); ini_put(g_pl_opt, "UIScale", v); }
     if (g_pl.on[PL_UISCALE] != g_pl_start.on[PL_UISCALE]) ini_put(g_pl_opt, "AnchoredUIScaling", g_pl.on[PL_UISCALE] ? "yes" : "no");
     if (g_pl.on[PL_STEAM] != g_pl_start.on[PL_STEAM]) ini_put(g_pl_steam, "Enabled", g_pl.on[PL_STEAM] ? "yes" : "no");
-    logf_("settings: mode %s, screen \"%s\", resolution %s, fps %d, aa %d, filter %d, skip intro %d, no shell map %d, ui scaling %d, steam %d, map download %d, log level %d, copy logs to \"%s\"",
-          modes[g_pl.mode], g_pl.screen, g_pl.resw ? "chosen" : "native", g_pl.fps, g_pl.aa, g_pl.filter, g_pl.on[PL_SKIPINTRO],
+    logf_("settings: mode %s, screen \"%s\", resolution %s, fps %d, aa %d, filter %d, fx %d, menu size %d%%, skip intro %d, no shell map %d, ui scaling %d, steam %d, map download %d, log level %d, copy logs to \"%s\"",
+          modes[g_pl.mode], g_pl.screen, g_pl.resw ? "chosen" : "native", g_pl.fps, g_pl.aa, g_pl.filter, g_pl.fx, g_pl.uiscale, g_pl.on[PL_SKIPINTRO],
           g_pl.on[PL_NOSHELL], g_pl.on[PL_UISCALE], g_pl.on[PL_STEAM], g_pl.on[PL_MAPS], g_pl.level, g_pl.copyto);
 }
 
 /* which options the game exe knows: their names are strings inside it */
 static void pl_detect(void)
 {
-    static const char *needle[HAS_N] = { "ZHO_BORDERLESS", "MaxRenderFps", "AnchoredUIScaling", "Steam.ini", "ZHO_NO_MAP_DOWNLOAD", "ZHO_HDTEX", "FXQuality" };
+    static const char *needle[HAS_N] = { "ZHO_BORDERLESS", "MaxRenderFps", "AnchoredUIScaling", "Steam.ini", "ZHO_NO_MAP_DOWNLOAD", "ZHO_HDTEX", "FXQuality", "UIScale" };
     const pak *src = &g_self_pak; int k = pak_find(&g_self_pak, GAME_EXE);
     char kp[MAX_PATH], kv[32]; pak kept; BOOL use_kept = FALSE;
     if (best_kept(g_own_ver, kp, kv) && pak_open(&kept, kp)) {   /* a kept update: its game exe */
@@ -350,8 +358,8 @@ static void pl_detect(void)
         free(buf);
     }
     if (use_kept) pak_close(&kept);
-    logf_("settings: game knows borderless %d, max fps %d, ui scaling %d, steam %d, map download %d, hd textures %d, fx quality %d", g_has[HAS_BORDERLESS],
-          g_has[HAS_MAXFPS], g_has[HAS_UISCALE], g_has[HAS_STEAM], g_has[HAS_MAPS], g_has[HAS_HDTEX], g_has[HAS_FX]);
+    logf_("settings: game knows borderless %d, max fps %d, ui scaling %d, steam %d, map download %d, hd textures %d, fx quality %d, menu size %d", g_has[HAS_BORDERLESS],
+          g_has[HAS_MAXFPS], g_has[HAS_UISCALE], g_has[HAS_STEAM], g_has[HAS_MAPS], g_has[HAS_HDTEX], g_has[HAS_FX], g_has[HAS_UISCALEPCT]);
 }
 
 /* the version the game will be: the newest kept update's, else ours; after a download the new one */
@@ -375,7 +383,7 @@ static const char *pl_version(void)
 #define PL_DIM     RGB(118, 122, 128)
 
 enum { ID_TOGGLE = 100, ID_LEVEL = 120, ID_MODE = 125, ID_COPYTO = 130, ID_BROWSE, ID_OPENLOGS, ID_UPDATE,
-       ID_SCREEN = 140, ID_RES, ID_FPS, ID_AA, ID_FILTER, ID_FX };
+       ID_SCREEN = 140, ID_RES, ID_FPS, ID_AA, ID_FILTER, ID_FX, ID_UISCALE };
 
 static HWND g_pl_wnd, g_pl_edit;
 static HFONT g_f_title, g_f_sub, g_f_body, g_f_label, g_f_button;
@@ -519,6 +527,65 @@ static void combo_fill(int id, const char *const *items, int n, int sel)
     SendMessageA(c, CB_RESETCONTENT, 0, 0);
     for (int i = 0; i < n; i++) SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)items[i]);
     SendMessageA(c, CB_SETCURSEL, sel, 0);
+}
+
+/* the menu size slider (g_pl.uiscale, 50-100 in steps of 5): drawn like the rest, mouse and arrow keys */
+static int sl_track_w(HWND h, int w) { return w - (IsWindowEnabled(h) ? S(56) : S(150)); }
+
+static void sl_set(HWND h, int v)
+{
+    v = (v + 2) / 5 * 5;
+    if (v < 50) v = 50;
+    if (v > 100) v = 100;
+    if (v != g_pl.uiscale) { g_pl.uiscale = v; InvalidateRect(h, NULL, FALSE); }
+}
+
+static void sl_from_x(HWND h, int x)
+{
+    RECT r; GetClientRect(h, &r);
+    int tx = S(8), tw = sl_track_w(h, r.right) - S(16);
+    if (tw < 1) return;
+    sl_set(h, 50 + ((x - tx) * 50 + tw / 2) / tw);
+}
+
+static LRESULT CALLBACK sl_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    switch (m) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
+        RECT r; GetClientRect(h, &r);
+        BOOL dis = !IsWindowEnabled(h), focus = GetFocus() == h;
+        FillRect(dc, &r, g_b_bg);
+        int tw = sl_track_w(h, r.right), cy = r.bottom / 2, th = S(6);
+        RECT tr = { 0, cy - th / 2, tw, cy - th / 2 + th };
+        fill(dc, tr.left, tr.top, tw, th, PL_PANEL);
+        frame(dc, &tr, PL_BORDER);
+        int span = tw - S(16), kx = S(8) + span * (g_pl.uiscale - 50) / 50;
+        if (!dis) fill(dc, 1, tr.top + 1, kx, th - 2, PL_GOLD_DK);
+        RECT kr = { kx - S(5), cy - S(11), kx + S(5), cy + S(11) };
+        fill(dc, kr.left, kr.top, kr.right - kr.left, kr.bottom - kr.top, dis ? PL_PANEL : PL_GOLD);
+        frame(dc, &kr, dis ? PL_DIM : (focus ? PL_TEXT : PL_GOLD_DK));
+        char t[48];
+        if (dis) snprintf(t, sizeof t, "%d%%%s", g_pl.uiscale, T->notyet); else snprintf(t, sizeof t, "%d%%", g_pl.uiscale);
+        text(dc, g_f_body, dis ? PL_DIM : PL_TEXT, tw + S(10), cy - S(10), t, DT_LEFT, r.right - tw - S(10));
+        EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_ERASEBKGND: return 1;
+    case WM_GETDLGCODE: return DLGC_WANTARROWS;
+    case WM_LBUTTONDOWN: SetFocus(h); SetCapture(h); sl_from_x(h, (short)LOWORD(l)); return 0;
+    case WM_MOUSEMOVE: if (GetCapture() == h) sl_from_x(h, (short)LOWORD(l)); return 0;
+    case WM_LBUTTONUP: if (GetCapture() == h) ReleaseCapture(); return 0;
+    case WM_KEYDOWN:
+        if (w == VK_LEFT || w == VK_DOWN) sl_set(h, g_pl.uiscale - 5);
+        else if (w == VK_RIGHT || w == VK_UP) sl_set(h, g_pl.uiscale + 5);
+        else if (w == VK_HOME) sl_set(h, 50);
+        else if (w == VK_END) sl_set(h, 100);
+        else break;
+        return 0;
+    case WM_SETFOCUS: case WM_KILLFOCUS: case WM_ENABLE: InvalidateRect(h, NULL, FALSE); break;
+    }
+    return DefWindowProcA(h, m, w, l);
 }
 
 /* the resolution list of the chosen screen; selects the saved one (else the screen's own) */
@@ -750,6 +817,9 @@ static BOOL pl_window(void)
     wc.hIcon = LoadIconA(GetModuleHandleA(NULL), MAKEINTRESOURCEA(1));
     if (!wc.hIcon) wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     RegisterClassA(&wc);
+    WNDCLASSA sc; memset(&sc, 0, sizeof sc);
+    sc.lpfnWndProc = sl_proc; sc.hInstance = wc.hInstance; sc.lpszClassName = "ZhoSlider"; sc.hCursor = LoadCursor(NULL, IDC_HAND);
+    RegisterClassA(&sc);
 
     /* two columns: display on the left, online and logging on the right */
     int cw = S(900), row = S(28), crow = S(36), top = S(76) + S(16);
@@ -765,6 +835,7 @@ static BOOL pl_window(void)
     int y_aa = y; label(T->aa, lx + S(8), y + S(5), S(120), FALSE); y += crow;
     int y_flt = y; label(T->filter, lx + S(8), y + S(5), S(120), FALSE); y += crow;
     int y_fx = y; label(T->fx, lx + S(8), y + S(5), S(120), FALSE); y += crow;
+    int y_ui = y; label(T->menusize, lx + S(8), y + S(5), S(120), FALSE); y += crow;
     g_note_y = y; y += S(20);
     int ty[PL_NTOGGLE];
     for (int i = PL_SKIPINTRO; i <= PL_HDTEX; i++) { ty[i] = y; y += row; }
@@ -828,6 +899,9 @@ static BOOL pl_window(void)
     combo_fill(ID_FILTER, T->filter_items, 6, g_pl.filter);
     combo_fill(ID_FX, T->fx_items, 3, g_pl.fx);
     if (!g_has[HAS_FX]) EnableWindow(fxc, FALSE);
+    HWND slc = CreateWindowExA(0, "ZhoSlider", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP, ctl_x, y_ui, ctl_w, S(28),
+                               g_pl_wnd, (HMENU)ID_UISCALE, NULL, NULL);
+    if (!g_has[HAS_UISCALEPCT]) EnableWindow(slc, FALSE);
 
     const char *lab[PL_NTOGGLE] = { T->skipintro, T->noshell, T->uiscale, T->hdtex, T->steam, T->maps, T->showstart };
     const int need[PL_NTOGGLE] = { -1, -1, HAS_UISCALE, HAS_HDTEX, HAS_STEAM, HAS_MAPS, -1 };
