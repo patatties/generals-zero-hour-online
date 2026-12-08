@@ -17,7 +17,9 @@ import numpy as np
 
 NPAINT = 8
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
-OBJ_CHASSIS, OBJ_TURRET, OBJ_BARREL, OBJ_HC02, OBJ_HC03, OBJ_HC04, OBJ_HC05 = range(7)
+# object order of the bake (abrams.py): the hull, turret, gun, the four team-colour parts, the Trophy launcher mast
+# (Paladin's LASER bone; painted like the turret)
+OBJ_CHASSIS, OBJ_TURRET, OBJ_BARREL, OBJ_HC02, OBJ_HC03, OBJ_HC04, OBJ_HC05, OBJ_LASER = range(8)
 
 # the originals' three tones (mean colour of their dark, middle and light quarter), and the ramp through them
 RAMP_POS = np.array([0.00, 0.08, 0.22, 0.42, 0.64, 0.86, 1.00], np.float32)
@@ -197,7 +199,7 @@ def detail(c: Canvas):
     body = c.cov & (c.paint == BODY)
     hull = body & (c.obj == OBJ_CHASSIS) & (c.group == 0)
     skirt = body & (c.obj == OBJ_CHASSIS) & (c.group > 0)
-    tur = body & (c.obj == OBJ_TURRET)
+    tur = body & np.isin(c.obj, [OBJ_TURRET, OBJ_LASER])
     x, y, z = c.x, c.y, c.z
     ay = np.abs(y)
     sy = np.sign(y)   # mirrored features: u runs forward on both sides
@@ -319,7 +321,7 @@ def detail(c: Canvas):
     c.fill(tyre & (np.abs(best - 0.29) < 0.006), "lite", 0.10)
 
     # ---- team-colour parts: straps over the tarp and the bedrolls, outlines of the marking boards
-    hc = c.cov & (c.obj >= OBJ_HC02)
+    hc = c.cov & (c.obj >= OBJ_HC02) & (c.obj <= OBJ_HC05)
     tarp = hc & (c.obj == OBJ_HC04)
     c.fill(tarp & (np.abs(_nearest(y, [-1.10, -0.38, 0.38, 1.10])) < 0.03), "strap", 1.0)
     roll = tarp & (z > 0.70)

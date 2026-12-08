@@ -128,7 +128,16 @@ def _mesh(container, m, bone):
 
 def write(path, name, pivots, meshes):
     """name: the model/hierarchy name (upper case, as the original). meshes: list of dicts with 'bone' (pivot
-    name) besides the _mesh fields. Every mesh is written as <name>.<mesh name> in one HLOD LOD."""
+    name) besides the _mesh fields. Every mesh is written as <name>.<mesh name> in one HLOD LOD.
+    No pivots: a plain mesh file, as some of EA's debris models are (no hierarchy, no HLOD; one mesh named <name>
+    with an empty container name, its vertices in model space)."""
+    if not pivots:
+        if len(meshes) != 1:
+            raise ValueError(f"{name}: a model without bones holds exactly one mesh")
+        m = dict(meshes[0], name=name)
+        with open(path, "wb") as f:
+            f.write(_mesh("", m, dict(wt=(0.0, 0.0, 0.0), wq=(0.0, 0.0, 0.0, 1.0))))
+        return len(m["tris"])
     pivots = world_pivots([dict(p) for p in pivots])
     index = {p["name"].upper(): i for i, p in enumerate(pivots)}
     data = _hierarchy(name, pivots)

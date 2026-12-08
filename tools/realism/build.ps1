@@ -49,11 +49,17 @@ foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not fou
 # <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big / W3DZH.big (bones
 # only). Models: every file that must keep the original's bones. Renders: <name> = models, one render.py run each.
 $allUnits = [ordered]@{
-    abrams = @{
+    abrams = @{     # M1A2 SEPv3 with Trophy, on the Paladin
         Script  = 'models\abrams.py'
+        Extract = @('art\w3d\avpaladin')
+        Models  = @('avpaladin', 'avpaladin_d', 'avpaladin_d1', 'avpaladin_d2', 'avpaladin_d3')
+        Renders = [ordered]@{ abrams = @('avpaladin'); abrams_damaged = @('avpaladin_d', 'avpaladin_d1') }
+    }
+    leopard2 = @{   # Leopard 2A6, on the Crusader
+        Script  = 'models\leopard2.py'
         Extract = @('art\w3d\avleopard')
         Models  = @('avleopard', 'avleopard_d', 'avleopard_d1', 'avleopard_d2', 'avleopard_d3')
-        Renders = [ordered]@{ abrams = @('avleopard'); abrams_damaged = @('avleopard_d', 'avleopard_d1') }
+        Renders = [ordered]@{ leopard2 = @('avleopard'); leopard2_damaged = @('avleopard_d', 'avleopard_d1') }
     }
     f16 = @{
         Script  = 'models\f16.py'
