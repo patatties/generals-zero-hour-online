@@ -906,6 +906,19 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	if(dontAllowTransitions && TheTransitionHandler->isFinished())
 		dontAllowTransitions = FALSE;
 
+	// ZHO: with the shell map on, the menu waits for the mouse to move (retail attract mode). A -background
+	// test run never gets mouse input, so it shows the menu right away, like a moved mouse.
+	if (notShown && TheGlobalData->m_background && !justEntered && !dontAllowTransitions && dropDownWindows[DROPDOWN_MAIN])
+	{
+		ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: background run, showing the menu without mouse input"));
+		initialGadgetDelay = 1;
+		dropDownWindows[DROPDOWN_MAIN]->winHide(FALSE);
+		TheTransitionHandler->setGroup("MainMenuFade", TRUE);
+		TheTransitionHandler->setGroup("MainMenuDefaultMenu");
+		TheMouse->setVisibility(TRUE);
+		notShown = FALSE;
+	}
+
 	// ZHO: unattended network test goes straight to the LAN lobby.
 	if (!justEntered && !dontAllowTransitions && NetTest_IsActive())
 		NetTest_MainMenuUpdate();
