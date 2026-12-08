@@ -32,8 +32,14 @@
 
 #include "GameClient/FXList.h"
 
+#include <string>
+#include <vector>
+
 #include "Common/DrawModule.h"
 #include "Common/GameAudio.h"
+#include "Common/GameLOD.h"
+#include "Common/GlobalData.h"
+#include "Common/OptionPreferences.h"
 #include "Common/GameUtility.h"
 #include "Common/INI.h"
 #include "Common/Player.h"
@@ -810,8 +816,11 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 	if (ThePartitionManager->getShroudStatusForPlayer(playerIndex, primary) != CELLSHROUD_CLEAR)
 		return;
 
+	const Int quality = getZhoEffectiveQuality();
 	for (FXNuggetList::const_iterator it = m_nuggets.begin(); it != m_nuggets.end(); ++it)
 	{
+		if ((*it)->m_zhoMinQuality > quality)
+			continue;
 		(*it)->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
 	}
 }
@@ -824,8 +833,11 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 	if (primary && primary->getShroudedStatus(playerIndex) > OBJECTSHROUD_PARTIAL_CLEAR)
 		return;	//the primary object is fogged or shrouded so don't bother with the effect.
 
+	const Int quality = getZhoEffectiveQuality();
 	for (FXNuggetList::const_iterator it = m_nuggets.begin(); it != m_nuggets.end(); ++it)
 	{
+		if ((*it)->m_zhoMinQuality > quality)
+			continue;
 
 		// HERE THE PRIMARY IS THE GUY RECEIVING THE FX, AND SECONDARY MIGHT BE THE GUY DEALING IT
 		(*it)->doFXObj(primary, secondary);
@@ -878,4 +890,151 @@ const FXList *FXListStore::findFXList(const char* name) const
 /*static*/ void INI::parseFXListDefinition(INI *ini)
 {
 	FXListStore::parseFXListDefinition(ini);
+}
+
+//-------------------------------------------------------------------------------------------------
+// Zero Hour Online: FX quality and FXListExtend
+//-------------------------------------------------------------------------------------------------
+Int FXList::s_zhoQuality = FXList::ZHO_FX_HIGH;
+UnsignedByte FXList::s_zhoParseQuality = 0;
+
+void FXList::setZhoQuality(Int q)
+{
+	s_zhoQuality = clamp((Int)ZHO_FX_CLASSIC, q, (Int)ZHO_FX_ULTRA);
+}
+
+// The quality the extra nuggets play at right now. Our layers are the first thing to give way when the
+// screen fills up (8 players, late game): near the particle cap or when the dynamic LOD has dropped, one
+// or two levels are taken off, so the effects EA made always keep their particles. Classic stays classic.
+Int FXList::getZhoEffectiveQuality()
+{
+	Int q = s_zhoQuality;
+	if (q <= ZHO_FX_CLASSIC)
+		return ZHO_FX_CLASSIC;
+
+	if (TheParticleSystemManager && TheGlobalData && TheGlobalData->m_maxParticleCount > 0)
+	{
+		const UnsignedInt count = TheParticleSystemManager->getParticleCount();
+		const UnsignedInt cap = (UnsignedInt)TheGlobalData->m_maxParticleCount;
+		if (count * 100 >= cap * 85)
+			q -= 2;
+		else if (count * 100 >= cap * 65)
+			q -= 1;
+	}
+	if (TheGameLODManager && TheGameLODManager->getDynamicLODLevel() != DYNAMIC_GAME_LOD_UNKNOWN
+		&& TheGameLODManager->getDynamicLODLevel() < DYNAMIC_GAME_LOD_HIGH)
+		q -= 1;
+
+	return q < ZHO_FX_CLASSIC ? (Int)ZHO_FX_CLASSIC : q;
+}
+
+// Test aid, off unless ZHO_FX_DEMO is set: "ZHO_FX_DEMO=<FXList>[,<FXList>...][@<frames>]" plays those FXLists
+// one after another where the camera looks, every <frames> client frames (default 75), so a background test run
+// can screenshot explosions without a battle. Client side only, like every FXList.
+void FXList::zhoDemoTick()
+{
+	static Int s_state = 0;   // 0 = not read yet, 1 = off, 2 = on
+	static std::vector<AsciiString> s_names;
+	static Int s_every = 75;
+	static UnsignedInt s_frame = 0;
+	static size_t s_next = 0;
+	if (s_state == 0)
+	{
+		s_state = 1;
+		const char *env = getenv("ZHO_FX_DEMO");
+		if (env && *env)
+		{
+			std::string spec(env);
+			size_t at = spec.find('@');
+			if (at != std::string::npos)
+			{
+				s_every = max(5, atoi(spec.c_str() + at + 1));
+				spec.resize(at);
+			}
+			size_t p = 0;
+			while (p <= spec.size())
+			{
+				size_t c = spec.find(',', p);
+				if (c == std::string::npos) c = spec.size();
+				if (c > p) s_names.push_back(AsciiString(spec.substr(p, c - p).c_str()));
+				p = c + 1;
+			}
+			if (!s_names.empty()) s_state = 2;
+		}
+	}
+	if (s_state != 2 || !TheTacticalView || !TheGameLogic || !TheGameLogic->isInGame() || !TheFXListStore)
+		return;
+	if (++s_frame % (UnsignedInt)s_every != 0)
+		return;
+
+	const AsciiString &name = s_names[s_next++ % s_names.size()];
+	Coord3D pos = TheTacticalView->getPosition();
+	if (TheTerrainLogic)
+		pos.z = TheTerrainLogic->getGroundHeight(pos.x, pos.y);
+	DEBUG_LOG(("ZHO_FX_DEMO: %s at %.0f %.0f (quality %d)", name.str(), pos.x, pos.y, getZhoEffectiveQuality()));
+	doFXPos(TheFXListStore->findFXList(name.str()), &pos);
+}
+
+//-------------------------------------------------------------------------------------------------
+void FXListStore::init()
+{
+	// the option name is its own C string on purpose: the pre-launcher looks for "FXQuality" in the exe
+	static const char optionName[] = "FXQuality";
+	Int q = FXList::ZHO_FX_HIGH;
+	{
+		OptionPreferences pref;
+		OptionPreferences::const_iterator it = pref.find(optionName);
+		if (it != pref.end())
+		{
+			const char *v = it->second.str();
+			if (stricmp(v, "Classic") == 0 || stricmp(v, "Original") == 0 || strcmp(v, "0") == 0)
+				q = FXList::ZHO_FX_CLASSIC;
+			else if (stricmp(v, "Ultra") == 0 || strcmp(v, "2") == 0)
+				q = FXList::ZHO_FX_ULTRA;
+		}
+	}
+	const char *env = getenv("ZHO_FX_QUALITY");
+	if (env && *env >= '0' && *env <= '2')
+		q = *env - '0';
+	FXList::setZhoQuality(q);
+	DEBUG_LOG(("FX quality %d", FXList::getZhoQuality()));
+}
+
+//-------------------------------------------------------------------------------------------------
+/*static */ void FXListStore::parseFXListExtendDefinition(INI *ini)
+{
+	const char *c = ini->getNextToken();
+	AsciiString name(c);
+
+	UnsignedByte quality = FXList::ZHO_FX_HIGH;
+	const char *q = ini->getNextTokenOrNull();
+	if (q)
+	{
+		if (stricmp(q, "ULTRA") == 0)
+			quality = FXList::ZHO_FX_ULTRA;
+		else if (stricmp(q, "HIGH") == 0)
+			quality = FXList::ZHO_FX_HIGH;
+		else
+			DEBUG_CRASH(("FXListExtend %s: unknown quality %s (HIGH or ULTRA)", name.str(), q));
+	}
+
+	// only lists that exist: a new name would add an entry to the map while it is being filled, and the
+	// FXLists in it own their nuggets (a typo is reported and its nuggets thrown away)
+	FXListMap::iterator it = TheFXListStore->m_fxmap.find(TheNameKeyGenerator->nameToKey(name.str()));
+	FXList scratch;
+	FXList *fxl = &scratch;
+	if (it != TheFXListStore->m_fxmap.end())
+		fxl = &(*it).second;
+	else
+		DEBUG_CRASH(("FXListExtend: no FXList %s", name.str()));
+
+	FXList::s_zhoParseQuality = quality;
+	ini->initFromINI(fxl, TheFXListFieldParse);
+	FXList::s_zhoParseQuality = 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+/*static*/ void INI::parseFXListExtendDefinition(INI *ini)
+{
+	FXListStore::parseFXListExtendDefinition(ini);
 }
