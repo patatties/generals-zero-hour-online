@@ -6262,11 +6262,8 @@ void InGameUI::drawRenderFps(Int &x, Int &y)
 		updateRenderFpsString();
 	}
 
-	UnsignedInt renderFpsLimit = RenderFpsPreset::UncappedFpsValue;
-	if (TheGlobalData->m_useFpsLimit)
-	{
-		renderFpsLimit = (UnsignedInt)TheFramePacer->getFramesPerSecondLimit();
-	}
+	// GZHO @tweak Show the limit that actually paces the render update.
+	const UnsignedInt renderFpsLimit = (UnsignedInt)TheFramePacer->getActualFramesPerSecondLimit();
 	if (renderFpsLimit != m_lastRenderFpsLimit)
 	{
 		UnicodeString fpsLimitStr;

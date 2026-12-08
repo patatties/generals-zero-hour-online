@@ -508,6 +508,18 @@ private:
 	Bool													m_pauseAnimation;
 	Int														m_animationMode;
 
+	// GZHO @feature Render interpolation of the turret angles between logic frames.
+	struct TurretInterpInfo
+	{
+		Real m_prevAngle;
+		Real m_currAngle;
+		Real m_prevPitch;
+		Real m_currPitch;
+	};
+	TurretInterpInfo							m_turretInterp[MAX_TURRETS];
+	UnsignedInt										m_turretInterpSyncTime;
+	void interpolateTurret(Int tslot, Real& turretAngle, Real& turretPitch);
+
 	void adjustAnimation(const ModelConditionInfo* prevState, Real prevAnimFraction);
 	Real getCurrentAnimFraction() const;
 	void applyCorrectModelStateAnimation();

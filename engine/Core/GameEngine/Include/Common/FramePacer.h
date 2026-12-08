@@ -69,6 +69,20 @@ public:
 
 	Real getLogicFramePhase() const; ///< Get how far the current render step reaches into the current logic frame, in [0,1]. Used to interpolate render updates between logic updates.
 
+	// GZHO @feature Decoupled render fps. When enabled, the fps limit set with setFramesPerSecondLimit()
+	// (INI FramesPerSecondLimit, skirmish game speed, scripts) only paces the game logic, and the render
+	// rate is limited separately by the max render fps (0 means the refresh rate of the display).
+	void enableDecoupledRenderFps( Bool enable ); ///< Enable or disable the decoupled render fps.
+	Bool isDecoupledRenderFpsEnabled() const;
+	void setMaxRenderFps( Int fps ); ///< Set the max render fps, 0 for the display refresh rate, RenderFpsPreset::UncappedFpsValue for uncapped.
+	Int  getMaxRenderFps() const; ///< Get the max render fps value, resolved to the display refresh rate when it is 0.
+	static Int getDisplayRefreshRate(); ///< Get the refresh rate of the primary display, or 60 if unknown.
+
+	// GZHO @feature Render interpolation. Drawables and turrets are drawn between their previous and
+	// current logic frame state with getLogicFramePhase(), so motion is smooth above the logic rate.
+	void enableRenderInterpolation( Bool enable );
+	Bool isRenderInterpolationEnabled() const; ///< Returns whether the render interpolation is enabled and the render rate is above the logic rate.
+
 protected:
 
 	FrameRateLimit m_frameRateLimit;
@@ -83,6 +97,12 @@ protected:
 	Bool m_enableLogicTimeScale;
 	Bool m_isTimeFrozen;
 	Bool m_isGameHalted;
+
+	Int m_maxRenderFPS; ///< GZHO Max render fps in decoupled mode, 0 for the display refresh rate.
+	Bool m_decoupledRenderFps; ///< GZHO Whether the render fps is decoupled from the game speed fps limit.
+	Bool m_renderInterpolation; ///< GZHO Whether drawables are interpolated between logic frames.
+
+	Bool isGameSpeedLimitEnabled() const;
 };
 
 extern FramePacer* TheFramePacer;

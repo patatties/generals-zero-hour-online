@@ -132,4 +132,11 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
+
+	Bool getAnchoredUIScalingEnabled() const; ///< GZHO "AnchoredUIScaling", default yes: no stretched UI on wide displays.
+	// GZHO @feature Render rate settings, stored in Options.ini.
+	Bool getDecoupledRenderFpsEnabled() const; ///< "DecoupledRenderFps", default yes.
+	Int getMaxRenderFps() const; ///< "MaxRenderFps", default 0 (display refresh rate), "uncapped" for no limit.
+	Bool getRenderInterpolationEnabled() const; ///< "RenderInterpolation", default yes.
+	Real getMaxViewAspectRatio() const; ///< "MaxViewAspectRatio", widest aspect ratio that widens the view, default 1.7778 (16:9).
 };

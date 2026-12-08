@@ -36,6 +36,7 @@
 #include "Common/GameLOD.h"
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
+#include "Common/FrameRateLimit.h"
 
 #include "GameClient/ClientInstance.h"
 #include "GameClient/Display.h"
@@ -907,4 +908,70 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 
 	Real speed = (Real) atof(it->second.str());
 	return clamp(1.0f, speed, 1000.0f);
+}
+
+// GZHO @feature Anchored UI scaling on wide displays.
+Bool OptionPreferences::getAnchoredUIScalingEnabled() const
+{
+	OptionPreferences::const_iterator it = find("AnchoredUIScaling");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
+// GZHO @feature Render rate settings.
+static Bool getYesNoPreference(const OptionPreferences& prefs, const char* key, Bool defaultValue)
+{
+	OptionPreferences::const_iterator it = prefs.find(key);
+	if (it == prefs.end())
+		return defaultValue;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
+
+Bool OptionPreferences::getDecoupledRenderFpsEnabled() const
+{
+	return getYesNoPreference(*this, "DecoupledRenderFps", TRUE);
+}
+
+Int OptionPreferences::getMaxRenderFps() const
+{
+	OptionPreferences::const_iterator it = find("MaxRenderFps");
+	if (it == end())
+		return 0;
+
+	if (stricmp(it->second.str(), "uncapped") == 0)
+		return RenderFpsPreset::UncappedFpsValue;
+
+	Int fps = atoi(it->second.str());
+	if (fps <= 0)
+		return 0;
+
+	if (fps < LOGICFRAMES_PER_SECOND)
+		fps = LOGICFRAMES_PER_SECOND;
+	if (fps > (Int)RenderFpsPreset::UncappedFpsValue)
+		fps = RenderFpsPreset::UncappedFpsValue;
+
+	return fps;
+}
+
+Bool OptionPreferences::getRenderInterpolationEnabled() const
+{
+	return getYesNoPreference(*this, "RenderInterpolation", TRUE);
+}
+
+Real OptionPreferences::getMaxViewAspectRatio() const
+{
+	const Real defaultValue = 16.0f / 9.0f;
+	OptionPreferences::const_iterator it = find("MaxViewAspectRatio");
+	if (it == end())
+		return defaultValue;
+
+	Real ratio = (Real)atof(it->second.str());
+	if (ratio < 4.0f / 3.0f)
+		return 4.0f / 3.0f;
+	if (ratio > 4.0f)
+		return 4.0f;
+
+	return ratio;
 }

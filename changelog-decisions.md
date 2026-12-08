@@ -8,7 +8,30 @@
   LanLobbyMenu.wnd is not edited or shipped; controls are moved and new ones made in code with the look of
   the existing ones. Ping comes from Steam ping locations in room member data. See `docs/steam.md`.
 
+## 2026-12-07 (UI scaling)
+- Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
+  scale uniformly with the display height. Top level windows anchor left/center/right by their position,
+  full width panels still stretch and their content is centered as one 4:3 layout. ControlBar.wnd and the
+  control bar scheme images are centered as a whole.
+
+## 2026-12-07 (high fps)
+- Research report on modern resolutions and 60 FPS: logic stays at 30 Hz (lockstep, determinism, all
+  frame-based timers), the render rate is raised and interpolated. A 60 Hz logic mode like Generals Online's
+  is possible later but costs months of retuning.
+- Render fps decoupled from game speed (`FramePacer` decoupled mode): the INI/skirmish/script fps limit now
+  only sets the game speed; the render rate has its own limit, by default the display refresh rate.
+  Options.ini keys: `DecoupledRenderFps` (yes), `MaxRenderFps` (0 = refresh rate, a number, or `uncapped`),
+  `RenderInterpolation` (yes). Headless runs keep the old coupling.
+- Drawables of logic objects and their turrets are drawn between the previous and current logic frame
+  (`Drawable::applyRenderInterpolation`, `W3DModelDraw::interpolateTurret`). Jumps over 100 units snap.
+  Render-only, so it cannot desync; costs up to one logic frame (33 ms) of visual latency.
+- Hor+ field of view: 4:3 vertical view kept on wide displays, extra view at the sides up to
+  `MaxViewAspectRatio` in Options.ini (default 16:9, so ultrawide gives no multiplayer advantage).
+
 ## 2026-12-07
+- Settings window: HD textures checkbox (Launcher.ini `HDTextures`, default on; `ZHO_HDTEX=1/0`), Effects list
+  (Options.ini `FXQuality` Classic/High/Ultra, default High, written only when changed); both greyed out until the
+  game exe has the string. Textures default to anisotropic 16x (written on Play when Options.ini has no TextureFilter).
 - Settings window, second version (Peter: all display settings there, and an Update button like GTA2 Manager):
   two columns; display mode Borderless (default, needs `ZHO_BORDERLESS` in the engine: `-win -xres -yres` of the
   chosen screen + `ZHO_BORDERLESS_RECT`) / Fullscreen / Window, screen, resolution (the screen's modes; written to

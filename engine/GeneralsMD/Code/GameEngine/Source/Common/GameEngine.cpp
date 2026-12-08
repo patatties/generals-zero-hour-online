@@ -663,6 +663,16 @@ void GameEngine::init()
 
 		TheFramePacer->setFramesPerSecondLimit(TheGlobalData->m_framesPerSecondLimit);
 
+		// GZHO @feature Decouple the render rate from the game speed and interpolate the drawables between
+		// logic frames. Headless runs keep the original coupling so replay simulation is not paced by a render limit.
+		{
+			OptionPreferences optionPref;
+			const Bool decoupled = optionPref.getDecoupledRenderFpsEnabled() && !TheGlobalData->m_headless;
+			TheFramePacer->enableDecoupledRenderFps(decoupled);
+			TheFramePacer->setMaxRenderFps(optionPref.getMaxRenderFps());
+			TheFramePacer->enableRenderInterpolation(decoupled && optionPref.getRenderInterpolationEnabled());
+		}
+
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_musicOn, AudioAffect_Music);
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_soundsOn, AudioAffect_Sound);
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_sounds3DOn, AudioAffect_Sound3D);
@@ -709,8 +719,17 @@ void GameEngine::init()
 		// load the initial shell screen
 		//TheShell->push( "Menus/MainMenu.wnd" );
 
+		// ZHO -autoSkirmish: all-AI game for benchmark replays, without the shell
+		if (TheGlobalData->m_autoSkirmishMap.isNotEmpty())
+		{
+			extern Bool StartAutoSkirmish();
+			TheWritableGlobalData->m_shellMapOn = FALSE;
+			TheWritableGlobalData->m_playIntro = FALSE;
+			if (!StartAutoSkirmish())
+				m_quitting = TRUE;
+		}
 		// This allows us to run a map from the command line
-		if (TheGlobalData->m_initialFile.isEmpty() == FALSE)
+		else if (TheGlobalData->m_initialFile.isEmpty() == FALSE)
 		{
 			AsciiString fname = TheGlobalData->m_initialFile;
 			fname.toLower();
@@ -977,6 +996,29 @@ void GameEngine::execute()
 		}
 
 		{
+
+			// ZHO -autoSkirmish: stop after the requested game time and quit, so the replay is closed and
+			// complete. Also quit when the game ended by itself (one AI left, back to the shell/score screen).
+			if (TheGlobalData->m_autoSkirmishMap.isNotEmpty())
+			{
+				static Bool s_autoSkirmishStarted = FALSE;
+				if (TheGameLogic->isInGame() && !TheGameLogic->isLoadingMap())
+				{
+					s_autoSkirmishStarted = TRUE;
+					const UnsignedInt endFrame = (UnsignedInt)TheGlobalData->m_autoSkirmishMinutes * 60 * LOGICFRAMES_PER_SECOND;
+					if (endFrame > 0 && TheGameLogic->getFrame() >= endFrame)
+					{
+						if (TheRecorder->getMode() == RECORDERMODETYPE_RECORD)
+							TheRecorder->stopRecording();
+						TheGameLogic->clearGameData();
+						TheGameEngine->setQuitting(TRUE);
+					}
+				}
+				else if (s_autoSkirmishStarted)
+				{
+					TheGameEngine->setQuitting(TRUE);
+				}
+			}
 
 #if defined(RTS_DEBUG)
 			{
