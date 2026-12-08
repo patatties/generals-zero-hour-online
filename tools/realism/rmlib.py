@@ -231,6 +231,7 @@ def _setup_pass(nt, emit, kind, zmin, zmax, scale):
     L = nt.links
     comb = N.new("ShaderNodeCombineColor")
     L.new(comb.outputs[0], emit.inputs["Color"])
+    geo = N.new("ShaderNodeNewGeometry")
     if kind == "mask":
         # R: paint class / NPAINT, G: convex edges (bevel normal vs. true normal), B: height above ground
         attr = N.new("ShaderNodeAttribute")
@@ -239,7 +240,6 @@ def _setup_pass(nt, emit, kind, zmin, zmax, scale):
         div = N.new("ShaderNodeMath"); div.operation = "DIVIDE"; div.inputs[1].default_value = NPAINT
         L.new(attr.outputs["Fac"], div.inputs[0]); L.new(div.outputs[0], comb.inputs[0])
         bev = N.new("ShaderNodeBevel"); bev.inputs["Radius"].default_value = 0.06 * scale; bev.samples = 8
-        geo = N.new("ShaderNodeNewGeometry")
         dot = N.new("ShaderNodeVectorMath"); dot.operation = "DOT_PRODUCT"
         L.new(bev.outputs[0], dot.inputs[0]); L.new(geo.outputs["Normal"], dot.inputs[1])
         inv = N.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1.0
@@ -261,30 +261,88 @@ def _setup_pass(nt, emit, kind, zmin, zmax, scale):
             nz.inputs["Roughness"].default_value = rough
             L.new(tc.outputs["Object"], nz.inputs["Vector"])
             L.new(nz.outputs["Fac"], comb.inputs[ch])
+    elif kind == "noise2":
+        # R: vertical streaks (noise squashed along z: rain / dust runs), G: very fine speckle (chips, grit),
+        # B: medium cells (Voronoi distance: worn patches)
+        tc = N.new("ShaderNodeTexCoord")
+        mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0, 1.0, 0.08)
+        L.new(tc.outputs["Object"], mp.inputs["Vector"])
+        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3.0 / scale
+        nz.inputs["Detail"].default_value = 3.0; nz.inputs["Roughness"].default_value = 0.6
+        L.new(mp.outputs[0], nz.inputs["Vector"]); L.new(nz.outputs["Fac"], comb.inputs[0])
+        nz2 = N.new("ShaderNodeTexNoise"); nz2.inputs["Scale"].default_value = 28.0 / scale
+        nz2.inputs["Detail"].default_value = 2.0; nz2.inputs["Roughness"].default_value = 0.5
+        L.new(tc.outputs["Object"], nz2.inputs["Vector"]); L.new(nz2.outputs["Fac"], comb.inputs[1])
+        vo = N.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 2.5 / scale
+        L.new(tc.outputs["Object"], vo.inputs["Vector"]); L.new(vo.outputs["Distance"], comb.inputs[2])
+    elif kind == "pos":
+        # object-space position (the parts are built in model space: game units)
+        tc = N.new("ShaderNodeTexCoord")
+        L.new(tc.outputs["Object"], emit.inputs["Color"])
+    elif kind == "nrm":
+        # true (flat) normal, 0.5 + 0.5 n
+        mad = N.new("ShaderNodeVectorMath"); mad.operation = "MULTIPLY_ADD"
+        mad.inputs[1].default_value = (0.5, 0.5, 0.5); mad.inputs[2].default_value = (0.5, 0.5, 0.5)
+        L.new(geo.outputs["Normal"], mad.inputs[0]); L.new(mad.outputs[0], emit.inputs["Color"])
+    elif kind == "ids":
+        # R: paint class / NPAINT, G: face group / 64, B: object pass index / 16
+        for ch, (an, d) in enumerate((("paint", NPAINT), ("group", 64))):
+            attr = N.new("ShaderNodeAttribute"); attr.attribute_name = an; attr.attribute_type = "GEOMETRY"
+            div = N.new("ShaderNodeMath"); div.operation = "DIVIDE"; div.inputs[1].default_value = d
+            L.new(attr.outputs["Fac"], div.inputs[0]); L.new(div.outputs[0], comb.inputs[ch])
+        oi = N.new("ShaderNodeObjectInfo")
+        div = N.new("ShaderNodeMath"); div.operation = "DIVIDE"; div.inputs[1].default_value = 16
+        L.new(oi.outputs["Object Index"], div.inputs[0]); L.new(div.outputs[0], comb.inputs[2])
 
 
-def bake(objs, size, samples=64, scale=1.0, zmin=0.0, zmax=1.0):
-    """Bakes 'ao', 'mask' and 'noise' images (size x size) for objs sharing one atlas. Returns numpy
-    arrays HxWx3 (top row first) plus the coverage mask."""
+def _light_material(img, scale):
+    """White diffuse with bevelled normals: baked under a sun, the edges round off and catch the light
+    (the hand-painted bevel highlight / shadow of the original units)."""
+    mat = bpy.data.materials.get("RM_Light") or bpy.data.materials.new("RM_Light")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    dif = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    dif.inputs["Color"].default_value = (1, 1, 1, 1)
+    bev = nt.nodes.new("ShaderNodeBevel"); bev.inputs["Radius"].default_value = 0.035 * scale; bev.samples = 8
+    nt.links.new(bev.outputs[0], dif.inputs["Normal"])
+    nt.links.new(dif.outputs[0], out.inputs["Surface"])
+    im = nt.nodes.new("ShaderNodeTexImage"); im.image = img
+    nt.nodes.active = im
+    return mat
+
+
+PASSES = ("coverage", "ao", "aoshort", "light", "mask", "noise", "noise2", "pos", "nrm", "ids")
+
+
+def bake(objs, size, samples=64, scale=1.0, zmin=0.0, zmax=1.0, passes=PASSES,
+         sun_dir=(0.35, 0.25, 0.90)):
+    """Bakes the given passes (size x size) for objs sharing one atlas. Returns numpy arrays HxWx3
+    (top row first). 'light' is a sun (direction sun_dir, towards the light) on bevelled white diffuse,
+    direct light only, with cast shadows; 'aoshort' is AO over a short distance (crevices, seams)."""
     sc = bpy.context.scene
-    sc.cycles.samples = samples
     sc.cycles.use_denoising = False
-    sc.render.bake.margin = 8
     sc.render.bake.margin_type = "EXTEND"
     sc.render.threads_mode = "FIXED"
     sc.render.threads = max(2, (os.cpu_count() or 4) - 4)   # leave room for the user and other jobs
     sc.world = sc.world or bpy.data.worlds.new("W")
     sc.world.use_nodes = True
-    sc.world.node_tree.nodes["Background"].inputs[0].default_value = (1, 1, 1, 1)
+    bg = sc.world.node_tree.nodes["Background"]
+    for i, o in enumerate(objs):
+        o.pass_index = i
     res = {}
-    for kind in ("coverage", "ao", "mask", "noise"):
+    for kind in passes:
         img = bpy.data.images.new("bake_" + kind, size, size, float_buffer=True)
         img.colorspace_settings.name = "Non-Color"
-        mat, nt, emit = _bake_material(img)
-        if kind == "coverage":
-            emit.inputs["Color"].default_value = (1, 1, 1, 1)
-        elif kind != "ao":
-            _setup_pass(nt, emit, kind, zmin, zmax, scale)
+        if kind == "light":
+            mat = _light_material(img, scale)
+        else:
+            mat, nt, emit = _bake_material(img)
+            if kind == "coverage":
+                emit.inputs["Color"].default_value = (1, 1, 1, 1)
+            elif kind not in ("ao", "aoshort"):
+                _setup_pass(nt, emit, kind, zmin, zmax, scale)
         for o in objs:
             o.data.materials.clear()
             o.data.materials.append(mat)
@@ -292,12 +350,27 @@ def bake(objs, size, samples=64, scale=1.0, zmin=0.0, zmax=1.0):
         for o in objs:
             o.select_set(True)
         bpy.context.view_layer.objects.active = objs[0]
-        if kind == "ao":
-            sc.world.light_settings.distance = 1.2 * scale
-            bpy.ops.object.bake(type="AO", margin=8)
+        margin = 0 if kind == "coverage" else 8
+        sc.render.bake.margin = margin
+        exact = kind in ("coverage", "pos", "nrm", "ids", "noise", "noise2")
+        sc.cycles.samples = 4 if exact else samples
+        bg.inputs[0].default_value = (1, 1, 1, 1)
+        bg.inputs[1].default_value = 1.0
+        if kind in ("ao", "aoshort"):
+            sc.world.light_settings.distance = (1.2 if kind == "ao" else 0.22) * scale
+            bpy.ops.object.bake(type="AO", margin=margin)
+        elif kind == "light":
+            bg.inputs[1].default_value = 0.0
+            ld = bpy.data.lights.new("RM_Sun", "SUN")
+            ld.energy = math.pi          # white diffuse facing the sun bakes 1.0
+            ld.angle = math.radians(12)  # soft shadow edges
+            sun = bpy.data.objects.new("RM_Sun", ld)
+            sc.collection.objects.link(sun)
+            sun.rotation_euler = Vector(sun_dir).normalized().to_track_quat("Z", "Y").to_euler()
+            bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT"}, margin=margin)
+            bpy.data.objects.remove(sun)
         else:
-            sc.render.bake.margin = 0 if kind == "coverage" else 8
-            bpy.ops.object.bake(type="EMIT", margin=0 if kind == "coverage" else 8)
+            bpy.ops.object.bake(type="EMIT", margin=margin)
         a = np.empty(size * size * 4, np.float32)
         img.pixels.foreach_get(a)
         res[kind] = a.reshape(size, size, 4)[::-1, :, :3].copy()   # Blender rows are bottom-up

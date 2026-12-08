@@ -15,14 +15,16 @@ the hull roof) and scaled by S game units per metre so the tank fits the Crusade
 The gun reaches the original muzzle bone (TURRETMS01), so it is about 0.6 m longer than the real M256
 at this scale (the original bones are fixed; see README).
 """
-import argparse, math, os, sys
+import argparse, json, math, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
+sys.path.insert(0, HERE)
 import rmlib  # noqa: E402
+import abrams_paint  # noqa: E402
 from rmlib import (Builder, outline, PAINT_BODY, PAINT_RUBBER, PAINT_METAL, PAINT_GLASS, PAINT_BLACK,  # noqa: E402
                    PAINT_GRILLE, PAINT_TARP, PAINT_LIGHT)
 import w3d  # noqa: E402
@@ -350,92 +352,6 @@ def muzzle_flash():
 
 
 # ============================================================================================ textures
-def compose(maps, variant):
-    """Paints the atlas from the baked maps. variant: 'new', 'damaged', 'hulk', or the team-colour
-    versions 'hc' / 'hc_damaged' (grey, the engine multiplies the team colour in)."""
-    ao = maps["ao"][..., 0]
-    paint = np.clip(np.rint(maps["mask"][..., 0] * rmlib.NPAINT), 0, rmlib.NPAINT - 1).astype(int)
-    edge = maps["mask"][..., 1]
-    height = maps["mask"][..., 2]
-    nb, nf, nm = maps["noise"][..., 0], maps["noise"][..., 1], maps["noise"][..., 2]
-    hc = variant.startswith("hc")
-    pal = np.array([
-        (0.74, 0.64, 0.47),   # body: desert tan
-        (0.10, 0.10, 0.10),   # rubber
-        (0.33, 0.31, 0.28),   # dark metal
-        (0.09, 0.13, 0.15),   # glass
-        (0.04, 0.04, 0.04),   # black
-        (0.24, 0.22, 0.19),   # grille
-        (0.62, 0.56, 0.42),   # tarp
-        (0.86, 0.80, 0.58),   # light lens
-    ], np.float32)
-    if hc:
-        pal[0] = pal[6] = (0.86, 0.86, 0.86)
-        pal[2] = (0.45, 0.45, 0.45)
-    col = pal[paint]
-    # large and fine variation of the paint
-    col = col * (0.93 + 0.14 * nb[..., None]) * (0.96 + 0.08 * nf[..., None])
-    # grille slats: stripes in texture space are not aligned, so darken by fine noise instead
-    col = np.where((paint == rmlib.PAINT_GRILLE)[..., None], col * (0.6 + 0.6 * (nf[..., None] > 0.5)), col)
-    # tarp folds
-    col = np.where((paint == rmlib.PAINT_TARP)[..., None], col * (0.85 + 0.3 * nm[..., None]), col)
-    # ambient occlusion
-    col = col * (0.30 + 0.70 * np.clip(ao, 0, 1) ** 1.1)[..., None]
-    # dust: from the ground up and in the crevices
-    dust = np.array((0.64, 0.55, 0.42) if not hc else (0.70, 0.70, 0.70), np.float32)
-    amt = np.clip(1.0 - height / 0.30, 0, 1) * 0.55 + np.clip(0.75 - ao, 0, 1) * 0.6 * nm
-    amt = np.clip(amt * (0.6 + 0.8 * nb), 0, 0.85)
-    amt = np.where(paint == rmlib.PAINT_GLASS, amt * 0.3, amt)
-    col = col * (1 - amt[..., None]) + dust * amt[..., None]
-    # worn edges: lighter, with dark chips
-    e = np.clip(edge, 0, 1)
-    is_paint = (paint == rmlib.PAINT_BODY) | (paint == rmlib.PAINT_TARP)
-    col = np.where(is_paint[..., None], col * (1 + 0.22 * e[..., None]), col)
-    chips = is_paint & (e > 0.45) & (nf > 0.66)
-    col = np.where(chips[..., None], col * 0.45 + np.array((0.12, 0.11, 0.10)) * 0.55, col)
-    if variant in ("damaged", "hulk", "hc_damaged"):
-        lvl = {"damaged": 0.52, "hc_damaged": 0.52, "hulk": 0.80}[variant]
-        f = nm * 0.6 + nb * 0.4 + np.clip(0.8 - ao, 0, 1) * 0.3
-        sc = np.clip((f - (1.0 - lvl) + 0.12) / 0.24, 0, 1)
-        soot = np.array((0.055, 0.050, 0.045), np.float32)
-        rust = np.array((0.32, 0.17, 0.08), np.float32)
-        band = np.clip(1 - np.abs(sc - 0.5) * 2.5, 0, 1) * 0.6
-        col = col * (1 - band[..., None]) + rust * band[..., None]
-        col = col * (1 - 0.92 * sc[..., None]) + soot * 0.92 * sc[..., None]
-        # glowing-hot leftovers are not wanted; just a little ash on top
-        col = col + (0.05 * np.clip(nf - 0.7, 0, 1) * sc)[..., None]
-    if hc:
-        g = col.mean(-1, keepdims=True)
-        col = np.repeat(g, 3, -1)
-    return np.clip(col, 0, 1)
-
-
-def track_texture(size=256, damaged=False):
-    """Tiling track texture: T-158 style links with rubber pads, end connectors and the centre guide.
-    U along the track (4 links per repeat), V across the track."""
-    u = (np.arange(size) + 0.5) / size
-    v = (np.arange(size) + 0.5) / size
-    U, V = np.meshgrid(u, v)
-    link = (U * 4.0) % 1.0
-    img = np.full((size, size, 3), 0.11, np.float32)
-    pad = (link > 0.10) & (link < 0.90)
-    img[pad] = 0.14
-    gap = (link < 0.06) | (link > 0.94)
-    img[gap] = 0.05
-    conn = ((V < 0.09) | (V > 0.91) | ((V > 0.46) & (V < 0.54))) & ~gap
-    img[conn] = (0.30, 0.29, 0.27)
-    guide = (V > 0.42) & (V < 0.58) & (link > 0.30) & (link < 0.70)
-    img[guide] = (0.36, 0.34, 0.31)
-    rng = np.random.default_rng(7)
-    noise = rng.random((size, size)).astype(np.float32)
-    dust = np.array((0.55, 0.47, 0.36), np.float32)
-    a = (0.25 + 0.2 * noise)[..., None]
-    img = img * (1 - a) + dust * a
-    if damaged:
-        img = img * 0.55 + np.array((0.20, 0.11, 0.06)) * 0.15
-    return np.clip(img, 0, 1)
-
-
 def save_png(path, img):
     h, w = img.shape[:2]
     im = bpy.data.images.new(os.path.basename(path), w, h)
@@ -491,19 +407,23 @@ def main():
 
     rmlib.atlas_unwrap(body)
     maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=0.0, zmax=11.0)
+    geo = dict(S=S, pivot=list(TURRET_PIVOT), G=G, muzzle_x=MUZZLE_X, wheel_z=WHEEL_Z, road_x=ROAD_X,
+               idler=list(IDLER), sprocket=list(SPROCKET))
+    # the bakes, so the paint can be tuned without baking again (python abrams_paint.py bake.npz <dir>)
+    np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     tex = {
-        "RM_Abrams": compose(maps, "new"),
-        "RM_Abrams_D": compose(maps, "damaged"),
-        "RM_Abrams_D1": compose(maps, "hulk"),
-        "RM_AbramsHC": compose(maps, "hc"),
-        "RM_AbramsHC_D": compose(maps, "hc_damaged"),
-        "RM_AbramsTrack": track_texture(),
-        "RM_AbramsTrack_D": track_texture(damaged=True),
+        "RM_Abrams": abrams_paint.paint(maps, geo, "new")[0],
+        "RM_Abrams_D": abrams_paint.paint(maps, geo, "damaged")[0],
+        "RM_Abrams_D1": abrams_paint.paint(maps, geo, "hulk")[0],
+        "RM_AbramsHC": abrams_paint.paint(maps, geo, "hc")[0],
+        "RM_AbramsHC_D": abrams_paint.paint(maps, geo, "hc_damaged")[0],
+        "RM_AbramsTrack": abrams_paint.track_texture(),
+        "RM_AbramsTrack_D": abrams_paint.track_texture(damaged=True),
     }
     for name, img in tex.items():
         dds.save_dxt1(os.path.join(out_tex, name + ".dds"), img)
         save_png(os.path.join(out_prev, name + ".png"), img)
-    for k in ("ao", "mask", "noise"):
+    for k in ("ao", "aoshort", "light", "mask", "noise"):
         save_png(os.path.join(out_prev, "bake_" + k + ".png"), np.clip(maps[k], 0, 1))
 
     rmlib.smooth_by_angle(body + treads, 35.0)

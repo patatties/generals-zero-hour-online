@@ -63,6 +63,24 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
   `0x40000`, args `UPerSec=...`) have their U scrolled by `W3DTankDraw`. The new tracks use 0.262 U per
   game unit, the original's ratio, so they don't slide against the ground.
 
+## Texture style (what the original USA vehicles do)
+
+Zero Hour's USA vehicles (`avleopard`, `avpaladin`, `avtomahawk`, `avhummer`) are 256 x 256 hand-painted textures
+for the whole unit (about 9 texels per game unit; the HD pack doubles that). They bake almost all of the lighting
+into the paint: luminance quartiles about 0.37 / 0.65 / 0.88, ivory highlights (0.97, 0.955, 0.90), khaki middle
+tones (0.68, 0.65, 0.54), dark olive-brown shadows (0.235, 0.21, 0.145), so a desaturated khaki (r:g:b about
+1 : 0.96 : 0.83) that stands apart from the orange desert ground. Each panel fades from a light top edge into olive
+shadow; panels have black outlines, a light bevel on the lit edge, rows of rivets, black grille slots, and big
+brown grime blotches and runs. The damaged textures are the same paint with soot blotches ringed in rust.
+
+`abrams_paint.py` does the same from our own bakes (about 70 texels per metre, 16 per game unit, at 2048):
+a sun bake on bevelled normals with cast shadows, AO and short-range AO; a height gradient; painted detail drawn
+in model space (panel seams with a lit edge, bolts with a highlight and a shadow, plate grids, blow-off panels,
+hatch rims, straps, wheel bolt circles, grille slats, bumper codes, the coalition inverted V); grime runs and
+patches from 3D value noise; dust towards the ground; chipped edges; a tone curve onto the originals' value
+range and a gradient map through their three tones. `python modelsbrams_paint.py <out>\previewake.npz <dir>`
+paints from saved bakes, for tuning without baking again.
+
 ## Notes
 
 * **Scale**: 4.4 game units per metre, built in metres from the turret ring. The fixed muzzle bone
