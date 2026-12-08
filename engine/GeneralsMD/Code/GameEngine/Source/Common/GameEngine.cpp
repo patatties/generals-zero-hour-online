@@ -663,6 +663,16 @@ void GameEngine::init()
 
 		TheFramePacer->setFramesPerSecondLimit(TheGlobalData->m_framesPerSecondLimit);
 
+		// GZHO @feature Decouple the render rate from the game speed and interpolate the drawables between
+		// logic frames. Headless runs keep the original coupling so replay simulation is not paced by a render limit.
+		{
+			OptionPreferences optionPref;
+			const Bool decoupled = optionPref.getDecoupledRenderFpsEnabled() && !TheGlobalData->m_headless;
+			TheFramePacer->enableDecoupledRenderFps(decoupled);
+			TheFramePacer->setMaxRenderFps(optionPref.getMaxRenderFps());
+			TheFramePacer->enableRenderInterpolation(decoupled && optionPref.getRenderInterpolationEnabled());
+		}
+
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_musicOn, AudioAffect_Music);
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_soundsOn, AudioAffect_Sound);
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_sounds3DOn, AudioAffect_Sound3D);

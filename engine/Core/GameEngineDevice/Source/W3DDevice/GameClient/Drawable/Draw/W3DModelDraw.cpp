@@ -37,6 +37,7 @@
 #include <windows.h>
 
 #include "Common/crc.h"
+#include "Common/FramePacer.h"
 #include "Common/CRCDebug.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -62,6 +63,7 @@
 #include "W3DDevice/GameClient/W3DTerrainTracks.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "WW3D2/hanim.h"
+#include "WW3D2/ww3d.h"
 #include "WW3D2/hlod.h"
 #include "WW3D2/rendobj.h"
 #include "WW3D2/mesh.h"
@@ -1721,6 +1723,12 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	m_shadowEnabled = TRUE;
 	m_terrainDecal = nullptr;
 	m_trackRenderObject = nullptr;
+	m_turretInterpSyncTime = ~0u;
+	for (i = 0; i < MAX_TURRETS; ++i)
+	{
+		m_turretInterp[i].m_prevAngle = m_turretInterp[i].m_currAngle = 0.0f;
+		m_turretInterp[i].m_prevPitch = m_turretInterp[i].m_currPitch = 0.0f;
+	}
 	m_whichAnimInCurState = -1;
 	m_nextState = nullptr;
 	m_nextStateAnimLoopDuration = NO_NEXT_DURATION;
@@ -2405,10 +2413,59 @@ void W3DModelDraw::stopClientParticleSystems()
 	DANGER WARNING READ ME
 	DANGER WARNING READ ME
 */
+//-------------------------------------------------------------------------------------------------
+// GZHO @feature Draw the turret angles between the previous and the current logic frame, like
+// Drawable::applyRenderInterpolation() does for the transform. Only the bones change, not the logic.
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::interpolateTurret(Int tslot, Real& turretAngle, Real& turretPitch)
+{
+	TurretInterpInfo& info = m_turretInterp[tslot];
+
+	if (!TheFramePacer->isRenderInterpolationEnabled())
+	{
+		info.m_prevAngle = info.m_currAngle = turretAngle;
+		info.m_prevPitch = info.m_currPitch = turretPitch;
+		return;
+	}
+
+	const Bool newLogicFrame = (m_turretInterpSyncTime != WW3D::Get_Sync_Time());
+	if (newLogicFrame)
+	{
+		// Not drawn in the previous logic frame: snap to the current angles.
+		const Bool continuous = (m_turretInterpSyncTime == WW3D::Get_Previous_Sync_Time());
+		info.m_prevAngle = continuous ? info.m_currAngle : turretAngle;
+		info.m_prevPitch = continuous ? info.m_currPitch : turretPitch;
+	}
+	info.m_currAngle = turretAngle;
+	info.m_currPitch = turretPitch;
+
+	const Real t = TheFramePacer->getLogicFramePhase();
+	if (t >= 1.0f)
+		return;
+
+	// Turn the shortest way around.
+	Real angleDelta = info.m_currAngle - info.m_prevAngle;
+	while (angleDelta > PI)
+		angleDelta -= 2.0f * PI;
+	while (angleDelta < -PI)
+		angleDelta += 2.0f * PI;
+
+	turretAngle = info.m_prevAngle + angleDelta * t;
+	turretPitch = info.m_prevPitch + (info.m_currPitch - info.m_prevPitch) * t;
+}
+
 void W3DModelDraw::handleClientTurretPositioning()
 {
 	if (!m_curState || !(m_curState->m_validStuff & ModelConditionInfo::TURRETS_VALID))
 		return;
+
+	// GZHO The sync time is taken once per draw, after every turret has seen it.
+	struct TurretSyncTimeUpdater
+	{
+		UnsignedInt& m_syncTime;
+		TurretSyncTimeUpdater(UnsignedInt& syncTime) : m_syncTime(syncTime) { }
+		~TurretSyncTimeUpdater() { m_syncTime = WW3D::Get_Sync_Time(); }
+	} turretSyncTimeUpdater(m_turretInterpSyncTime);
 
 	for (int tslot = 0; tslot < MAX_TURRETS; ++tslot)
 	{
@@ -2424,6 +2481,8 @@ void W3DModelDraw::handleClientTurretPositioning()
 				if (ai)
 					ai->getTurretRotAndPitch((WhichTurretType)tslot, &turretAngle, &turretPitch);
 			}
+
+			interpolateTurret(tslot, turretAngle, turretPitch);
 
 			// do turret, if any
 			if (tur.m_turretAngleBone != 0)
