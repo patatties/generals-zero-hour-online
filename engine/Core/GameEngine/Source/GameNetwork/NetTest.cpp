@@ -31,9 +31,11 @@
 
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
+#include "Common/MessageStream.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
@@ -43,7 +45,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-NetTestConfig TheNetTest = { NETTEST_OFF, 0, 2, 120, 0, 0, 0, "" };
+NetTestConfig TheNetTest = { NETTEST_OFF, 0, 2, 120, 0, 0, 0, "", 0 };
 
 namespace
 {
@@ -66,6 +68,20 @@ namespace
 	const char *roleName()
 	{
 		return TheNetTest.role == NETTEST_HOST ? "host" : "join";
+	}
+
+	Bool s_stressSent = FALSE;
+	Int s_maxGroundUnits = 0;
+
+	Int countGroundUnits()
+	{
+		Int n = 0;
+		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+		{
+			if (!obj->isEffectivelyDead() && (obj->isKindOf(KINDOF_INFANTRY) || obj->isKindOf(KINDOF_VEHICLE)) && !obj->isKindOf(KINDOF_AIRCRAFT))
+				++n;
+		}
+		return n;
 	}
 
 	void writeResult( const char *outcome, UnsignedInt frame )
@@ -104,6 +120,7 @@ namespace
 			fprintf(fp, "outBytesPerSec=%.0f\n", TheNetwork->getOutgoingBytesPerSecond());
 		}
 		fprintf(fp, "exeCRC=%8.8X\niniCRC=%8.8X\n", TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC);
+		fprintf(fp, "stressUnits=%d\nstressSent=%d\nmaxGroundUnits=%d\n", TheNetTest.stressUnits, s_stressSent ? 1 : 0, s_maxGroundUnits);
 		fclose(fp);
 	}
 } // namespace
@@ -243,6 +260,20 @@ void NetTest_OnLogicFrame( UnsignedInt frame )
 		s_lastFrameTime = now;
 	}
 
+	// ZHO -netTestStress: the host orders the stress spawn once, through the normal command stream
+	if (frame % LOGICFRAMES_PER_SECOND == 0)
+	{
+		const Int units = countGroundUnits();
+		if (units > s_maxGroundUnits)
+			s_maxGroundUnits = units;
+	}
+	if (!s_stressSent && TheNetTest.role == NETTEST_HOST && TheNetTest.stressUnits > 0 && frame >= LOGICFRAMES_PER_SECOND)
+	{
+		s_stressSent = TRUE;
+		GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_ZHO_STRESS_SPAWN);
+		msg->appendIntegerArgument(TheNetTest.stressUnits);
+	}
+
 	if ((Int)frame >= TheNetTest.seconds * LOGICFRAMES_PER_SECOND)
 	{
 		writeResult("completed", frame);
@@ -339,6 +370,16 @@ Int NetTest_ParseName( char *args[], int num )
 	{
 		strncpy(TheNetTest.name, args[1], sizeof(TheNetTest.name) - 1);
 		TheNetTest.name[sizeof(TheNetTest.name) - 1] = '\0';
+	}
+	return 2;
+}
+
+Int NetTest_ParseStress( char *args[], int num )
+{
+	if (num > 1)
+	{
+		Int n = atoi(args[1]);
+		TheNetTest.stressUnits = n < 0 ? 0 : (n > 1000 ? 1000 : n);
 	}
 	return 2;
 }

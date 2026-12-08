@@ -28,6 +28,8 @@
 #include "Common/TickProfile.h"
 #include "Common/NameKeyGenerator.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/Module/AIUpdate.h"
 #include "GameClient/GameClient.h"
 
 #include <algorithm>
@@ -189,6 +191,84 @@ namespace TickProfile
 	}
 }
 
+// ZHO: movement quality for the benchmark. Every second it looks at every ground unit that follows a route
+// (has a path and is not firing); a unit that moved less than 10 world units in the last 10 seconds while
+// following a route counts as stuck. Read-only: it never touches simulation state.
+namespace BehaviorStats
+{
+	struct Track { Coord3D pos; UnsignedInt sinceFrame; Bool stuck; };
+	static std::map<ObjectID, Track> s_track;
+	static long long s_stuckEpisodes = 0;
+	static long long s_stuckUnitSeconds = 0;
+	static long long s_orderedUnitSeconds = 0;
+	static Int s_maxUnits = 0;
+
+	static void reset()
+	{
+		s_track.clear();
+		s_stuckEpisodes = s_stuckUnitSeconds = s_orderedUnitSeconds = 0;
+		s_maxUnits = 0;
+	}
+
+	static void sample(UnsignedInt frame)
+	{
+		if (frame % LOGICFRAMES_PER_SECOND != 0)
+			return;
+		const UnsignedInt window = 10 * LOGICFRAMES_PER_SECOND;
+		Int units = 0;
+		std::map<ObjectID, Track> next;
+		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+		{
+			if (obj->isEffectivelyDead() || obj->getContainedBy() != nullptr)
+				continue;
+			if (!(obj->isKindOf(KINDOF_INFANTRY) || obj->isKindOf(KINDOF_VEHICLE)) || obj->isKindOf(KINDOF_AIRCRAFT)
+				|| obj->isKindOf(KINDOF_DOZER) || obj->isKindOf(KINDOF_HARVESTER) || obj->isKindOf(KINDOF_STRUCTURE))
+				continue;
+			const AIUpdateInterface *ai = obj->getAIUpdateInterface();
+			if (!ai)
+				continue;
+			++units;
+			if (ai->getPath() == nullptr || ai->isAttacking())
+				continue;	// no route to follow (idle, guarding, firing): standing still is fine
+			++s_orderedUnitSeconds;
+			const Coord3D& pos = *obj->getPosition();
+			std::map<ObjectID, Track>::iterator it = s_track.find(obj->getID());
+			Track t;
+			if (it == s_track.end())
+			{
+				t.pos = pos; t.sinceFrame = frame; t.stuck = false;
+			}
+			else
+			{
+				t = it->second;
+				const Real dx = pos.x - t.pos.x, dy = pos.y - t.pos.y;
+				if (dx*dx + dy*dy > 10.0f * 10.0f)
+				{
+					t.pos = pos; t.sinceFrame = frame; t.stuck = false;
+				}
+				else if (frame - t.sinceFrame >= window)
+				{
+					if (!t.stuck)
+						++s_stuckEpisodes;
+					t.stuck = true;
+					++s_stuckUnitSeconds;
+				}
+			}
+			next[obj->getID()] = t;
+		}
+		s_track.swap(next);
+		if (units > s_maxUnits)
+			s_maxUnits = units;
+	}
+
+	static void print()
+	{
+		printf("TickBehavior max_ground_units=%d routed_unit_seconds=%lld stuck_episodes=%lld stuck_unit_seconds=%lld\n",
+			s_maxUnits, s_orderedUnitSeconds, s_stuckEpisodes, s_stuckUnitSeconds);
+		fflush(stdout);
+	}
+}
+
 Bool ReplaySimulation::s_isRunning = false;
 UnsignedInt ReplaySimulation::s_replayIndex = 0;
 UnsignedInt ReplaySimulation::s_replayCount = 0;
@@ -288,6 +368,7 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 			UnsignedInt totalTimeSec = TheRecorder->getPlaybackFrameCount() / LOGICFRAMES_PER_SECOND;
 			TickTimer tickTimer;
 			TickProfile::resetAll();
+			BehaviorStats::reset();
 			TickProfile::s_enabled = TRUE;
 			while (TheRecorder->isPlaybackInProgress())
 			{
@@ -310,6 +391,7 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 				const float tickMs = static_cast<float>(double(tickEnd.QuadPart - tickStart.QuadPart) * 1000.0 / double(tickTimer.freq.QuadPart));
 				tickTimer.ms.push_back(tickMs);
 				TickProfile::endTick(tickFrame, tickMs);
+				BehaviorStats::sample(tickFrame);
 				if (TheRecorder->sawCRCMismatch())
 				{
 					numErrors++;
@@ -319,6 +401,7 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 			TickProfile::s_enabled = FALSE;
 			tickTimer.printSummary(filename.str());
 			TickProfile::printAll();
+			BehaviorStats::print();
 			UnsignedInt gameTimeSec = TheGameLogic->getFrame() / LOGICFRAMES_PER_SECOND;
 			UnsignedInt realTimeSec = (GetTickCount()-startTimeMillis) / 1000;
 			printf("Elapsed Time: %02d:%02d Game Time: %02d:%02d/%02d:%02d\n",

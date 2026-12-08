@@ -642,6 +642,7 @@ GlobalData::GlobalData()
 	m_autoSkirmishAI = 7;
 	m_autoSkirmishMinutes = 20;
 	m_autoSkirmishSeed = 0;
+	m_autoSkirmishStress = 0;
 	m_windowed = 0;
 	m_xResolution = DEFAULT_DISPLAY_WIDTH;
 	m_yResolution = DEFAULT_DISPLAY_HEIGHT;

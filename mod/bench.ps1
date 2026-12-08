@@ -58,7 +58,7 @@ foreach ($rep in $Replays) {
         $g = $m.Groups
         $row = @((Get-Date -Format s), $Label, [IO.Path]::GetFileName($repPath), $run) + (1..8 | ForEach-Object { $g[$_].Value }) + @($mismatch, $crcTrace, $minutes)
         ($row -join ',') | Add-Content $csv
-        foreach ($line in ($text -split "`n" | Where-Object { $_ -match '^Tick(Sections|Modules|Spike|Worst)' })) { Write-Host "  $($line.Trim())" }
+        foreach ($line in ($text -split "`n" | Where-Object { $_ -match '^Tick(Sections|Modules|Spike|Worst|Behavior)' })) { Write-Host "  $($line.Trim())" }
         Write-Host ("  ticks={0} mean={1} ms p99={2} ms max={3} ms >33ms={4} mismatch={5} crc_trace={6}" -f $g[1].Value, $g[3].Value, $g[6].Value, $g[7].Value, $g[8].Value, $mismatch, $crcTrace)
     }
 }

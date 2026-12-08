@@ -1,5 +1,16 @@
 # Changelog and decisions
 
+## 2026-12-08 (1000-unit stress test, plan step 0)
+- Peter: the bar is AoE2 DE, smooth with ~1000 units, very stable in single and multiplayer.
+- `-autoSkirmishStress <n>`: at 1 s every player with a command center gets n units that attack-move as one
+  group to the command center across the map (logic message MSG_ZHO_STRESS_SPAWN, recorded in the replay;
+  ignored in network games unless -netTest runs). `lan-test.ps1 -Stress <n>` does the same under lockstep.
+- Benchmark prints TickBehavior: max ground units and stuck episodes (a unit with a route that moved <10
+  world units in 10 s).
+- Baseline (Twilight Flame, 4 AI x 250 = 1019 ground units, 15 min): mean 10.6 ms, p99 29.2 ms, 71 ticks
+  >33 ms; units with a route are stuck 47% of their time. Biggest costs: partition 118 s, object updates
+  95 s, pathfinding 64 s. LAN 2 players x 500 units, 5 min: 0 mismatches, logic 28.3 fps, max stall 173 ms.
+
 ## 2026-12-08 (edge scrolling in borderless)
 - Peter: edge scrolling with the mouse no longer worked. Cause: borderless (the launcher default since 0.4.1) is
   a windowed D3D game, and the engine's defaults only scroll at the screen edge in fullscreen
