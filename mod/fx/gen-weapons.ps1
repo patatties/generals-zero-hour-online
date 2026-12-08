@@ -21,7 +21,7 @@ $trails = @(
     @('Chem_InfantryStingerMissileExhaust',      'MissileLenzflare',                'R:160 G:150 B:255'),
     @('Chem_InfantryStingerMissileExhaustGamma', 'MissileLenzflare',                'R:255 G:110 B:255')
 )
-foreach ($q in @(@('HIGH', '75.00 100.00', '0.55 0.60', 100), @('ULTRA', '110.00 150.00', '0.65 0.70', 150))) {
+foreach ($q in @(@('HIGH', '75.00 100.00', '0.68 0.72', 100), @('ULTRA', '110.00 150.00', '0.80 0.85', 150))) {
     foreach ($t in $trails) {
         $life = [int]$q[3]
         L ''
@@ -43,11 +43,11 @@ foreach ($q in @(@('HIGH', '75.00 100.00', '0.55 0.60', 100), @('ULTRA', '110.00
         L '  SizeRate = 0.90 1.20'
         L '  SizeRateDamping = 0.89 0.90'
         L "  Alpha1 = $($q[2]) 0"
-        L "  Alpha2 = 0.40 0.45 $([int]($life * 0.3))"
+        L "  Alpha2 = 0.50 0.55 $([int]($life * 0.3))"
         L "  Alpha3 = 0.00 0.00 $life"
         L "  Color1 = $($t[2]) 0"
-        L '  Color2 = R:235 G:232 B:226 5'
-        L "  Color3 = R:200 G:198 B:194 $life"
+        L '  Color2 = R:140 G:138 B:134 5'
+        L "  Color3 = R:118 G:116 B:113 $life"
         L '  BurstDelay = 1.00 1.00'
         L '  BurstCount = 1.00 1.00'
         L '  DriftVelocity = X:0.10 Y:0.06 Z:0.03'
@@ -86,12 +86,12 @@ foreach ($s in $shots) {
     L "  Size = $($s[2])"
     L "  SizeRate = $($s[3])"
     L '  SizeRateDamping = 0.95 0.96'
-    L '  Alpha1 = 0.65 0.75 0'
+    L '  Alpha1 = 0.78 0.85 0'
     L "  Alpha2 = 0.40 0.45 $([int]($life * 0.35))"
     L "  Alpha3 = 0.00 0.00 $life"
     L '  Color1 = R:255 G:225 B:170 0'
-    L '  Color2 = R:120 G:112 B:104 4'
-    L "  Color3 = R:165 G:158 B:148 $life"
+    L '  Color2 = R:72 G:67 B:62 4'
+    L "  Color3 = R:100 G:95 B:89 $life"
     L '  BurstDelay = 99999.00 99999.00'
     L "  BurstCount = $($s[1])"
     L '  DriftVelocity = X:0.10 Y:0.06 Z:0.03'
