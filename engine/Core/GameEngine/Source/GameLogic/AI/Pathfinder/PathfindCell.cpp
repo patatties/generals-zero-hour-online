@@ -633,9 +633,75 @@ void PathfindCell::reverseInsertionSort(PathfindCellList& list)
 	m_info->m_nextOpen = current->m_info;
 }
 
+#if PATHFIND_OPEN_HEAP
+// Same order as the sorted list: higher priority first, and among equal priority the earliest inserted.
+Bool PathfindCell::heapLess(const PathfindCellInfo* a, const PathfindCellInfo* b)
+{
+	if (hasHigherPriority(a, b))
+		return true;
+	if (hasHigherPriority(b, a))
+		return false;
+	return a->m_heapSeq < b->m_heapSeq;
+}
+
+void PathfindCell::heapSet(PathfindCellList& list, Int index, PathfindCellInfo* info)
+{
+	list.m_heap[index] = info;
+	info->m_heapIndex = index;
+}
+
+void PathfindCell::heapSiftUp(PathfindCellList& list, Int index)
+{
+	PathfindCellInfo* info = list.m_heap[index];
+	while (index > 0)
+	{
+		const Int parent = (index - 1) / 2;
+		if (!heapLess(info, list.m_heap[parent]))
+			break;
+		heapSet(list, index, list.m_heap[parent]);
+		index = parent;
+	}
+	heapSet(list, index, info);
+}
+
+void PathfindCell::heapSiftDown(PathfindCellList& list, Int index)
+{
+	const Int count = (Int)list.m_heap.size();
+	PathfindCellInfo* info = list.m_heap[index];
+	for (;;)
+	{
+		Int child = 2 * index + 1;
+		if (child >= count)
+			break;
+		if (child + 1 < count && heapLess(list.m_heap[child + 1], list.m_heap[child]))
+			++child;
+		if (!heapLess(list.m_heap[child], info))
+			break;
+		heapSet(list, index, list.m_heap[child]);
+		index = child;
+	}
+	heapSet(list, index, info);
+}
+#endif
+
 /// put self on "open" list in ascending cost order, return new list
 void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
 {
+#if PATHFIND_OPEN_HEAP
+	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
+	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+	m_info->m_open = true;
+	m_info->m_closed = false;
+	m_info->m_nextOpen = nullptr;
+	m_info->m_prevOpen = nullptr;
+	m_info->m_heapSeq = list.m_heapSeq++;
+	list.m_heap.push_back(m_info);
+	heapSiftUp(list, (Int)list.m_heap.size() - 1);
+	list.m_head = list.m_heap[0]->m_cell;
+	list.m_tail = nullptr;
+	return;
+#endif
+
 #if RETAIL_COMPATIBLE_PATHFINDING
 	if (!s_useFixedPathfinding) {
 		forwardInsertionSortRetailCompatible(list);
@@ -659,6 +725,25 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 {
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+#if PATHFIND_OPEN_HEAP
+	{
+		const Int index = m_info->m_heapIndex;
+		DEBUG_ASSERTCRASH(index >= 0 && index < (Int)list.m_heap.size() && list.m_heap[index] == m_info, ("Open list heap index out of sync"));
+		PathfindCellInfo* last = list.m_heap.back();
+		list.m_heap.pop_back();
+		if (last != m_info)
+		{
+			heapSet(list, index, last);
+			heapSiftDown(list, index);
+			heapSiftUp(list, last->m_heapIndex);
+		}
+		list.m_head = list.m_heap.empty() ? nullptr : list.m_heap[0]->m_cell;
+		list.m_tail = nullptr;
+		m_info->m_open = false;
+		m_info->m_heapIndex = -1;
+		return;
+	}
+#endif
 	if (m_info->m_nextOpen)
 		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
 	else {
@@ -680,6 +765,22 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 Int PathfindCell::releaseOpenList( PathfindCellList &list )
 {
 	Int count = 0;
+#if PATHFIND_OPEN_HEAP
+	for (size_t i = 0; i < list.m_heap.size(); ++i)
+	{
+		PathfindCellInfo *curInfo = list.m_heap[i];
+		PathfindCell *cur = curInfo->m_cell;
+		DEBUG_ASSERTCRASH(curInfo->m_closed==FALSE && curInfo->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+		curInfo->m_nextOpen = nullptr;
+		curInfo->m_prevOpen = nullptr;
+		curInfo->m_open = FALSE;
+		curInfo->m_heapIndex = -1;
+		cur->releaseInfo();
+		++count;
+	}
+	list.reset();
+	return count;
+#endif
 	while (list.m_head) {
 		count++;
 		DEBUG_ASSERTCRASH(list.m_head->m_info, ("Has to have info."));

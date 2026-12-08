@@ -39,6 +39,8 @@ protected:
 
 
 	PathfindCellInfo *m_nextOpen, *m_prevOpen;						///< for A* "open" list, shared by closed list
+	Int m_heapIndex;		///< ZHO: index in the open list heap (PATHFIND_OPEN_HEAP)
+	UnsignedInt m_heapSeq;	///< ZHO: insertion order, the last tie-breaker of the open list
 
 	PathfindCellInfo *m_pathParent;												///< "parent" cell from pathfinder
 	PathfindCell *m_cell;															///< Cell this info belongs to currently.

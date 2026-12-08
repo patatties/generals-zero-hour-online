@@ -21,7 +21,7 @@
 #include "PathfindCellInfo.h"
 
 class Object;
-class PathfindCellList;
+#include "GameLogic/Pathfinder/PathfindCellList.h"	// PATHFIND_OPEN_HEAP
 
 typedef UnsignedShort zoneStorageType;
 
@@ -99,6 +99,12 @@ public:
 
 	// Reverse insertion sort, in ascending cost order
 	void reverseInsertionSort(PathfindCellList& list);
+#if PATHFIND_OPEN_HEAP
+	static Bool heapLess(const PathfindCellInfo* a, const PathfindCellInfo* b);
+	static void heapSiftUp(PathfindCellList& list, Int index);
+	static void heapSiftDown(PathfindCellList& list, Int index);
+	static void heapSet(PathfindCellList& list, Int index, PathfindCellInfo* info);
+#endif
 
 	/// put self on "open" list in ascending cost order
 	void putOnSortedOpenList( PathfindCellList &list );
