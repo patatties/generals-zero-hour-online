@@ -45,10 +45,11 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
-#include "PreRTS.h"
-#include "Common/OptionPreferences.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
+#include "Common/OptionPreferences.h"
+#include "Lib/ZhoLog.h"
 #include "Common/Debug.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"
@@ -211,6 +212,7 @@ struct UIAnchor
 static const UIAnchor UIAnchorStretch = { UI_ANCHOR_STRETCH_X, UI_ANCHOR_STRETCH_Y };
 static UIAnchor anchorStack[ WIN_STACK_DEPTH ];	///< Anchor of each window in windowStack.
 static UIAnchor lastParsedAnchor = UIAnchorStretch;	///< Anchor of the window whose SCREENRECT was parsed last.
+static char currentLayoutFile[ _MAX_PATH ] = "";	///< GZHO For the log of images a layout asks for but the game does not have.
 static Bool forceCenterAnchor = FALSE;	///< Top level windows of the file being loaded are centered as a whole.
 
 static Bool isAnchoredUIScalingEnabled()
@@ -1503,7 +1505,12 @@ static Bool parseDrawData( const char *token, WinInstanceData *instData,
 
 		c = strtok( nullptr, seps );  // value
 		if( strcmp( c, "NoImage" ) != 0 )
+		{
 			drawData->image = TheMappedImageCollection->findImageByName( AsciiString( c ) );
+			// GZHO @feature Log images a layout asks for but the game does not have (empty buttons).
+			if( drawData->image == nullptr )
+				ZHO_LOG(ZHO_LOG_NORMAL, ("ui: missing image '%s' in %s", c, currentLayoutFile));
+		}
 		else
 			drawData->image = nullptr;
 		// COLOR: R G B A
@@ -2895,6 +2902,7 @@ GameWindow *GameWindowManager::winCreateFromScript( AsciiString filenameString,
 
 	// GZHO The control bar is drawn by ControlBarScheme on one layout, so it is centered as a whole.
 	forceCenterAnchor = (stricmp( filename, "ControlBar.wnd" ) == 0);
+	strlcpy( currentLayoutFile, filename, sizeof( currentLayoutFile ) );
 	resetWindowDefaults();
 
 	//

@@ -9,6 +9,10 @@
   layout, so the LAN lobby frame and its dark panel line up again on 16:9.
 - Fonts use the same uniform scale as the layouts when anchored scaling is on (the classic method followed the
   width, which made "DIRECT CONNECT" wrap out of its button on 1280x720).
+- Button audit (Peter: "een knop heeft een missing item achtig iets"): game.log now lists every text that shows
+  as `MISSING: '...'` (`ui: missing text`) and every layout image the game does not have (`ui: missing image`).
+  `mod/test/ui-audit.py` checks all .wnd layouts and engine text/image lookups against the game's own string
+  table and MappedImages, read only from the installed .big files.
 
 ## 2026-12-07 (UI scaling)
 - Anchored UI scaling on displays wider than 4:3 (Options.ini `AnchoredUIScaling`, default yes): WND layouts
