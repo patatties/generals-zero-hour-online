@@ -151,6 +151,17 @@ public static class ZhoFxTex
             r = e; g = e * 0.75f; b = e * 0.4f; a = e;
         });
 
+        // smoke ribbon (ALPHA, for Type = STREAK trails): the streak renderer maps U across the ribbon and keeps V
+        // at 0, so only the profile across matters: dense in the middle, soft feathered edges with a few strands,
+        // so a trail reads as one continuous band of smoke instead of a row of puffs. The same in every row.
+        Make(Path.Combine(dir, "ZHOfx_Trail.tga"), 64, (float u, float v, float d, float ang, out float r, out float g, out float b, out float a) =>
+        {
+            float x = Math.Abs(u - 0.5f) * 2;   // 0 in the middle, 1 at the edges
+            float body = 1 - SmoothStep(0.10f, 0.95f, x);
+            float strands = 0.82f + 0.18f * Fbm(u, 0.5f, 8, 3, 97);
+            r = g = b = 0.80f + 0.20f * (1 - x); a = Clamp01(body * body * (3 - 2 * body) * strands);
+        });
+
         // debris chunk (ALPHA): an irregular dark fragment with a lit edge
         Make(Path.Combine(dir, "ZHOfx_Debris.tga"), 64, (float u, float v, float d, float ang, out float r, out float g, out float b, out float a) =>
         {

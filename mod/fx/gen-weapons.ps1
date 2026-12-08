@@ -7,15 +7,17 @@ L '; Zero Hour Online - thicker rocket trails and tank shots (our own work, GPL;
 L ';'
 L '; ZHO_HIGH_<EA system> / ZHO_ULTRA_<EA system> replace EA''s system of that name at FX quality High / Ultra'
 L '; (ParticleSystemManager::zhoQualityTemplate); Classic and a game under load keep EA''s own. EA''s systems are'
-L '; not changed. Rocket trails: thick smoke puffs that grow fast enough to close up behind a fast missile, hang'
-L '; for 3-5 seconds and drift with the same wind as the explosion smoke. Each keeps EA''s flare at the nozzle.'
+L '; not changed. Rocket trails: one continuous ribbon of light grey smoke per missile (Type = STREAK, a point every'
+L '; frame where the missile is), thin at the nozzle, widening as it ages, hanging for 4-5 seconds and drifting with'
+L '; the same wind as the explosion smoke. A missile flies 10-20 world units per frame, so puffs (even one per'
+L '; frame) show as separate balls; the streak renderer draws one band through all points. Each keeps a flare.'
 L '; Tank shots: ZHO_TankShot* are added to EA''s tank gun FXLists by Data\INI\FXList\ZHO_Weapons.ini.'
 
+
 # name, flare slave, head colour (the flame)
-# The flare is a slave system, and the engine sizes a slave's particles as master size x slave size. EA's exhausts
-# are thin streaks (size 0.05-0.4) with huge flare sizes; our puffs start at ~1.4, so EA's own flares would be
-# 5-30x too big (a blinding flash at every launch). We use our own ZHO_Flare_* systems, sized so the flare comes out
-# a bit smaller than EA's original.
+# The flare is a slave system, and the engine sizes a slave's particles as master size x slave size (EA's flares on
+# our trail would be far too big), so we use our own ZHO_Flare_* systems. The ribbon starts 1.0 wide at the nozzle,
+# so a flare's Size is its on-screen size.
 $trails = @(
     @('MissileExhaust',                          'ZHO_Flare_Missile', 'R:255 G:200 B:140'),
     @('InfantryStingerMissileExhaust',           'ZHO_Flare_Stinger', 'R:255 G:200 B:140'),
@@ -25,12 +27,12 @@ $trails = @(
     @('Chem_InfantryStingerMissileExhaust',      'ZHO_Flare_Missile', 'R:160 G:150 B:255'),
     @('Chem_InfantryStingerMissileExhaustGamma', 'ZHO_Flare_Missile', 'R:255 G:110 B:255')
 )
-# flare name, texture, size factor (x our puff size 1.2-1.6 = on-screen flare size)
+# flare name, texture, size (on screen; a bit smaller than EA's original flare)
 $flares = @(
-    @('ZHO_Flare_Missile', 'EXLnzFlar2.tga', '5.00 6.50'),
-    @('ZHO_Flare_Stinger', 'EXLnzFlar2.tga', '6.50 8.50'),
-    @('ZHO_Flare_Tow',     'EXLnzFlar2.tga', '6.00 6.00'),
-    @('ZHO_Flare_Raptor',  'EXLnzFlar4.tga', '3.50 4.50')
+    @('ZHO_Flare_Missile', 'EXLnzFlar2.tga', '7.00 9.00'),
+    @('ZHO_Flare_Stinger', 'EXLnzFlar2.tga', '9.00 11.50'),
+    @('ZHO_Flare_Tow',     'EXLnzFlar2.tga', '8.40 8.40'),
+    @('ZHO_Flare_Raptor',  'EXLnzFlar4.tga', '5.00 6.30')
 )
 foreach ($fl in $flares) {
     L ''
@@ -43,16 +45,16 @@ foreach ($fl in $flares) {
     L '  AngleZ = 0.00 0.00'
     L '  VelocityDamping = 1.00 1.00'
     L '  Gravity = 0.00'
-    L '  Lifetime = 3.00 3.00'
+    # the trail makes a point (and so a flare) every frame: 2 frames keeps about two flares on screen, as before
+    L '  Lifetime = 2.00 2.00'
     L '  SystemLifetime = 0'
     L "  Size = $($fl[2])"
     L '  SizeRate = 0.00 0.00'
     L '  SizeRateDamping = 1.00 1.00'
     L '  Alpha1 = 1.00 1.00 0'
     L '  Alpha2 = 0.00 0.00 2'
-    L '  Color1 = R:0 G:0 B:0 0'
-    L '  Color2 = R:255 G:255 B:255 1'
-    L '  Color3 = R:0 G:0 B:0 3'
+    L '  Color1 = R:255 G:255 B:255 0'
+    L '  Color2 = R:0 G:0 B:0 2'
     L '  BurstDelay = 0.00 0.00'
     L '  BurstCount = 1.00 1.00'
     L '  VelocityType = OUTWARD'
@@ -62,40 +64,44 @@ foreach ($fl in $flares) {
     L '  IsGroundAligned = No'
     L 'End'
 }
-foreach ($q in @(@('HIGH', '75.00 100.00', '0.68 0.72', 100), @('ULTRA', '110.00 150.00', '0.80 0.85', 150))) {
+# quality, lifetime (frames; one value so the points die in order and the ribbon shortens from its tail), alpha
+foreach ($q in @(@('HIGH', 120, 0.74), @('ULTRA', 160, 0.82))) {
     foreach ($t in $trails) {
-        $life = [int]$q[3]
+        $life = [int]$q[1]
+        $a = [double]$q[2]
+        $inv = [Globalization.CultureInfo]::InvariantCulture
         L ''
         L "ParticleSystem ZHO_$($q[0])_$($t[0])"
         L '  Priority = WEAPON_TRAIL'
         L '  IsOneShot = No'
         L '  Shader = ALPHA'
-        L '  Type = PARTICLE'
-        L '  ParticleName = EXCloud01.tga'
-        L '  AngleZ = 0.00 6.28'
-        L '  AngularRateZ = -0.02 0.02'
-        L '  VelocityDamping = 0.96 0.97'
+        L '  Type = STREAK'
+        L '  ParticleName = ZHOfx_Trail.tga'
+        L '  AngleZ = 0.00 0.00'
+        L '  VelocityDamping = 0.97 0.97'
         L '  Gravity = 0.00'
         L "  SlaveSystem = $($t[1])"
         L '  SlavePosOffset = X:0.00 Y:0.00 Z:0.00'
-        L "  Lifetime = $($q[1])"
+        L "  Lifetime = $life.00 $life.00"
         L '  SystemLifetime = 0'
-        L '  Size = 1.20 1.60'
-        L '  SizeRate = 0.90 1.20'
-        L '  SizeRateDamping = 0.89 0.90'
-        L "  Alpha1 = $($q[2]) 0"
-        L "  Alpha2 = 0.50 0.55 $([int]($life * 0.3))"
+        L '  Size = 1.00 1.00'
+        # widens fast near the missile, then slowly
+        L '  SizeRate = 0.20 0.22'
+        L '  SizeRateDamping = 0.975 0.975'
+        L ("  Alpha1 = {0} {0} 0" -f $a.ToString('0.00', $inv))
+        L ("  Alpha2 = {0} {1} {2}" -f ($a * 0.78).ToString('0.00', $inv), ($a * 0.82).ToString('0.00', $inv), [int]($life * 0.5))
         L "  Alpha3 = 0.00 0.00 $life"
+        # rocket smoke is light: a whitish grey that greys a little as it spreads
         L "  Color1 = $($t[2]) 0"
-        L '  Color2 = R:140 G:138 B:134 5'
-        L "  Color3 = R:118 G:116 B:113 $life"
-        L '  BurstDelay = 1.00 1.00'
+        L '  Color2 = R:222 G:220 B:215 4'
+        L "  Color3 = R:196 G:194 B:190 $life"
+        L '  BurstDelay = 0.00 0.00'
         L '  BurstCount = 1.00 1.00'
         L '  DriftVelocity = X:0.10 Y:0.06 Z:0.03'
         L '  VelocityType = ORTHO'
-        L '  VelOrthoX = -0.06 0.06'
-        L '  VelOrthoY = -0.06 0.06'
-        L '  VelOrthoZ = 0.00 0.06'
+        L '  VelOrthoX = -0.04 0.04'
+        L '  VelOrthoY = -0.04 0.04'
+        L '  VelOrthoZ = 0.00 0.04'
         L '  VolumeType = POINT'
         L '  IsGroundAligned = No'
         L 'End'
