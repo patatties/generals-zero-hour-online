@@ -23,14 +23,16 @@ BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 OBJ_CHASSIS, OBJ_TURRET, OBJ_BARREL, OBJ_HC02, OBJ_HC03, OBJ_HC04, OBJ_HC05 = range(7)
 
 RAMP_POS = ap.RAMP_POS
-# the three camouflage tones, shadow -> painted highlight (lighter and greyer than the RAL chips: the game's light)
-RAMP_GREEN = np.array([(0.028, 0.034, 0.024), (0.075, 0.092, 0.060), (0.165, 0.198, 0.135), (0.285, 0.330, 0.228),
-                       (0.430, 0.480, 0.345), (0.640, 0.680, 0.540), (0.810, 0.830, 0.730)], np.float32)
-RAMP_BROWN = np.array([(0.034, 0.026, 0.020), (0.092, 0.066, 0.046), (0.195, 0.140, 0.098), (0.315, 0.230, 0.162),
-                       (0.460, 0.345, 0.250), (0.660, 0.545, 0.430), (0.820, 0.730, 0.630)], np.float32)
-RAMP_BLACK = np.array([(0.020, 0.020, 0.020), (0.048, 0.048, 0.046), (0.095, 0.095, 0.090), (0.160, 0.160, 0.150),
-                       (0.250, 0.250, 0.236), (0.410, 0.410, 0.388), (0.560, 0.560, 0.530)], np.float32)
-FRAC_BROWN, FRAC_BLACK = 0.36, 0.20     # of the painted surface; the rest is green
+# the three camouflage tones, shadow -> painted highlight. Lighter and greyer than the RAL chips (the game's light):
+# the mid tones sit near the Abrams' khaki ramp so the Leopard is as bright as the USA units at RTS distance, and the
+# Teerschwarz is a dark grey, not black
+RAMP_GREEN = np.array([(0.042, 0.048, 0.034), (0.112, 0.132, 0.088), (0.238, 0.276, 0.190), (0.385, 0.436, 0.306),
+                       (0.548, 0.598, 0.440), (0.735, 0.770, 0.625), (0.865, 0.880, 0.780)], np.float32)
+RAMP_BROWN = np.array([(0.048, 0.038, 0.028), (0.132, 0.098, 0.068), (0.275, 0.202, 0.142), (0.428, 0.320, 0.226),
+                       (0.585, 0.458, 0.340), (0.755, 0.640, 0.515), (0.870, 0.788, 0.690)], np.float32)
+RAMP_BLACK = np.array([(0.034, 0.034, 0.033), (0.080, 0.080, 0.077), (0.160, 0.160, 0.152), (0.255, 0.255, 0.241),
+                       (0.370, 0.370, 0.350), (0.525, 0.525, 0.496), (0.660, 0.660, 0.625)], np.float32)
+FRAC_BROWN, FRAC_BLACK = 0.36, 0.16     # of the painted surface; the rest is green
 
 
 def _ramp(v, table):
