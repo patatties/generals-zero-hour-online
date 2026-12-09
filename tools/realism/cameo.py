@@ -45,6 +45,8 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
             (or width) over the frame's; above 1 crops it
   x, y      match: the centre of the ORIGINAL unit's box in EA's portrait; v1: where the middle of the unit's picture
             goes. Frame fractions from the centre (+x right, +y up)
+  turn      match: degrees the new unit is turned by on top of Yaw, when its model faces another way than EA's
+            (the Pion's gun fires over the rear: Turn = 180 points it where EA's Nuke Cannon points)
   copies    match: more units in EA's picture, a list of {yaw, pitch, bank, climb, x, y, fill} (missing keys: the
             unit's), drawn behind the main one
   buttonView  match: 'x,y,s' EA's button in the portrait's frame: its centre and its size (1 = the same framing);
@@ -1035,7 +1037,8 @@ def do_match(job, c, kind, P_ea, B_ea):
             pose(u["bank"], u["climb"])
             Po, Pn = points("old", u["bank"], u["climb"]), points("new", u["bank"], u["climb"])
             cam_o = place(Po, u["yaw"], u["pitch"], u["lens"], X, Y, F, u["fit"])
-            cam_n = place(Pn, u["yaw"], u["pitch"], u["lens"], X, Y, F, u["fit"])
+            # Turn: the new model faces another way than EA's (a gun that fires over the rear): turned on its own
+            cam_n = place(Pn, u["yaw"] + float(c.get("turn", 0)), u["pitch"], u["lens"], X, Y, F, u["fit"])
             # the old unit's silhouette: its model alone, a quick render (alpha only)
             for o in new_drawn:
                 o.hide_render = True

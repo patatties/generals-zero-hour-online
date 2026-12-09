@@ -135,7 +135,11 @@ formation, the second Comanche, the MiG flight, the Inferno's battery). No new b
 3. **The new unit in its place**: the new model with the same angle, framed so that its box has the same centre and
    size: same place, same scale in the frame. Rendered on transparent film (a shadow catcher under ground units),
    lit by a strong key light (`Sun`, `SunHeight`: put it where EA's light comes from), its brightness, contrast and
-   saturation pulled towards EA's unit (`Grade`, default 0.8), sharpened like EA's paintings.
+   saturation pulled towards EA's unit (`Grade`, default 0.8), sharpened like EA's paintings. Rendered at 480 x 384
+   (4x the game's 120 x 96 portrait) and averaged down to the texture's 240 x 192 (button: 8x, to 120 x 96).
+   If the new model faces another way than EA's (the Pion's gun fires over the rear), `Turn = 180` turns the new
+   unit alone, so it faces where EA's unit faces. Check the facing in every picture: a mirrored or opposite unit is
+   the most common miss.
 4. **The old unit out**: its silhouette (grown by `Pad` pixels) is cut out of EA's picture and filled from the
    picture around it (pull-push fill); `Erase = 'x0,y0,x1,y1;...'` cuts out more (rectangles in the portrait's frame
    fractions) where the painting differs from EA's in-game model (a raised gun, a laser emitter). Then the new unit

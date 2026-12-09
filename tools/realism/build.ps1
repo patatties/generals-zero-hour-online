@@ -105,7 +105,7 @@ $allUnits = [ordered]@{
     himars = @{  # M142 HIMARS, on the Tomahawk launcher
         Script  = 'models\himars.py'
         RealName = 'M142 HIMARS'
-        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -36; Pitch = -6; X = 0.07; Y = -0.04; Fill = 0.8; Erase = '-0.5,0.05,0.5,0.5' }
+        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -36; Pitch = -6; X = 0.07; Y = -0.04; Fill = 0.8; Erase = '-0.45,0.06,-0.1,0.3;-0.1,0.14,0.2,0.38;0.2,0.22,0.5,0.47' }
         Extract = @('art\w3d\avtomahawk')
         Models  = @('avtomahawk', 'avtomahawk_d', 'avtomahawk_d1', 'avtomahawk_d2', 'avtomahawk_d3', 'avtomahawk_d4')
         Renders = [ordered]@{ himars = @('avtomahawk'); himars_damaged = @('avtomahawk_d', 'avtomahawk_d1') }
@@ -247,7 +247,7 @@ $allUnits = [ordered]@{
         RealName = 'Type 99A'
         Images  = @('SNOverlord')   # the Tank general's Overlord Training button shows it too
         Labels  = @{ 'OBJECT:Overlord' = 'Type 99A' }   # EA's Dragon hulk (ChinaTankDragonDeadHull) carries the Overlord's name too
-        Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -35; Pitch = 10; X = -0.05; Y = -0.15; Fill = 1.0; Erase = '-0.1,0.0,0.5,0.38' }
+        Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -35; Pitch = 10; X = -0.05; Y = -0.18; Fill = 0.88; Erase = '-0.1,0.0,0.5,0.38' }
         Extract = @('art\w3d\nvovrlrd')
         # nvovrlrd_d1 (hulk) and _d2-_d4 (debris) are also what the Emperor leaves (OCL_ChinaTankOverlordDebris); _d5 is unused
         Models  = @('nvovrlrd', 'nvovrlrd_d', 'nvovrlrd_d1', 'nvovrlrd_d2', 'nvovrlrd_d3', 'nvovrlrd_d4',
@@ -268,7 +268,7 @@ $allUnits = [ordered]@{
         Script  = 'models\gattlingtank.py'
         RealName = 'PGZ-09 SPAAG'
         Images  = @('SNGatlingTank')   # the Tank general's Gattling Tank Training button shows it too
-        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -23; Pitch = 16; X = -0.07; Y = -0.12; Fill = 0.92; Erase = '0.2,0.2,0.5,0.45' }
+        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -23; Pitch = 16; X = -0.07; Y = -0.12; Fill = 0.82; Erase = '0.15,0.2,0.5,0.5' }
         Extract = @('art\w3d\nvgatttank')
         Models  = @('nvgatttank', 'nvgatttank_d', 'nvgatttank_d1', 'nvgatttank_d2', 'nvgatttank_d3')
         Renders = [ordered]@{ gattlingtank = @('nvgatttank'); gattlingtank_damaged = @('nvgatttank_d', 'nvgatttank_d1') }
@@ -277,7 +277,7 @@ $allUnits = [ordered]@{
         Script  = 'models\dragon.py'
         RealName = 'ZBD-04A Flamethrower'
         Labels  = @{ 'OBJECT:Overlord' = $null }        # the Dragon hulk's copy-pasted label belongs to the Overlord entry
-        Cameo   = @{ Name = 'Zbd04Flame'; Kind = 'ground'; Yaw = -39; Pitch = 29; X = -0.3; Y = -0.2; Fill = 0.7; Erase = '-0.5,0.0,-0.05,0.3' }
+        Cameo   = @{ Name = 'Zbd04Flame'; Kind = 'ground'; Yaw = -39; Pitch = 29; X = -0.28; Y = -0.15; Fill = 0.72; Erase = '-0.5,0.0,-0.05,0.3' }
         Extract = @('art\w3d\nvdragon')
         Models  = @('nvdragon', 'nvdragon_d', 'nvdragon_d1', 'nvdragon_d2', 'nvdragon_d3')
         Renders = [ordered]@{ dragon = @('nvdragon'); dragon_damaged = @('nvdragon_d', 'nvdragon_d1') }
@@ -294,7 +294,7 @@ $allUnits = [ordered]@{
         Script  = 'models\nukecannon.py'
         RealName = '2S7 Pion'
         Images  = @('SNNukeCannon')   # the Nuke Cannon science button shows it too
-        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = -60; Pitch = 10; X = 0.3; Y = -0.15; Fill = 0.75; Erase = '0.15,0.0,0.5,0.45' }
+        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = -60; Pitch = 10; X = 0.3; Y = -0.15; Fill = 0.75; Turn = 180; Erase = '0.15,0.0,0.5,0.45' }
         Extract = @('art\w3d\nvnukecn')
         # the NG files (Nuke general) are unused; nvnukecn_b is the Strategy Center's artillery shell (stays EA's)
         Models  = @('nvnukecn', 'nvnukecn_d', 'nvnukecn_d1', 'nvnukecn_d2', 'nvnukecn_d3', 'nvnukecn_d4')
@@ -324,7 +324,7 @@ $allUnits = [ordered]@{
     ecm = @{            # ZBD-04 electronic warfare variant, on the ECM tank
         Script  = 'models\ecm.py'
         RealName = 'ZBD-04 EW'
-        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = -18; Pitch = 62; X = 0.04; Y = -0.1; Fill = 0.76 }
+        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 15; Pitch = 55; X = 0.0; Y = -0.05; Fill = 0.8 }
         Extract = @('art\w3d\nvbanshee')
         Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
         Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2') }
@@ -463,7 +463,9 @@ foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
 # Science in INIZH.big) for the labels and images of each unit and writes Data\ZHO\RealUnitNames.txt (engine:
 # GameText.cpp), the MappedImage INI and the render jobs; cameo.py renders RM_Cameo_*.tga from the new models.
 $ru = Join-Path $Out 'realunits'
-if (Test-Path $ru) { Remove-Item -Recurse -Force $ru }
+$ruPrev = "$ru.prev"   # -Cameos: the textures not rendered again keep their last render
+if (Test-Path $ruPrev) { Remove-Item -Recurse -Force $ruPrev }
+if (Test-Path $ru) { if ($Cameos) { Move-Item $ru $ruPrev } else { Remove-Item -Recurse -Force $ru } }
 New-Item -ItemType Directory -Force $ru | Out-Null
 $unitJson = Join-Path $ru 'units.json'
 $table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
@@ -476,6 +478,15 @@ $table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
 [IO.File]::WriteAllText($unitJson, (ConvertTo-Json -InputObject $table -Depth 6), (New-Object Text.UTF8Encoding $false))
 & $python -I (Join-Path $here 'realunits.py') $unitJson (Join-Path $SteamDir 'INIZH.big') $ru
 if ($LASTEXITCODE) { throw 'realunits.py failed' }
+if (Test-Path $ruPrev) {
+    foreach ($d in 'Art\Textures', 'cameo-preview') {
+        $src = Join-Path $ruPrev $d; $dst = Join-Path $ru $d
+        if (-not (Test-Path $src)) { continue }
+        New-Item -ItemType Directory -Force $dst | Out-Null
+        Get-ChildItem $src -File | Where-Object { -not (Test-Path (Join-Path $dst $_.Name)) } | Copy-Item -Destination $dst
+    }
+    Remove-Item -Recurse -Force $ruPrev
+}
 Invoke-Blender (@('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'cameo.py')`"", '--', "`"$addon`"",
     "`"$(Join-Path $ru 'cameo-jobs.json')`"", "`"$(Join-Path $gen 'Art\W3D')`"", "`"$(Join-Path $gen 'Art\Textures')`"", "`"$ru`"",
     '--samples', 32, '--orig', "`"$origW3d`"", '--ea', "`"$orig`"", '--fit', $(if ($CameoKeys) { 'keys' } elseif ($CameoFit) { 'only' } else { 0 }),
