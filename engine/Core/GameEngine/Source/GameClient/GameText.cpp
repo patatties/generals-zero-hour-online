@@ -57,6 +57,8 @@
 #include "Common/FileSystem.h"
 #include "Common/version.h"
 #include "Lib/ZhoLog.h"
+#include "Common/ZhoRealUnits.h"
+#include <wctype.h>
 
 
 
@@ -198,6 +200,7 @@ class GameTextManager : public GameTextInterface
 		Bool						parseMapStringFile( const char *filename );
 		Bool						readLine( char *buffer, Int max, File *file );
 		Char						readChar( File *file );
+		void						applyRealUnitNames();	///< ZHO: Real-units name overrides (Data\ZHO\RealUnitNames.txt)
 };
 
 static int __cdecl			compareLUT ( const void *,  const void*);
@@ -379,6 +382,107 @@ void GameTextManager::init()
 
 	qsort( m_stringLUT, m_textCount, sizeof(StringLookUp), compareLUT  );
 
+	if ( zhoRealUnits() )
+		applyRealUnitNames();
+
+}
+
+//============================================================================
+// GameTextManager::applyRealUnitNames
+//============================================================================
+/** ZHO Real-units (Common/ZhoRealUnits.h): the realism content pak carries Data\ZHO\RealUnitNames.txt, written by
+	* tools/realism/build.ps1 (names.py): UTF-8 lines "LABEL = text" (# comments) that replace the text of labels the
+	* string table already has, such as OBJECT:Paladin -> "M1A2 Abrams". Only the shown text changes: the labels, and
+	* so every INI and the INI CRC, stay the same, and the simulation never reads strings. The same names for every
+	* language. A label whose original text marks a hotkey ("&Paladin") keeps that hotkey: the new text gets the '&'
+	* before the first same letter, or " (&P)" at the end when it has none; a text with its own '&' is taken as is.
+	* Off, this is never called (the pak is not even mounted). */
+void GameTextManager::applyRealUnitNames()
+{
+	static const Char *namesFile = "Data\\ZHO\\RealUnitNames.txt";
+	File *file = TheFileSystem->doesFileExist(namesFile) ? TheFileSystem->openFile(namesFile, File::READ | File::BINARY) : nullptr;
+	if ( file == nullptr )
+		return;
+	const Int size = file->size();
+	char *data = NEW char[size + 1];
+	const Int got = file->read(data, size);
+	file->close();
+	data[got > 0 ? got : 0] = 0;
+
+	Int applied = 0, unknown = 0;
+	char *line = data;
+	if ( (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF )
+		line += 3;	// UTF-8 byte order mark
+	while ( line && *line )
+	{
+		char *next = strchr(line, '\n');
+		if ( next )
+			*next++ = 0;
+		char *eq = strchr(line, '=');
+		while ( *line == ' ' || *line == '\t' )
+			++line;
+		if ( *line == '#' || eq == nullptr )
+		{
+			line = next;
+			continue;
+		}
+		char *end = eq;
+		while ( end > line && (end[-1] == ' ' || end[-1] == '\t') )
+			--end;
+		*end = 0;
+		char *text = eq + 1;
+		while ( *text == ' ' || *text == '\t' )
+			++text;
+		end = text + strlen(text);
+		while ( end > text && (end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t') )
+			--end;
+		*end = 0;
+
+		AsciiString label = line;
+		StringLookUp key;
+		key.info = nullptr;
+		key.label = &label;
+		StringLookUp *lookUp = (StringLookUp *) bsearch( &key, (void*) m_stringLUT, m_textCount, sizeof(StringLookUp), compareLUT );
+		WideChar wide[512];
+		const int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, 500);
+		if ( lookUp == nullptr || n <= 1 )
+		{
+			++unknown;
+			line = next;
+			continue;
+		}
+
+		// keep the original's hotkey
+		UnicodeString newText = wide;
+		const WideChar *amp = wcschr(lookUp->info->text.str(), L'&');
+		if ( amp && amp[1] && wcschr(wide, L'&') == nullptr )
+		{
+			const WideChar hot = (WideChar)towlower(amp[1]);
+			WideChar *at = nullptr;
+			for ( WideChar *p = wide; *p; ++p )
+				if ( (WideChar)towlower(*p) == hot ) { at = p; break; }
+			if ( at )
+			{
+				UnicodeString head;
+				for ( WideChar *p = wide; p < at; ++p )
+					head.concat(*p);
+				head.concat(L'&');
+				head.concat(at);
+				newText = head;
+			}
+			else
+			{
+				newText.concat(L" (&");
+				newText.concat(amp[1]);
+				newText.concat(L')');
+			}
+		}
+		lookUp->info->text = newText;
+		++applied;
+		line = next;
+	}
+	delete [] data;
+	ZHO_LOG(ZHO_LOG_NORMAL, ("real units: %d names from %s (%d labels unknown)", applied, namesFile, unknown));
 }
 
 //============================================================================
