@@ -21,8 +21,10 @@ What the files are (EA's INI):
     DefaultConditionState (W3DModelDraw.cpp, PARSE_NORMAL / ANIMS_COPIED_FROM_DEFAULT_STATE), and the bomber's
     DefaultConditionState has no Animation line, so nothing is copied and nothing plays; WW3D never starts an
     animation by itself. The engine trails (ENGINE01-04 at x +7.0 / -4.7, y +-20.7 / +-40) and the contrails
-    (WINGTIP01/02 at x -28.5, y +-65) therefore start at EA's positions when healthy: outside our H-6K (span +-33,
-    nozzles at y +-4.4). Not fixable inside the rules (bonecheck); reported.
+    (WINGTIP01/02 at x -28.5, y +-65) therefore start at EA's positions when healthy. At EA's size (S 3.90) the
+    contrail bones are at our wingtips' span (+-65.3) but 1.5 m ahead of the tip's leading edge; the engine-trail
+    bones are 2.6-3 m ahead of the wing's leading edge and ~1 m under it, between the pylons, not at our two nozzles
+    (y +-8.6). Not fixable inside the rules (bonecheck); reported.
   * NVCBOMBER_D (EA's file has none; the INI asks for it, MANUAL frame 0): our own animation, constant translation
     channels that carry ENGINE01-04 (the damaged states inherit the default state's engine trails and contrails:
     ParticleSysBone lines are copied too) into our two nozzles, WINGTIP01/02 to our wingtips and SMOKE01 (the INI's
@@ -31,10 +33,11 @@ What the files are (EA's INI):
   * NVCBomber_D2.._D4 are not used by any INI: not replaced.
 
 Built in metres (x forward; station s = metres aft of the radome tip; y left; z up from the ramp hinge's z) and
-scaled by S = 2.00 game units per metre (the aircraft curve 2.80 * (D/15)^-0.4 with D = 34.8 m, the real length;
-span 33.0 m, height 10.4 m). The bomb bay is at its Tu-16 place (aft of the wing's centre section, under the
-nacelles' rear): the ramp hinge on station 17.0 puts the radome tip at x = +13.4 and the tail at x = -56.2 (EA's
-+52.6 / -68.6); span +-33 (EA's +-65). Tu-16 airframe with the H-6K's solid radome nose, the enlarged D-30KP-2
+scaled by S = 3.90 game units per metre: NOT the aircraft curve (2.00 for D = 34.8 m) but EA's bomber size, by the
+owner's decision: span 33.0 m -> 130.6 units (EA's 130.3), length 34.8 m -> 135.7 (EA's 121). The radome tip at
+x = +60.0 and the tail at -75.7 centre it on EA's (+52.6 / -68.6). The ramp (bay door, 10.6 units = 2.7 m here) then
+hinges on station 20.7, just behind the wing root's trailing edge between the jet pipes: the bay is the aft part of
+the Tu-16's (the flat belly runs on to station 23.4 to carry it); the Y-20's ramp file is unchanged. Tu-16 airframe with the H-6K's solid radome nose, the enlarged D-30KP-2
 intakes, no gun turrets, six underwing pylons with chunky cruise missiles (CJ-20 style), the main-gear pods behind
 the wing. A little chunkier than real (fuselage, nacelles, missiles, fin and stabiliser edges) for the Generals look.
 """
@@ -61,7 +64,7 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = 2.00                    # game units per metre (aircraft curve, D = 34.8 m)
+S = 3.90                    # game units per metre: EA's bomber size (owner), span 130.6 (EA's 130.3)
 FILES = ("NVCBOMBER", "NVCBOMBER_D", "NVCBOMBER_D1")
 FRAMES = 30
 
@@ -78,14 +81,15 @@ orig = {n: load(n) for n in FILES}
 RAMP_HINGE = (-20.608, 0.024)                    # x, z of the A2 file's DOOR01
 RAMP_LEN = 10.62                                 # game units, aft of the hinge
 RAMP_HALF_W = 2.95                               # game units
-HINGE_S = 17.0                                   # bay door hinge station (m)
-X_N = RAMP_HINGE[0] + HINGE_S * S                # game x of the radome tip (13.39)
+X_N = 60.0                                       # game x of the radome tip: centred on EA's (+52.6 .. -68.6)
+HINGE_S = (X_N - RAMP_HINGE[0]) / S              # bay door hinge station (m): 20.67
 Z_B = RAMP_HINGE[1]
 M = Matrix.Translation((X_N, 0.0, Z_B)) @ Matrix.Scale(S, 4)
-BAY_END = HINGE_S + RAMP_LEN / S                 # 22.31
-BAY_W = RAMP_HALF_W / S                          # 1.475
-# the ramp's underside (centre line) along its length, metres in our frame (y20.py: the Y-20's belly at 1.77/m)
-DOOR_Z = [(HINGE_S, -0.018), ((HINGE_S + BAY_END) / 2, 0.823), (BAY_END, 1.62)]
+BAY_END = HINGE_S + RAMP_LEN / S                 # 23.39
+BAY_W = RAMP_HALF_W / S                          # 0.756
+# the ramp's underside (centre line) along its length: game units over the hinge (y20.py), in our metres
+DOOR_Z = [(HINGE_S, -0.036 / S), ((HINGE_S + BAY_END) / 2, 1.646 / S), (BAY_END, 3.24 / S)]
+KEEL_IN = 0.20 / S                               # the bay fairing's bottom this far inside the ramp's underside
 
 
 def door_z(s):
@@ -193,8 +197,8 @@ def revolve(b, nose_s, y, z, profile, seg=16, paint=PAINT_BODY, caps=(True, True
 # station, half-width, top, bottom, height of the widest point
 FUSE = [
     (0.0, 0.10, 2.06, 1.86, 1.96), (0.7, 0.50, 2.42, 1.45, 1.96), (1.6, 0.86, 2.80, 1.10, 2.00),
-    (2.7, 1.14, 3.18, 0.92, 2.08), (3.9, 1.30, 3.45, 0.85, 2.15), (19.0, 1.30, 3.45, 0.85, 2.15),
-    (22.3, 1.27, 3.45, 1.62, 2.40), (26.0, 1.15, 3.42, 2.05, 2.65), (30.0, 0.90, 3.36, 2.40, 2.85),
+    (2.7, 1.14, 3.18, 0.92, 2.08), (3.9, 1.30, 3.45, 0.85, 2.15), (23.4, 1.30, 3.45, 0.85, 2.15),
+    (26.0, 1.18, 3.42, 1.70, 2.55), (30.0, 0.90, 3.36, 2.40, 2.85),
     (33.0, 0.55, 3.22, 2.62, 2.92), (34.8, 0.10, 3.02, 2.84, 2.93),
 ]
 NRING = 28
@@ -221,8 +225,8 @@ def ftop(s, y):
 
 def fuselage(b):
     b.group = G_FUSE
-    sts = [0.0, 0.35, 0.7, 1.15, 1.6, 2.15, 2.7, 3.3, 3.9, 5.5, 7.5, 10.0, 12.5, 15.0, 17.0, 19.0, 20.6, 22.3,
-           24.2, 26.0, 28.0, 30.0, 31.6, 33.0, 34.0, 34.8]
+    sts = [0.0, 0.35, 0.7, 1.15, 1.6, 2.15, 2.7, 3.3, 3.9, 5.5, 7.5, 10.0, 12.5, 15.0, 17.0, 19.0, 20.6, 22.0,
+           23.4, 24.7, 26.0, 28.0, 30.0, 31.6, 33.0, 34.0, 34.8]
     b.loft([fring(s) for s in sts])
     # the stepped flight deck: a glazed hump over the forward fuselage (the H-6K's canopy), blended aft
     b.group = G_CANOPY
@@ -279,10 +283,14 @@ def keel_half(s, w, zb, zt, sg):
 def bay(b):
     """The bay fairing under the fuselage between the nacelles: its bottom comes down to the ramp's hinge, runs just
     inside the ramp (NVCargoPln_A2) over the bay and rises into the belly at the ramp's end."""
-    sec = [(13.4, 0.40, 0.92), (14.6, 1.05, 0.58), (15.8, 1.42, 0.22), (16.6, 1.52, 0.03), (16.97, BAY_W + 0.05, -0.01)]
-    for s in (17.03, 18.3, 19.65, 21.0, 22.2):
-        sec.append((s, BAY_W + 0.05, door_z(s) + 0.10))
-    sec += [(22.45, 1.40, 1.66), (22.7, 1.2, 1.80)]
+    H, E, FB = HINGE_S, BAY_END, FUSE[5][3]
+    W = BAY_W + 0.12 / S
+    sec = [(H - 3.4, 0.30, FB + 0.07), (H - 2.4, W * 0.80, FB * 0.62), (H - 1.4, W, FB * 0.25), (H - 0.5, W, 0.03),
+           (H - 0.03, W, -0.01)]
+    for k in range(5):
+        s = H + 0.03 + (E - 0.12 - H - 0.03) * k / 4
+        sec.append((s, W, door_z(s) + KEEL_IN))
+    sec += [(E + 0.12, W * 0.92, FB + 0.04), (E + 0.4, W * 0.7, FB + 0.10)]
     for sg, g in ((1, G_BAY_L), (-1, G_BAY_R)):
         b.group = g
         b.loft([keel_half(s, w, zb, 2.05, sg) for s, w, zb in sec])

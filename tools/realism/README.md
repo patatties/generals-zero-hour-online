@@ -847,7 +847,8 @@ Notes common to the batch:
 
 Four units, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch B way: in metres around the
 original's fixed bones (`bonecheck.py`: identical for every file), at the aircraft scale curve
-`2.80 * (D / 15) ** -0.4` (`scale.md`), painted with `style.py`: PLAAF blue-grey with dark blotches (J-10C, Y-20A,
+`2.80 * (D / 15) ** -0.4` (`scale.md`) — except the Z-8 and the H-6K, which are as big as the EA models they
+replace (owner's decision, see below) — painted with `style.py`: PLAAF blue-grey with dark blotches (J-10C, Y-20A,
 H-6K) and PLA olive (Z-8). Decals are generic and our own: red stars with a yellow rim and bar, red/yellow stripes,
 serials that cannot be real ones (a letter prefix: `G-2180`, `G-5180`, `G-4091`; the J-10C carries a red nose
 number "105"), no unit insignia. Team colour is on the fin tops, wingtips and spine panels. The build writes the
@@ -857,9 +858,9 @@ In-game shots: `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <
 | unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
 |---|---|---|---|---|
 | `mig` | ChinaJetMIG (`NVMig`; Nuke general `NVMigN`) | J-10C Vigorous Dragon | 2.67 | 5044, 4980, 3642, 196 + 64 + 162; Nuke 5044, 4980 |
-| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Z-8 | 2.36 | 6564, 6424, crashed hull 2910, flying rotor 784; gattling 1452, 1392; speaker 1216, 1076; bunker 376, 364 |
+| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Z-8 | 4.80 (EA size) | 6552, 6412, crashed hull 2910, flying rotor 784; gattling 1528, 1468; speaker 1216, 1076; bunker 376, 364 |
 | `y20` | ChinaJetCargoPlane (`NVCargoPln`) | (keeps "Cargo Plane"; Y-20A Kunpeng) | 1.77 | 6548, 6454, 4292, ramp 184 |
-| `h6k` | ChinaJetCarpetBomber (`NVCBomber`) | (no name or cameo; H-6K) | 2.00 | 6094, 5778, 4226 (bay door: the Y-20's ramp) |
+| `h6k` | ChinaJetCarpetBomber (`NVCBomber`) | (no name or cameo; H-6K) | 3.90 (EA size) | 6150, 5834, 4282 (bay door: the Y-20's ramp) |
 
 The generals' copies (`Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`) use the same files, so they change too
 (`realunits-report.txt` lists them). Only the J-10C and the Z-8 have a name and a cameo (`RM_Cameo_J10C`,
@@ -876,8 +877,10 @@ Notes common to the batch:
 * **Effect bones that the rules keep in place**: where an INI effect is bound to a bone that our airframe does not
   reach and nothing animates, it stays at EA's position: the healthy H-6K's engine trails and contrails (see below).
 * **Shared file**: `NVCargoPln_A2` (the Y-20's ramp) is also the H-6K's bomb-bay door; the y20 entry builds it.
-* **Scale**: the curve makes the Z-8 and the H-6K much smaller than EA's (EA's Helix rotor 91 units, ours 44.6;
-  EA's bomber span 130, ours 67); the J-10C is longer than EA's MiG.
+* **Scale, two exceptions (owner's decision)**: the Z-8 and the H-6K follow EA's size, not the curve (which gave
+  2.36 / 2.00: rotor 44.6 against EA's 91, span 67 against EA's 130). Z-8 S 4.80: main rotor 90.7 units (EA's
+  blades sweep ~91-97), 110 long with the tail rotor; H-6K S 3.90: span 130.6 (EA's 130.3), 137.7 long (EA's 121).
+  The J-10C and the Y-20A stay on the curve; the J-10C is longer than EA's MiG.
 * **Cameos**: the J-10C entry uses `Fill = 0.85; X = -0.07` (the long nose clear of the frame's right edge), the Z-8
   entry `Hide = 'BOMBWING'` (the stub wings show only with the napalm upgrade). The Z-8's olive reads a bright
   yellow-green at 60x48.
@@ -911,12 +914,14 @@ Notes common to the batch:
 * EA's Helix is coaxial (`PROPELLER01` lower hub, `PROPELLER02` upper). Our `NVHELIX` / `NVHELIX_D` (16 frames) carry
   `PROPELLER01` down onto the Z-8's mast and turn it about the mast (one turn per 16 frames, clockwise from above),
   and carry `PROPELLER02` to the tail-rotor hub, turned sideways, spinning twice per loop. A tool that plays no
-  animation (render.py, cameo.py) shows the hub 9.6 units above the mast and the tail rotor flat above it: the
-  renders and the overview look that way; in the game they sit right (checked: main rotor on the hub, tail rotor on
-  the fin, also when damaged and falling).
-* S = 2.36 (D = 23.0 m with the rotors turning; rotor 18.9 m): 54 units overall, rotor 44.6 (EA's ~73 / 91). The
-  guns are far forward on EA's bones (minigun x 27.1, gattling turret x 25.7): the cockpit section is stretched 1.24
-  times (nose 8.3 m ahead of the rotor, real 7.4 m).
+  animation would show the rotor head on EA's hub (8.3 units ahead of and 0.4 above the mast) and the tail rotor
+  lying flat on EA's upper hub; render.py and cameo.py apply frame 0, and in the game the loop plays (checked: main
+  rotor on the hub, tail rotor on the fin).
+* S = 4.80, EA's size by the owner's decision (the curve gives 2.36 for D = 23.0 m): main rotor 18.9 m = 90.7 units
+  (EA's ~91), fuselage 93, 110 with the tail rotor. The rotor axis is at x -9.0 so the nose front sits over EA's gun
+  bones (minigun x 27.1, gattling turret x 25.7): the minigun in a ball low on the nose front, the gattling chin
+  turret under it (no nose stretch any more). Napalm stub wings from the cabin sides over the windows, speakers on
+  posts beside the front cabin, bunker compartments on the cabin sides ahead of the sponsons.
 * The rotor debris `HelixBlades` is labelled `OBJECT:Comanche` and the hulk `OBJECT:ComancheHull` (shared with the
   USA helicopters): both labels stay.
 
@@ -942,10 +947,13 @@ Notes common to the batch:
   `_D1` in RUBBLE (our hulk with the outer wings gone). A second draw module draws `NVCargoPln_A2` (the Y-20's ramp)
   as the bomb-bay door; our bay fairing (`DOOR01`/`DOOR02`) sits just inside it, black where the panel opens. The
   bombs leave from `WEAPONA01` over the bay. `_D2`-`_D4` are used by nothing.
-* S = 2.00 (D = 34.8 m): span +-33 (EA's +-65), radome tip x +13.4, tail -56.2 (EA's +52.6 / -68.6). A Tu-16
+* S = 3.90, EA's size by the owner's decision (the curve gives 2.00 for D = 34.8 m): span +-65.3 (EA's +-65),
+  radome tip x +60.0, tail -77.7 (EA's +52.6 / -68.6). The ramp (10.6 units, 2.7 m here) hinges on station 20.7, just
+  behind the wing root between the jet pipes; the Y-20's ramp file is unchanged. A Tu-16
   airframe with the H-6K's solid radome, the enlarged D-30KP-2 intakes, no gun turrets, six underwing pylons with
   cruise missiles, main-gear pods behind the wing.
 * The healthy bomber plays no animation, so its engine trails (`ENGINE01-04`, y +-20.7 / +-40) and contrails
-  (`WINGTIP01/02`, y +-65) start at EA's positions, outside our airframe: not fixable inside the bone rules (checked
-  in game, accepted). Our `NVCBOMBER_D` carries them into the two nozzles and to the wingtips in the damaged states,
+  (`WINGTIP01/02`, y +-65) start at EA's positions. At EA's size the contrail bones sit at our wingtips' span, 1.6 m
+  ahead of the tip and 0.6 m above it (close to the tip); the engine-trail bones stay off the airframe, 2.6-3 m ahead
+  of and ~1 m under the wing between the pylons, not at our two nozzles: not fixable inside the bone rules (accepted). Our `NVCBOMBER_D` carries them into the two nozzles and to the wingtips in the damaged states,
   and `SMOKE01` onto the right wing.
