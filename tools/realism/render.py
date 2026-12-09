@@ -79,8 +79,8 @@ r.stamp_background = (0, 0, 0, 0.6)
 
 
 def is_fx(name):
-    """Effect meshes the game shows only now and then (muzzle flash, afterburner flames): hidden."""
-    return "TURRETFX" in name or "BURNERFX" in name
+    """Effect meshes the game shows only now and then (muzzle flash, afterburner flames, headlight beams): hidden."""
+    return "TURRETFX" in name or "BURNERFX" in name or "HEADLIGHT" in name
 
 
 tmp = tempfile.mkdtemp(prefix="rm_render_")

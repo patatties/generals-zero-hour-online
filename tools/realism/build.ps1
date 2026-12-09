@@ -128,8 +128,7 @@ $allUnits = [ordered]@{
     }
     dozer = @{   # armoured D9-style dozer, on the USA Dozer
         Script  = 'models\dozer.py'
-        RealName = 'Armored Dozer'
-        Cameo   = @{ Name = 'Dozer'; Kind = 'ground'; Yaw = -42 }
+        # no RealName/Cameo: the name label OBJECT:Dozer and the cameo SNDozer are shared with the China and GLA dozers
         Extract = @('art\w3d\avconstdoz')
         Models  = @('avconstdoz_a', 'avconstdoz_ad', 'avconstdoz_d1', 'avconstdoz_d2', 'avconstdoz_d3', 'avconstdoz_d4', 'avconstdoz_d5')
         Renders = [ordered]@{ dozer = @('avconstdoz_a'); dozer_damaged = @('avconstdoz_ad', 'avconstdoz_d1') }
