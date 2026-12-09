@@ -60,7 +60,7 @@ foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not fou
 # Kind = 'air': aircraft (the renders put the ground just under the model so the belly shows). KeepImages = $true: rename only
 # (the unit's pictures are shared with another unit and stay EA's).
 $allUnits = [ordered]@{
-    abrams = @{     # M1A2 SEPv3 with Trophy, on the Paladin
+    abrams = @{     # M1A2 in desert sand (version 4, the owner's reference photo), on the Paladin
         Script  = 'models\abrams.py'
         Extract = @('art\w3d\avpaladin')
         Models  = @('avpaladin', 'avpaladin_d', 'avpaladin_d1', 'avpaladin_d2', 'avpaladin_d3')

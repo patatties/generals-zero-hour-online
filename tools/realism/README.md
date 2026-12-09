@@ -1,7 +1,7 @@
 # Realism mod: generated unit models
 
 A "realism" look for Zero Hour units, made **from scratch by scripts**: the USA **Paladin** is drawn as an
-**M1A2 SEPv3 Abrams** with the Trophy protection system, the USA **Crusader** as a **Leopard 2A6**, and the USA
+**M1A2 Abrams** in desert sand (version 4: the owner's reference photo, with crew in the hatches), the USA **Crusader** as a **Leopard 2A6**, and the USA
 **Aurora** bomber as an **F-16C Fighting Falcon** (Block 50/52). (The Abrams started on the Crusader; it moved to
 the Paladin, the bigger tank, when the Leopard 2 came.) Batch A adds seven USA ground units: the **Humvee** as an
 **HMMWV M1151**, the **Ambulance** as an **M997**, the **Tomahawk** launcher as an **M142 HIMARS**, the **Avenger**
@@ -177,7 +177,8 @@ EA's picture ends up in the built pak (it is the cameo's background), as EA's ow
 | `models\abrams.py` | the Abrams: geometry, UVs, bakes, the five W3D files of the Paladin |
 | `models\leopard2.py` | the Leopard 2A6: geometry, UVs, bakes, the five W3D files of the Crusader |
 | `models\leopard2_paint.py` | the Leopard's textures (abrams_paint's canvas and helpers): German three-tone camouflage, crosses, damage |
-| `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
+| `models\abrams_paint.py` | the first Abrams' textures (style 1; its canvas, drawing helpers and track texture are shared by the other units) |
+| `models\abrams_sand_paint.py` | the Abrams' textures (version 4, style 2): clean light desert sand (`us_sand`), the L4 and corner-bracket stencils, crew and stowage colours, damage |
 | `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
 | `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
 | `scale.md` | the realism scale curve (S per real size, compressed for big vehicles) and every unit's S, real and game size |
@@ -248,13 +249,26 @@ EA's picture ends up in the built pak (it is the cameo's background), as EA's ow
 * **The Abrams on it**: S = 4.8 game units per metre (4.4 on the Crusader), so the M256 reaches the muzzle bone
   about 0.3 m too long; the hull is 38 units long. The turret ring is put at the height where the gun axis meets the
   muzzle bone (1.74 m); the turret bone is higher, which does not matter for a turret that only turns.
-* **Trophy**: four radar panels (front cheek sides, rear bustle corners) and a launcher on each turret side, and a
-  third launcher on a braced mast at the fixed `LASER` bone (its own mesh `LASER` on that bone, as the original's
-  laser emitter), so the beam leaves from a launcher.
-* **Team colour**: `HOUSECOLOR03` (chassis) = the skirt boards, `HOUSECOLOR01` and `HOUSECOLOR01B` (on the
-  turret's `HOUSECOLOR01` bone) = the turret markings and the bustle tarp, bedrolls and CROWS panel, `HOUSECOLOR02`
-  (barrel) = the band on the thermal sleeve.
-* **Triangles**: `avpaladin` 6284, `avpaladin_d` 6256, `avpaladin_d1` 3928, `avpaladin_d2` 1804, `avpaladin_d3` 456.
+* **Version 4** (owner, 9 Dec: "precies zo" as his reference photo of a desert M1A2, but still Generals): clean light
+  desert sand all over (`abrams_sand_paint.py`, style 2, scheme `us_sand`: cream tops, warm tan sides, little grime);
+  dark only on the tracks, the road wheels' rubber, the front mud flaps, the muzzle, the guns and the vision blocks.
+  Straight side skirts with vertical panel seams and a bold dark **L4** on their rear half; a wide flat turret whose
+  front is a sharp wedge (the cheeks run back from the mantlet at about 45 degrees and lean back 0.3 m, flat roof);
+  a bold dark **corner-bracket square** on each turret side (the owner's favourite: it stays dark); 6-tube smoke
+  grenade launchers at the turret's front corners; a bustle rack crammed with khaki and green packs under a big olive
+  tarp roll, bags on the turret sides; CITV, the commander's cupola with a .50 M2 and the loader's M240 on its pintle;
+  two **crew figures** (olive uniforms, CVC helmets) up in the hatches on the guns: face groups of the turret mesh
+  (no new bones, far behind the gun, so the barrel's elevation never meets them), left out of the turret debris.
+  The SEPv3's CROWS and the Trophy panels and side launchers of version 3 are gone (the photo has none).
+* **Trophy**: one small launcher in sand on a braced mast at the fixed `LASER` bone (its own mesh `LASER` on that
+  bone, as the original's laser emitter), so the point-defence beam leaves from a launcher.
+* **Team colour** (`abrams.py --hc band`, the default): `HOUSECOLOR01` (turret bone) = a band along the top of each
+  turret side over the brackets, the marker panel wrapped round the middle of the tarp roll and two straps;
+  `HOUSECOLOR02` (barrel bone) = the three bands near the muzzle. The L4 and the brackets stay dark as on the photo.
+  `--hc brackets` (comparison only) makes the brackets and the L4 team-coloured boards (`HOUSECOLOR03` on the chassis
+  for the L4) and the gun bands dark: at RTS distance it reads less (thin lines), and red brackets look like a target
+  marker, so the band version is the build's.
+* **Triangles**: `avpaladin` 6760, `avpaladin_d` 6636, `avpaladin_d1` 3672, `avpaladin_d2` 1916, `avpaladin_d3` 484.
 * **In-game shots**: `stillshots.ps1 -StressUnits AmericaTankPaladin -Unit AmericaTankPaladin -Label abrams`.
 
 ## Texture style (what the original USA vehicles do)
