@@ -48,7 +48,7 @@ foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not fou
 
 # The units. RealName: the unit's real name (realunits.py finds every label that names it: object DisplayName, build
 # button, science; the description stays). Cameo: how cameo.py renders its build button and selection portrait from
-# the new model (Name: texture RM_Cameo_<Name>; Kind ground|air, Yaw, Pitch, Lens, Fill, X, Y, Bank, Climb, Sun, Team:
+# the new model (Name: texture RM_Cameo_<Name>; Kind ground|air, Yaw, Pitch, Lens, Fill, X, Y, Bank, Climb, Sun, Team, Hide, Extra:
 # see cameo.py). Optional: Templates (more object templates than those drawing with Models), Labels (@{ label = text
 # or $null }), Images (images to replace although another button uses them too). Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
 # <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big / W3DZH.big (bones
@@ -254,8 +254,8 @@ $allUnits = [ordered]@{
     emperor = @{        # ZTZ-99A command tank, on the Tank general's Emperor (built-in speaker; it wears the Overlord's gattling add-on)
         Script  = 'models\emperor.py'
         RealName = 'Type 99A Command'
-        # guns to the left, low and nearly side-on as EA's Emperor; fit on the width so the tall mast doesn't shrink the tank
-        Cameo   = @{ Name = 'Type99ACmd'; Kind = 'ground'; Yaw = 55; Pitch = 8; Fit = 'width'; Fill = 0.98; Y = -0.14 }
+        # guns to the left, low and nearly side-on as EA's Emperor; the tank big, the long guns and the mast's top cropped
+        Cameo   = @{ Name = 'Type99ACmd'; Kind = 'ground'; Yaw = 55; Pitch = 10; Fill = 0.9; X = 0.1; Y = -0.06 }
         Extract = @('art\w3d\nvovrlrdt')
         Models  = @('nvovrlrdt', 'nvovrlrdt_d', 'nvovrlrdt_d1')
         Renders = [ordered]@{ emperor = @('nvovrlrdt'); emperor_damaged = @('nvovrlrdt_d', 'nvovrlrdt_d1') }
@@ -281,7 +281,7 @@ $allUnits = [ordered]@{
     inferno = @{        # PLZ-05 155 mm SPH, on the Inferno cannon
         Script  = 'models\inferno.py'
         RealName = 'PLZ-05'
-        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 60; Pitch = 12; Fit = 'width'; Fill = 1.06; X = 0.06 }   # gun to the left, side-on, the long gun to the frame's edge, as EA's Inferno cannon
+        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 60; Pitch = 14; Fit = 'width'; Fill = 1.3; X = 0.14 }   # gun to the left, side-on, the long gun across the frame's edge, as EA's Inferno cannon
         Extract = @('art\w3d\nvinferno')
         Models  = @('nvinferno', 'nvinferno_d', 'nvinferno_d1', 'nvinferno_d2', 'nvinferno_d3')
         Renders = [ordered]@{ inferno = @('nvinferno'); inferno_damaged = @('nvinferno_d', 'nvinferno_d1') }
@@ -290,7 +290,7 @@ $allUnits = [ordered]@{
         Script  = 'models\nukecannon.py'
         RealName = '2S7 Pion'
         Images  = @('SNNukeCannon')   # the Nuke Cannon science button shows it too
-        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = 34; Pitch = 20; Fit = 'width'; Fill = 0.88; X = 0.08; Y = -0.03; Hide = 'TURRET01,TURRETEL,BARREL01,HOUSECOLOR06,HOUSECOLOR08' }  # travel look (the INI default hides TURRET01 and the meshes on its child bones)
+        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = 34; Pitch = 20; Fit = 'width'; Fill = 0.88; X = 0.08; Y = -0.03; Hide = 'TURRET01' }  # travel look (the INI default hides TURRET01; cameo.py, like the game, also hides the meshes on its child bones)
         Extract = @('art\w3d\nvnukecn')
         # the NG files (Nuke general) are unused; nvnukecn_b is the Strategy Center's artillery shell (stays EA's)
         Models  = @('nvnukecn', 'nvnukecn_d', 'nvnukecn_d1', 'nvnukecn_d2', 'nvnukecn_d3', 'nvnukecn_d4')
@@ -310,7 +310,7 @@ $allUnits = [ordered]@{
     listeningoutpost = @{   # ZBL-08 recon variant, on the Listening outpost (truck NVLOutpost + the mast module _A/_B/_C, own W3DModelDraw)
         Script  = 'models\listeningoutpost.py'
         RealName = 'ZBL-08 Recon'
-        Cameo   = @{ Name = 'Zbl08Recon'; Kind = 'ground'; Yaw = -42 }  # front to the right, as EA's
+        Cameo   = @{ Name = 'Zbl08Recon'; Kind = 'ground'; Yaw = -42; Fill = 0.85; X = 0.04; Extra = @('nvloutpost_b') }  # front to the right, as EA's; with the raised radar mast (its own draw module)
         Extract = @('art\w3d\nvloutpost')
         Models  = @('nvloutpost', 'nvloutpost_d', 'nvloutpost_d1', 'nvloutpost_a', 'nvloutpost_ad', 'nvloutpost_b', 'nvloutpost_bd',
                     'nvloutpost_c', 'nvloutpost_cd', 'nvloutpost_d2', 'nvloutpost_d3', 'nvloutpost_d4', 'nvloutpost_d5')
@@ -323,7 +323,7 @@ $allUnits = [ordered]@{
         Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = -28; Pitch = 32; Fill = 0.95 }  # front towards the viewer, a bit to the right, seen from above, as EA's
         Extract = @('art\w3d\nvbanshee')
         Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
-        Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1') }
+        Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2') }
     }
     supplytruck = @{    # Shaanxi SX2190-style 6x6 truck, on the China supply truck (NVSSupplyTk_B and NVSupplyTk* are unused)
         Script  = 'models\supplytruck.py'
