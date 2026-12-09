@@ -134,6 +134,70 @@ $allUnits = [ordered]@{
         Models  = @('avconstdoz_a', 'avconstdoz_ad', 'avconstdoz_d1', 'avconstdoz_d2', 'avconstdoz_d3', 'avconstdoz_d4', 'avconstdoz_d5')
         Renders = [ordered]@{ dozer = @('avconstdoz_a'); dozer_damaged = @('avconstdoz_ad', 'avconstdoz_d1') }
     }
+    f22 = @{     # F-22A Raptor, on the Raptor and the Airforce general's King Raptor
+        Script  = 'models\f22.py'
+        RealName = 'F-22A Raptor'
+        Cameo   = @{ Name = 'F22'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avraptor')
+        Models  = @('avraptor', 'avraptor_d', 'avraptor_d1', 'avraptor_d1b', 'avraptor_d2', 'avraptor_d3', 'avraptor_d4', 'avraptorag', 'avraptorag_d')
+        Renders = [ordered]@{ f22 = @('avraptor', 'avraptorag'); f22_damaged = @('avraptor_d', 'avraptor_d1') }
+    }
+    f35 = @{     # F-35A Lightning II, on the Stealth fighter
+        Script  = 'models\f35.py'
+        RealName = 'F-35A Lightning II'
+        Cameo   = @{ Name = 'F35'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avstealth')
+        Models  = @('avstealth', 'avstealth_d', 'avstealth_d1')
+        Renders = [ordered]@{ f35 = @('avstealth'); f35_damaged = @('avstealth_d', 'avstealth_d1') }
+    }
+    apache = @{  # AH-64E Apache, on the Comanche
+        Script  = 'models\apache.py'
+        RealName = 'AH-64E Apache'
+        Cameo   = @{ Name = 'Apache'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avcomanche')
+        Models  = @('avcomanche', 'avcomanche_d', 'avcomanche_d1', 'avcomanche_d2', 'avcomanche_d5', 'avcomancheag', 'avcomancheag_d')
+        Renders = [ordered]@{ apache = @('avcomanche', 'avcomancheag'); apache_damaged = @('avcomanche_d', 'avcomanche_d1') }
+    }
+    ch47 = @{    # CH-47F Chinook, on the Chinook and the Combat Chinook
+        Script  = 'models\ch47.py'
+        RealName = 'CH-47F Chinook'
+        Cameo   = @{ Name = 'CH47'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avchinook')
+        Models  = @('avchinook', 'avchinook_d', 'avchinook_d1', 'avchinookag', 'avchinookag_d')
+        Renders = [ordered]@{ ch47 = @('avchinook', 'avchinookag'); ch47_damaged = @('avchinook_d', 'avchinook_d1') }
+    }
+    a10 = @{     # A-10C Thunderbolt II, on the A-10 strike
+        Script  = 'models\a10.py'
+        RealName = 'A-10C Thunderbolt II'
+        Cameo   = @{ Name = 'A10'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avwarthog')
+        Models  = @('avwarthog', 'avwarthog_d', 'avwarthog_d1', 'avwarthog_d2', 'avwarthog_d3')
+        Renders = [ordered]@{ a10 = @('avwarthog'); a10_damaged = @('avwarthog_d', 'avwarthog_d1') }
+    }
+    ac130 = @{   # AC-130J Ghostrider, on the Spectre gunship
+        Script  = 'models\ac130.py'
+        RealName = 'AC-130J Ghostrider'
+        Cameo   = @{ Name = 'AC130'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avsgunship')
+        Models  = @('avsgunship', 'avsgunship_d', 'avsgunship_d1')
+        Renders = [ordered]@{ ac130 = @('avsgunship'); ac130_damaged = @('avsgunship_d', 'avsgunship_d1') }
+    }
+    c17 = @{     # C-17 Globemaster III, on the cargo plane
+        Script  = 'models\c17.py'
+        RealName = 'C-17 Globemaster III'
+        Cameo   = @{ Name = 'C17'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avcargopln')
+        Models  = @('avcargopln', 'avcargopln_d', 'avcargopln_d1')
+        Renders = [ordered]@{ c17 = @('avcargopln'); c17_damaged = @('avcargopln_d', 'avcargopln_d1') }
+    }
+    rq4 = @{     # RQ-4 Global Hawk, on the Spy drone
+        Script  = 'models\rq4.py'
+        RealName = 'RQ-4 Global Hawk'
+        Cameo   = @{ Name = 'RQ4'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avspydrone')
+        Models  = @('avspydrone')
+        Renders = [ordered]@{ rq4 = @('avspydrone') }
+    }
 }
 if (-not $Units) { $Units = @($allUnits.Keys) }
 $Units = @($Units | ForEach-Object { $_.Split(',') } | Where-Object { $_ })
