@@ -54,7 +54,8 @@ foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not fou
 # <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big / W3DZH.big (bones
 # only). Models: every file that must keep the original's bones. Renders: <name> = models, one render.py run each.
 # Kind = 'air': aircraft (the renders put the ground just under the model so the belly shows). KeepImages = $true: rename only
-# (the unit's pictures are shared with another unit and stay EA's).
+# (the unit's pictures are shared with another unit and stay EA's). Sounds: sounds.py generators (the wavs, their AudioEvent and
+# Data\ZHO\RealUnitSounds.txt, which makes a weapon fire with that event; engine: WeaponStore::applyRealUnitSounds).
 $allUnits = [ordered]@{
     abrams = @{     # M1A2 SEPv3 with Trophy, on the Paladin
         Script  = 'models\abrams.py'
@@ -188,6 +189,7 @@ $allUnits = [ordered]@{
         # the A-10 objects are IGNORED_IN_GUI (never selectable), so they are listed here: their pictures are the strike's
         Templates = @('AmericaJetA10Thunderbolt', 'AirF_AmericaJetA10Thunderbolt', 'Lazr_AmericaJetA10Thunderbolt', 'SupW_AmericaJetA10Thunderbolt')
         Cameo   = @{ Name = 'A10'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Sounds  = @('a10gau8')     # sounds.py: the GAU-8 burst for its gun A10ThunderboltVulcan (EA's is the AC-130 gattling's)
         Extract = @('art\w3d\avwarthog')
         Models  = @('avwarthog', 'avwarthog_d', 'avwarthog_d1', 'avwarthog_d2', 'avwarthog_d3')
         Renders = [ordered]@{ a10 = @('avwarthog'); a10_damaged = @('avwarthog_d', 'avwarthog_d1') }
@@ -467,7 +469,18 @@ Invoke-Blender @('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'ca
     "`"$(Join-Path $ru 'cameo-jobs.json')`"", "`"$(Join-Path $gen 'Art\W3D')`"", "`"$(Join-Path $gen 'Art\Textures')`"", "`"$ru`"",
     '--samples', 64) (Join-Path $Out 'cameo.log')
 
-# 5. packs: RealismMod.big (plain installs) and zh-content-realism.pak (one-file exe), with every unit built
+# 5. sounds (Real-units only, like the models): sounds.py synthesizes the entries' Sounds (numpy, with Blender's Python)
+# and writes their AudioEvent INI and Data\ZHO\RealUnitSounds.txt, the weapon -> fire sound map (engine: Weapon.cpp)
+$snd = Join-Path $Out 'sounds'
+if (Test-Path $snd) { Remove-Item -Recurse -Force $snd }
+$soundNames = @($Units | ForEach-Object { $allUnits[$_].Sounds } | Where-Object { $_ })
+if ($soundNames) {
+    $bpy = Join-Path (Split-Path $blender -Parent) '4.2\python\bin\python.exe'
+    & $bpy -I (Join-Path $here 'sounds.py') $snd @soundNames
+    if ($LASTEXITCODE) { throw 'sounds.py failed' }
+}
+
+# 6. packs: RealismMod.big (plain installs) and zh-content-realism.pak (one-file exe), with every unit built
 $pakSrc = Join-Path $Out 'pak'
 if (Test-Path $pakSrc) { Remove-Item -Recurse -Force $pakSrc }
 New-Item -ItemType Directory -Force (Join-Path $pakSrc 'Art\W3D'), (Join-Path $pakSrc 'Art\Textures') | Out-Null
@@ -475,6 +488,13 @@ Copy-Item (Join-Path $gen 'Art\W3D\*.w3d') (Join-Path $pakSrc 'Art\W3D')
 Copy-Item (Join-Path $gen 'Art\Textures\*.dds') (Join-Path $pakSrc 'Art\Textures')
 Copy-Item (Join-Path $ru 'Art\Textures\*.tga') (Join-Path $pakSrc 'Art\Textures')
 Copy-Item (Join-Path $ru 'Data') $pakSrc -Recurse
+if ($soundNames) {
+    Get-ChildItem $snd -Recurse -File | ForEach-Object {
+        $to = Join-Path $pakSrc $_.FullName.Substring($snd.Length + 1)
+        New-Item -ItemType Directory -Force (Split-Path $to -Parent) | Out-Null
+        Copy-Item $_.FullName $to
+    }
+}
 & $python -I (Join-Path $here 'bigtool.py') pack (Join-Path $Out 'RealismMod.big') $pakSrc
 if ($LASTEXITCODE) { throw 'packing RealismMod.big failed' }
 
@@ -497,7 +517,7 @@ if ($LASTEXITCODE) { throw 'zhopack failed' }
 # only a build of every unit counts as the release's (pack.ps1 / -IfChanged compare it)
 if ($Units.Count -eq $allUnits.Count -and -not $CameosOnly) { Set-Content $stamp $srcHash } else { Remove-Item $stamp -ErrorAction SilentlyContinue }
 
-# 6. renders of the exported files, read back with the W3D importer
+# 7. renders of the exported files, read back with the W3D importer
 if ($Render) {
     $rd = Join-Path $Out 'renders'
     New-Item -ItemType Directory -Force $rd | Out-Null
