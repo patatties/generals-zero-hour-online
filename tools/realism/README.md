@@ -3,7 +3,10 @@
 A "realism" look for Zero Hour units, made **from scratch by scripts**: the USA **Paladin** is drawn as an
 **M1A2 SEPv3 Abrams** with the Trophy protection system, the USA **Crusader** as a **Leopard 2A6**, and the USA
 **Aurora** bomber as an **F-16C Fighting Falcon** (Block 50/52). (The Abrams started on the Crusader; it moved to
-the Paladin, the bigger tank, when the Leopard 2 came.) Only the look changes. INI files, bones,
+the Paladin, the bigger tank, when the Leopard 2 came.) Batch A adds seven USA ground units: the **Humvee** as an
+**HMMWV M1151**, the **Ambulance** as an **M997**, the **Tomahawk** launcher as an **M142 HIMARS**, the **Avenger**
+as an **M-SHORAD Stryker**, the **Microwave tank** as a **Stryker with a Leonidas HPM**, the **Sentry Drone** as a
+small tracked **robotic combat vehicle** and the **Dozer** as an armoured D9-class dozer. Only the look changes. INI files, bones,
 weapons and the simulation stay the same, so games stay in sync with players who don't have it.
 
 No model or texture is downloaded or copied. EA's files are only **read** at build time, to take over
@@ -45,7 +48,7 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 
 | file | use |
 |---|---|
-| `out\Art\W3D\*.w3d`, `out\Art\Textures\RM_*.dds` | the loose files (`avpaladin*`, `avleopard*`, `avaurora*`) |
+| `out\Art\W3D\*.w3d`, `out\Art\Textures\RM_*.dds` | the loose files (`avpaladin*`, `avleopard*`, `avaurora*`, `avhummer*`, `avambulance*`, `avtomahawk*`, `avavnger*`, `avthundrblt*`, `avsentry*`, `avconstdoz_a*` and the `avconstdoz_d*` debris) |
 | `RealismMod.big` | a normal Zero Hour install: put it in the game folder, start with `-realUnits` |
 | `zh-content-realism.pak` | the one-file `generals.exe`: `mod\pack.ps1` puts it next to the exe |
 | `renders\<unit>_*.png` | turntable renders of the exported files (`-Render`) |
@@ -53,6 +56,7 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `out\build-report.txt`, `out\preview\abrams.blend` | triangle counts; the scene, for inspection (the Abrams) |
 | `out\build-report-leopard2.txt`, `out\preview-leopard2\` | the same for the Leopard 2 |
 | `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |
+| `out\build-report-<unit>.txt`, `out\preview-<unit>\` | the same for the batch A units (`hmmwv`, `m997`, `himars`, `mshorad`, `leonidas`, `ugv`, `dozer`) |
 
 ## Real names and cameos
 
@@ -78,11 +82,17 @@ this is loaded (it all lives in the realism pak).
   templates are the objects drawing with its models (here also the Laser, Superweapon, Boss and Air Force generals'
   versions; the Laser general's own Crusader uses `AVLaserTnk` and is left alone), their DisplayName, SelectPortrait
   and ButtonImage, the TextLabel and ButtonImage of every button that builds them, and the science a promotion button
-  buys. A label or image that another object also uses stops the build with an error.
+  buys. Objects with `KindOf IGNORED_IN_GUI` are left out: their name and images never show (the Avenger's separate
+  laser turret object draws with `AVAvnger_G` but carries EA's copy-pasted speaker-tower images). A label or image that
+  another object also uses stops the build with an error. The USA Dozer has no entry: its label `OBJECT:Dozer` and its
+  cameo are shared with the China and GLA dozers.
 * **Adding a unit** is one entry in `build.ps1`'s `$allUnits` (with its model script): `RealName = 'HMMWV'` and
   `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -50 }`. Camera keys (cameo.py): `Kind` ground|air, `Yaw`
   (0 = its front, 90 = its left side), `Pitch`, `Lens`, `Fill` (unit width over frame width, > 1 crops, e.g. a long
-  gun), `ButtonFill`, `X`/`Y` (where the unit's middle goes), `Bank`/`Climb` (aircraft), `Sun`, `SunHeight`, `Team`.
+  gun), `ButtonFill`, `X`/`Y` (where the unit's middle goes), `Bank`/`Climb` (aircraft), `Sun`, `SunHeight`, `Team`,
+  `Hide` (mesh names not drawn, e.g. the HMMWV's upgrade turret: `'TURRETUP01,HOUSECOLOR03'`; muzzle flashes,
+  afterburners and headlight beams are never drawn). Match the side EA's cameo shows: `Yaw = 42` puts the front to
+  the left (Crusader, Humvee, Ambulance, Avenger, Microwave tank), `-42` to the right (Paladin, Tomahawk, Sentry Drone).
   Optional `Templates` (more templates) and `Labels` (`@{ 'OBJECT:X' = 'text' }`, `$null` keeps one). A model other
   than the first that has its own image (the Superweapon Aurora's `AVAuroraSW`) gets its own texture
   (`RM_Cameo_F16SW`).
@@ -104,6 +114,14 @@ this is loaded (it all lives in the realism pak).
 | `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
 | `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
 | `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
+| `models\style.py` | the shared Generals-style paint ("style 2", numpy) of the batch A units: the originals' value blocks (light tops, dark olive sides), black outlines, decals (star-in-shield emblem, stencils, chevrons, hazard stripes, tactical signs), team colour in big solid `HOUSECOLOR*` areas, damage; built on `abrams_paint`'s canvas |
+| `models\hmmwv.py`, `hmmwv_paint.py` | HMMWV M1151 on the Humvee (`avhummer*`) |
+| `models\m997.py`, `m997_paint.py` | M997 ambulance on the Ambulance (`avambulance*`) |
+| `models\himars.py`, `himars_paint.py` | M142 HIMARS on the Tomahawk (`avtomahawk*`; the missile `avtomahawk_m` stays) |
+| `models\mshorad.py`, `mshorad_paint.py` | M-SHORAD Stryker on the Avenger (`avavnger*`, the turret object `avavnger_g*`) |
+| `models\leonidas.py`, `leonidas_paint.py` | Stryker with a Leonidas HPM on the Microwave tank (`avthundrblt*`) |
+| `models\ugv.py`, `ugv_paint.py` | tracked robotic combat vehicle on the Sentry Drone (`avsentry*`) |
+| `models\dozer.py`, `dozer_paint.py` | armoured D9-class dozer on the USA Dozer (`avconstdoz_a*`, debris `avconstdoz_d1-d5`) |
 | `rmlib.py` | Blender helpers: primitives (loft, prism, tube, ...), atlas unwrap, CPU bake (AO, edge and height masks), export |
 | `w3dwrite.py` | W3D writer: hierarchy, meshes, HLOD; copies the original bone table exactly |
 | `w3d.py` | W3D reader (`python w3d.py file.w3d` prints bones and meshes) |
@@ -256,3 +274,115 @@ paints from saved bakes, for tuning without baking again.
   (`GameLogicDispatch.cpp`, `doStressSpawn`); `stillshots.ps1 -StressUnits AmericaJetAurora -Unit AmericaJetAurora
   -Label f16` uses it. The jet spawns in front of each command centre and is paused 4 frames later, before it moves.
   `overview.py <shot dir> f16 overview.png --name F-16C` makes the grid.
+
+## Batch A: the USA ground units (style 2)
+
+Seven units, one script each (`models\<unit>.py` builds, bakes and exports; `<unit>_paint.py` paints with
+`style.py`). All are built in metres from the original's fixed bones (the scale S comes from the bones that matter:
+wheels, muzzle, launcher hinge), keep the original's bone table byte for byte (`bonecheck.py`: identical for all 40
+files), and are painted in the Zero Hour originals' stylised look: light tops, dark olive sides, black outlines, a
+few big decals and team colour in big solid `HOUSECOLOR*` areas. The cameos (all but the dozer's) are rendered from
+the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
+
+| unit | EA template (model) | real name | original triangles / bones | new triangles (intact, damaged, hulk, debris) |
+|---|---|---|---|---|
+| `hmmwv` | AmericaVehicleHumvee (`AVHummer`) | HMMWV M1151 | 357 / 37 | 5572, 5412, 1480, 412 + 64 |
+| `m997` | AmericaVehicleMedic (`AVAmbulance`) | M997 Ambulance | 266 / 29 | 3384, 3312, 2724, 380 + 68 |
+| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5116, 5040, 2788, 140 + 288 + 1548 |
+| `mshorad` | AmericaTankAvenger (`AVAvnger`, turret `AVAvnger_G`) | M-SHORAD Stryker | 365 / 26 (turret 219 / 9) | 5832, 5716, 4720; turret 1556, 1352 |
+| `leonidas` | AmericaTankMicrowave (`AVThundrblt`) | Stryker Leonidas HPM | 345 / 18 | 5592, 5544, 2568, 216 + 48 + 404 |
+| `ugv` | AmericaVehicleSentryDrone (`AVSentry`) | Robotic Combat Vehicle | 473 / 19 | 4860, 4764, 3452, 132 + 292 + 312 |
+| `dozer` | AmericaVehicleDozer (`AVConstDoz_A`) | (keeps "Dozer") | 320 / 25 | 6524, 6028, 4328, 240 + 508 + 140 + 96 |
+
+The generals' copies (`AirF_`, `Lazr_`, `SupW_`, `Boss_`, and the Humvee's `CINE_` ones) use the same files, so they
+change too (`realunits-report.txt` lists them).
+
+### What the Humvee is made of (HMMWV M1151)
+
+* `AVHummer` (`W3DTruckDraw`): four spinning/steering `TIRE01-04`, `TURRET` (the gunner's turret, `MUZZLE01`,
+  `MUZZLEFX01`), `TURRETUP01` (the same turret with the TOW launcher, shown by `Upgrade_AmericaTOWMissile`, with
+  `MUZZLEUP01`/`MUZZLEFXUP01` and `HOUSECOLOR03` on a child bone; the TOW leaves from the fixed `WEAPONB01`),
+  `FIREPOINT01-05` (the passengers' guns), `EXITSTART/END01-03`, `HEADLIGHT01` (night beam), `SMOKE01-05`.
+  `_D`: REALLYDAMAGED; `_D1`: the hulk; `_D2` (a tyre) and `_D3` (a door): debris of `OCL_FinalHumveeDebris`.
+* S = 5.30 units per metre from the wheelbase (17.5 units = the HMMWV's 3.30 m). The bones' track is 2.15 m against
+  the real 1.82 m: the tyres sit 0.16 m inboard of their bones along the axle, so they still spin true; body 2.31 m
+  over the fenders. Tyres 0.52 m in radius so they stand on the ground from the bones' 0.547 m.
+* O-GPK turret with the M2 (its muzzle on the original's muzzle bone); the TOW sub-object adds an ITAS launcher on the
+  right, the tube's mouth at `WEAPONB01`. Damaged: scorched, mirror, antenna and jerry cans gone, one beam out (EA's
+  `_D` has only `HEADLIGHT02`). Hulk: burnt out, the front doors and two tyres gone (they are the debris).
+* The cameo hides `TURRETUP01` and `HOUSECOLOR03` (an upgrade, like EA's cameo without the TOW).
+
+### What the Ambulance is made of (M997)
+
+* `AVAmbulance` (`W3DTruckDraw`): `TIRE01-04`, `BACKDOOR01`, the decontamination sprayer `TURRET` (yaw) /
+  `TURRETEL` (pitch) 2.33 m up near the box front with `WEAPONA01` (the spray), `HEADLIGHT(S)01/02`,
+  `EXITSTART/END01-03`, `SMOKE01-04`. `_D2`/`_D3`: a tyre and a door (debris). `AVAmbulanceSW*` (the Superweapon
+  general's own models) are not replaced.
+* S = 5.30 as the HMMWV (the same wheel bones). The sprayer, which no M997 has, is a small spray monitor on a
+  turntable at the front of the box roof, its nozzle over `WEAPONA01`. Damaged: the rear door ajar on its bone; EA's
+  `_D` has no `HEADLIGHT02`, so only one lamp shines. Hulk: burnt out, a crew door and a front tyre gone.
+
+### What the Tomahawk is made of (M142 HIMARS)
+
+* `AVTomahawk` (Zero Hour): a tracked hull, `TURRET` with a launch rail on the right (`TURRETEL`, the INI's
+  `TurretPitch`: up to 70 degrees about its rear end) and a radar box (`RADAR`); the missile on the rail is the
+  sub-object `MISSILE` (hidden after the shot until reloaded; its fins `HOUSECOLOR03` hang on a child bone), the shot
+  leaves at `WEAPONA01`. `_D2`-`_D4`: debris of `OCL_AmericaVehicleTomahawkDie`. The projectile `avtomahawk_m` stays.
+* An FMTV 6x6 with the armoured cab, S = 3.5 (the truck as long as the Tomahawk, 24.5 units, the launcher module's
+  hinge on the `TURRETEL` pivot); a bit chunkier than real for the Generals look (2.64 m wide, 1.24 m tyres).
+  `TURRET` = turntable and base frame, `TURRETEL` = the launcher-loader module cradle, `CRANE` = the reload booms,
+  `MISSILE` = the six-cell pod (it disappears after the salvo and comes back when reloaded: the HIMARS reloads by
+  pods); team colour on the pod bands and cell caps. The turret bone is 0.35 m off the truck's centre line (invisible
+  at RTS distance). Hulk: the burnt truck, the launcher flies off as `_D3`/`_D4`.
+
+### What the Avenger is made of (M-SHORAD Stryker)
+
+* Two objects: the vehicle `AVAvnger` (`W3DOverlordTruckDraw`, `TIRE01-04` spin and steer) carries
+  `AmericaTankAvengerLaserTurret` (`AVAvnger_G` / `_GD`, `W3DDependencyModelDraw`) at `FIREPOINT01`. That turret
+  object turns (`TURRET01`) and elevates (`TURRETEL01`) on its own and fires from `TURRETFX01/02`; it is
+  `IGNORED_IN_GUI` (and carries EA's copy-pasted speaker-tower images, which `realunits.py` therefore leaves alone).
+  The vehicle paints targets from `TURRETFX03` and shoots missiles down from `LAZERSPOT01/02`. Its hidden `TURRET01`
+  mesh is shown only when a GLA bomb truck disguises itself as an Avenger.
+* S = 4.6. The RIwP turret goes on `AVAvnger_G`: Stinger pod left (`TURRETFX01`), Longbow Hellfire right
+  (`TURRETFX02`), XM914 30 mm and coax in the middle, sight on top. Vehicle: a Stryker A1, axles 1 and 4 on the wheel
+  bones (they spin, the front pair steers), axles 2 and 3 fixed on the chassis; a mast-mounted EO/laser head at
+  `TURRETFX03`, the RPS-42 radar panels on short masts at `LAZERSPOT01/02`; the disguise copy is a fixed RIwP raised
+  45 degrees. `_D` drops two armour tiles and a radar; `_GD` loses the lower Hellfire.
+
+### What the Microwave tank is made of (Stryker Leonidas HPM)
+
+* `AVThundrblt` (`W3DTankDraw` without turret: the whole vehicle turns to the target). Its beam
+  (`MicrowaveDisableStream`, `LaserBoneName = WEAPON02`) starts high on the rear, where EA's open "lid" is;
+  `PROJECTORGLOW09` has a lens flare at the roof front; `TREADSL`/`TREADSR` scroll.
+* S = 4.2 (hull 29.2 units, EA's 28.7; the array top at 17.5, EA's lid 17.7). A flat phased-array panel on a yoke on
+  the rear roof, its face centre exactly on `WEAPON02`; a power module (generator, fans, exhaust) in front of it; an
+  EO/IR sensor head with its window on `PROJECTORGLOW09`. The draw module has no wheel bones, so the tyres' tread
+  bands are the `TREADSL`/`TREADSR` meshes with U running round each tyre (whole repeats per turn): the treads run
+  round when it drives, so the wheels look like they roll. `_D`: the array sags on EA's lower beam bone. Debris
+  `_D2`-`_D4`: the array, a bin, the power module.
+
+### What the Sentry Drone is made of (robotic combat vehicle)
+
+* `AVSentry` (`W3DTankDraw`): turret `TURRET01`; the gun is the sub-object `TURRETUP09` (shown by
+  `Upgrade_AmericaSentryDroneGun`, also the recoil bone), muzzle flash `TURRETFX01`. A looping 3 s animation inside the
+  model spins `OBJECT01` (the rear radar fin) and sways `HOUSECOLOR03` (the whip antenna).
+* A generic THeMIS-class tracked UGV (no brand), S = 4.8 (the tracks fill the original's footprint exactly). The
+  mission module turns on `TURRET01` with an EO/IR head, a twin-panel radar on a mast (`OBJECT01`, one turn per loop,
+  our own animation), the whip antenna with a team-coloured pennant (`HOUSECOLOR03`) and, with the upgrade, a remote
+  weapon station with a .50 cal (`TURRETUP09`). Compromise: our muzzle is 1.8 m ahead of the pivot (x = 6.1), the
+  original's muzzle bones are at x = 13.6 / 19.2; the flash mesh sits at our muzzle, the weapon's FX still start at
+  the fixed bone. Debris `_D2`-`_D4`: sensor head, gun, a bogie (thrown twice).
+
+### What the USA Dozer is made of (armoured D9-class dozer)
+
+* `AVConstDoz_A` (`W3DTruckDraw`) for `AmericaVehicleDozer` and the generals' dozers (the GLA's `AVConstDoz` is not
+  touched): four `TIRE` bones (spun and steered), `ARMS` and `BUCKET` with the digging animation
+  `AVCONSTDOZ_A.AVCONSTDOZ_A` (`PREATTACK_A`) inside the model, `EXHAUSTFX01/02`, `DIRTFX`, `SMOKE01-05`.
+  `_AD`: REALLYDAMAGED/RUBBLE; `_D1`: the hulk (`AmericaDeadDozerHulk`); `_D2`-`_D5`: debris of
+  `OCL_AmericaDozerExplode` (an idler, the blade, a push arm, the exhaust stack).
+* S = 4.0 (blade 4.26 m = 17.0 units, EA's 17.3; cab roof 15.8, EA's 15.9). The `TIRE` bones are the track idlers
+  (a D9's idler height and spacing); tracks, sprocket and idler rims are static, the idler discs spin. The new files
+  carry their own digging animation (same name, 151 frames at 30 fps, so `TRANS_DIGGING` timing is unchanged): the
+  blade goes down, pushes, lifts with the blade rolled back and returns, turning about the D9's push-arm trunnions.
+  Compromises: the exhaust rises behind the cab (where `EXHAUSTFX01` is), the dirt bones are 2 m ahead of the blade.
+* No real name or cameo: `OBJECT:Dozer` and the cameo `SNDozer` are shared with the China and GLA dozers.
