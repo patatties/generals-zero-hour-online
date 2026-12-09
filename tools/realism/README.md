@@ -208,7 +208,7 @@ this is loaded (it all lives in the realism pak).
   `--hc brackets` (comparison only) makes the brackets and the L4 team-coloured boards (`HOUSECOLOR03` on the chassis
   for the L4) and the gun bands dark: at RTS distance it reads less (thin lines), and red brackets look like a target
   marker, so the band version is the build's.
-* **Triangles**: `avpaladin` TRI0, `avpaladin_d` TRI1, `avpaladin_d1` TRI2, `avpaladin_d2` TRI3, `avpaladin_d3` TRI4.
+* **Triangles**: `avpaladin` 6760, `avpaladin_d` 6636, `avpaladin_d1` 3672, `avpaladin_d2` 1916, `avpaladin_d3` 484.
 * **In-game shots**: `stillshots.ps1 -StressUnits AmericaTankPaladin -Unit AmericaTankPaladin -Label abrams`.
 
 ## Texture style (what the original USA vehicles do)
