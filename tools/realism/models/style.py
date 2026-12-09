@@ -76,8 +76,8 @@ LUM = np.array([0.299, 0.587, 0.114], np.float32)
 # ------------------------------------------------------------------------------------------- the style's knobs
 # luminance targets (10, 25, 50, 75, 90 %) of the body paint on top faces and on vertical faces (from the Paladin's
 # texture, a little softer at the ends: our panels are bigger, so fewer painted highlights and black slots)
-TOP_Q = np.array([0.46, 0.72, 0.86, 0.92, 0.95], np.float32)
-SIDE_Q = np.array([0.12, 0.21, 0.34, 0.50, 0.68], np.float32)
+TOP_Q = np.array([0.44, 0.68, 0.83, 0.90, 0.94], np.float32)
+SIDE_Q = np.array([0.06, 0.11, 0.18, 0.28, 0.42], np.float32)
 BOTTOM_K = 0.55        # faces pointing down: the side value times this
 LINE_SCALE = 1.8       # panel lines (seams) this much wider than the realism style 1 widths
 LINE_MIN_PX = 1.6      # ... and never thinner than this many texels (they must survive the mip chain)
@@ -87,6 +87,7 @@ DUST = 0.35            # dust towards the ground (style 1 was 1.0)
 CHIPS = 0.0            # chipped edges (style 1: everywhere on sharp edges)
 OUTLINE_PX = 4         # black outline where atlas islands end on a sharp edge, in texels at 2048
 EDGE_HI = 0.80         # light bevel on convex edges facing the light
+SUN = (0.35, 0.25, 0.90)   # rmlib.bake's sun direction (towards the light)
 
 # decal colours
 BLACK_INK = (0.045, 0.042, 0.036)
@@ -130,14 +131,14 @@ def scheme(name, colours, top_q=None, side_q=None):
 
 SCHEMES = {}
 # USA desert tan: dark olive-brown shadows, khaki middle, ivory highlights (the originals' three tones)
-scheme("us_tan", [(0.10, 0.09, 0.06), (0.22, 0.20, 0.14), (0.34, 0.32, 0.23), (0.55, 0.52, 0.41),
-                  (0.74, 0.71, 0.58), (0.93, 0.90, 0.80), (0.99, 0.975, 0.93)])
+scheme("us_tan", [(0.10, 0.09, 0.06), (0.22, 0.20, 0.13), (0.33, 0.31, 0.21), (0.52, 0.49, 0.36),
+                  (0.74, 0.70, 0.55), (0.93, 0.89, 0.74), (0.98, 0.96, 0.86)])
 # NATO three-tone, light (so it sits with the tan units at RTS distance): one ramp per tone
 _green_q = (np.array([0.40, 0.60, 0.72, 0.80, 0.85]), np.array([0.10, 0.18, 0.29, 0.42, 0.56]))
 scheme("nato_green", [(0.10, 0.12, 0.08), (0.20, 0.24, 0.15), (0.32, 0.37, 0.24), (0.47, 0.53, 0.36),
                       (0.62, 0.67, 0.50), (0.80, 0.83, 0.69), (0.90, 0.92, 0.82)], *_green_q)
-scheme("nato_brown", [(0.12, 0.09, 0.06), (0.25, 0.18, 0.12), (0.38, 0.28, 0.19), (0.53, 0.40, 0.29),
-                      (0.68, 0.55, 0.42), (0.83, 0.73, 0.61), (0.92, 0.85, 0.76)], *(q * 0.92 for q in _green_q))
+scheme("nato_brown", [(0.12, 0.09, 0.06), (0.25, 0.18, 0.12), (0.38, 0.28, 0.19), (0.50, 0.39, 0.29),
+                      (0.60, 0.51, 0.40), (0.70, 0.63, 0.53), (0.78, 0.72, 0.63)], *(q * 0.80 for q in _green_q))
 scheme("nato_black", [(0.08, 0.08, 0.08), (0.14, 0.14, 0.13), (0.22, 0.22, 0.21), (0.31, 0.31, 0.29),
                       (0.42, 0.42, 0.40), (0.56, 0.56, 0.53), (0.66, 0.66, 0.63)], *(q * 0.62 for q in _green_q))
 # PLA: olive green and the sand / brown blotches of its camouflage
@@ -248,7 +249,7 @@ def star_mask(u, v, R, inner=0.40):
     px, py = r * np.cos(a), r * np.sin(a)
     ix, iy = ri * math.cos(sec / 2), ri * math.sin(sec / 2)
     cross = (ix - R) * py - iy * (px - R)
-    return (cross <= 0) | (r < ri * 0.95)
+    return (cross >= 0) | (r < ri * 0.95)
 
 
 def shield_mask(u, v, R):
@@ -372,8 +373,21 @@ def shade(c, grime=None):
     grime = GRIME if grime is None else grime
     sky = 0.35 + 0.65 * c.ao ** 0.9
     crev = 0.30 + 0.70 * c.aos ** 1.5
-    s = (0.30 * sky + 0.95 * c.light) * crev
-    s = s * (1 + EDGE_HI * c.edge * np.clip(c.light * 1.4, 0, 1)) - 0.30 * c.edge * np.clip(0.5 - c.light, 0, 1)
+    # the bake's sun comes from the front left; the originals paint both sides alike. So: the bake's cast shadows
+    # (light / direct term) times that sun mirrored onto both sides
+    d = np.array(SUN, np.float32) / np.linalg.norm(SUN)
+    lam = c.nx * d[0] + c.ny * d[1] + c.nz * d[2]
+    lam_sym = np.clip(c.nx * d[0] + np.abs(c.ny) * d[1] + c.nz * d[2], 0, 1)
+    # cast shadow = bake / lambert where the sun is clearly on the face (the ratio is noisy at grazing light)
+    ratio = np.clip(c.light / np.maximum(lam, 0.35) * 1.05, 0, 1)
+    t = np.clip((ratio - 0.25) / 0.55, 0, 1)
+    ratio = 0.15 + 0.85 * t * t * (3 - 2 * t)          # comic: clearly lit or clearly in shadow
+    wsh = np.clip((lam - 0.30) / 0.25, 0, 1)
+    shadow = wsh * ratio + (1 - wsh) * (0.45 + 0.55 * c.ao)
+    light = lam_sym * shadow
+    c.light_sym = light
+    s = (0.30 * sky + 0.95 * light) * crev
+    s = s * (1 + EDGE_HI * c.edge * np.clip(light * 1.4, 0, 1)) - 0.30 * c.edge * np.clip(0.5 - light, 0, 1)
     vert = np.clip(1 - np.abs(c.nz) * 1.4, 0, 1)
     s *= 1 - 0.10 * grime * (c.nb - 0.5) * 2
     if grime > 0:
@@ -458,7 +472,7 @@ def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TAR
     col *= (1 + 0.025 * (c.nm[..., None] - 0.5) * np.array([1.0, 0.4, -1.0], np.float32))
 
     sh = np.clip(s, 0, 1.6)[..., None]
-    for p, rgb in dict(OTHER, **(other or {})).items():
+    for p, rgb in {**OTHER, **(other or {})}.items():
         m = (c.paint == p)[..., None]
         col = np.where(m, np.array(rgb, np.float32) * (0.30 + 0.95 * sh), col)
     gl = c.paint == GLASS
@@ -509,7 +523,7 @@ def house_colour(c, col, s):
     white, sides about 0.6), with the dark lines and outlines kept."""
     g = col @ LUM
     up = np.clip((c.nz - 0.2) / 0.6, 0, 1)
-    base = 0.62 + 0.34 * up + 0.10 * np.clip(c.light - 0.5, -0.5, 0.5)
+    base = 0.62 + 0.34 * up + 0.10 * np.clip(getattr(c, "light_sym", c.light) - 0.5, -0.5, 0.5)
     g = np.minimum(base * (0.35 + 0.65 * np.clip(g / 0.55, 0, 1)), 1.0)
     g = g * (1 - 0.85 * c.dark)
     return np.repeat(g[..., None], 3, -1)
