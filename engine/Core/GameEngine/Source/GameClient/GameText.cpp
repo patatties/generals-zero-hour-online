@@ -472,8 +472,9 @@ void GameTextManager::applyRealUnitNames()
 			}
 			else
 			{
+				// the appended hotkey letter is a capital, whatever its case in the original ("Aven&ger" -> "(G)")
 				newText.concat(L" (&");
-				newText.concat(amp[1]);
+				newText.concat((WideChar)towupper(amp[1]));
 				newText.concat(L')');
 			}
 		}

@@ -3,12 +3,14 @@ the model is read back with the OpenSAGE W3D importer, not taken from the build 
 
     blender -b --factory-startup --python render.py -- <addon dir> <out prefix> <model.w3d> [<model2.w3d> ...]
             [--tex <dir>] [--team 0.15,0.35,0.85] [--views front34,side,rear34,top] [--size 1280x720] [--samples 32]
+            [--ground <z> | auto]
 
 Views are named (front34, side, rear34, top, front, rear, front34r, rear34r) or given as <azimuth>@<elevation>
 in degrees (the model's front, the gun, points to azimuth 0). Each model is rendered alone and framed to fit:
 one PNG per model and view (<prefix>[_<model>]_<view>.png, the view name burnt in at the bottom) and a sheet
 with one row per model and one column per view (<prefix>_sheet.png). HOUSECOLOR meshes get the team colour
-multiplied in as the game does; the muzzle flash and afterburner meshes are hidden.
+multiplied in as the game does; the muzzle flash and afterburner meshes are hidden. The ground plane is at z = 0
+(--ground <z> moves it; auto puts it just under each model's lowest point, for aircraft whose belly is below 0).
 """
 import math, os, shutil, sys, tempfile
 import bpy
@@ -134,7 +136,8 @@ for k, path in enumerate(models):
         o.data.materials.append(mat)
 
 # ground, light, sky
-bpy.ops.mesh.primitive_plane_add(size=600, location=(0, 0, 0))
+ground_opt = opts.get("ground", "0")
+bpy.ops.mesh.primitive_plane_add(size=600, location=(0, 0, 0 if ground_opt == "auto" else float(ground_opt)))
 g = bpy.context.object
 gm = bpy.data.materials.new("ground")
 gm.use_nodes = True
@@ -203,6 +206,9 @@ for gname, objs in groups:
         for o in others:
             o.hide_render = others is not objs or is_fx(o.name.upper())
     pts = corners(objs)
+    if ground_opt == "auto":    # just under this model's lowest point (aircraft: the belly shows)
+        lo_z, hi_z = min(p.z for p in pts), max(p.z for p in pts)
+        g.location.z = lo_z - 0.02 * max(hi_z - lo_z, 1.0)
     tag = "" if len(groups) == 1 else "_" + gname
     row = []
     for key, label, az, el in views:
