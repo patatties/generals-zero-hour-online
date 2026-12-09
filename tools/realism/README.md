@@ -747,7 +747,7 @@ Notes common to the batch:
   7.21 m ahead of the trunnions, just the L/52 tube's reach, so the gun is real length (3.7 m over the nose).
   32.9 units long (EA's chassis 32.3), 15.3 wide (EA's 18.3 over its wide tracks); turret roof 3.15 m.
 * The mantlet clips the turret front at 45 degrees of elevation (the trunnions are fixed by `TURRETEL`). Olive with
-  sand/brown blotches, the artillery's camouflage. The cameo is side-on (`Yaw = 60`, `Fit = 'width'`) for the long gun.
+  sand/brown blotches, the artillery's camouflage. The cameo (v2) is EA's Nuke Cannon picture with the gun in its place.
 
 ### What the Nuke cannon is made of (2S7 Pion)
 
@@ -881,7 +881,7 @@ Notes common to the batch:
   2.36 / 2.00: rotor 44.6 against EA's 91, span 67 against EA's 130). Z-8 S 4.80: main rotor 90.7 units (EA's
   blades sweep ~91-97), 110 long with the tail rotor; H-6K S 3.90: span 130.6 (EA's 130.3), 137.7 long (EA's 121).
   The J-10C and the Y-20A stay on the curve; the J-10C is longer than EA's MiG.
-* **Cameos**: the J-10C entry uses `Fill = 0.85; X = -0.07` (the long nose clear of the frame's right edge), the Z-8
+* **Cameos** (v2, EA's pictures): the J-10C entry draws EA's MiG flight (`Copies`, three jets), the Z-8
   entry `Hide = 'BOMBWING'` (the stub wings show only with the napalm upgrade). The Z-8's olive reads a bright
   yellow-green at 60x48.
 
