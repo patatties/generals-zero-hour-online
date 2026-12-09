@@ -21,7 +21,7 @@ What the game does with these files (EA's INI):
     origin): they are built in the helicopter's model space.
   * EA's Helix is a coaxial (Ka-29 like) design: PROPELLER01 (lower hub, z 20.1) and PROPELLER02 (upper, z 23.9,
     turned upside down) spin about their own z in EA's 16-frame loop. The Z-8 has one six-blade main rotor and a
-    five-blade tail rotor, and at this scale its hub is only 10.5 units over the ground. w3dwrite writes no
+    five-blade tail rotor; its hub is 1.4 units over EA's lower hub and 8.3 behind it. w3dwrite writes no
     animations, so this script adds its own NVHELIX / NVHELIX_D (keys computed here, nothing copied): every frame
     PROPELLER01 is carried down onto the Z-8's mast and turns about the mast (one turn per 16 frames, clockwise from
     above as the real rotor); PROPELLER02 is carried to the tail rotor hub on the left of the fin, turned to face
@@ -39,16 +39,18 @@ What the game does with these files (EA's INI):
     INI plays it slowed down while firing), HOUSECOLORUP01/02 team-colour clamp rings on the barrels, MUZZLEFX01/02
     flashes. NVHELIX_S/_SD: loudspeaker arrays on outriggers from the sponsons (SPEAKERUP01/02) with red beacons
     (REDLIGHT05/06, blinking: our NVHELIX_S(_SD) loop hides them frames 8-14 as EA's). NVHELIX_B/_BD: armoured
-    fighting compartments with firing slits on both cabin sides (BUNKER01).
+    fighting compartments with firing slits on both cabin sides (BUNKER01). Speakers: three horns facing out on a
+    post beside the front cabin, under the beacon, the amplifier box between post and cabin wall.
 
 Built in metres: x forward with 0 on the main rotor axis, y left, z up from the ground (the wheels stand on z = 0,
-game z -0.6 as EA's lowest point). S = 2.36 game units per metre: the aircraft curve 2.80 * (D / 15) ** -0.4 for
-D = 23.0 m (length with the rotors turning; rotor 18.9 m, tail rotor 4.0 m, fuselage 19.4 m). The rotor axis is at
-game x 7.0 (EA's hub is at -0.75: the rotor bones are moved by the animation anyway): that puts the bomb-wing tips
-(WEAPONA01/02, x -9.2) 6.9 m behind the rotor (stub wings from the rear cabin roof, swept back), the speakers' bones
-on the sponsons and the bunker's bone on the middle of the cabin. The guns are far forward (minigun x 27.1, gattling
-turret x 25.7): the cockpit section ahead of x 3.6 m is stretched 1.24 times (nose 8.3 m ahead of the rotor, real
-7.4 m), the minigun sits in a ball mount on the nose, the gattlings in a chin turret under it.
+game z -2.0). S = 4.80 game units per metre: NOT the aircraft curve (2.36 for D = 23.0 m) but EA's Helix size, by the
+owner's decision: the main rotor (18.9 m) is 90.7 units across, EA's coaxial blades sweep ~91-97; the airframe
+(fuselage 19.4 m) is 93 units long (EA's 71 body + its rotor disc ~92 overall; ours 110 with the tail rotor). The
+rotor axis is at game x -9.0 (EA's hub at -0.75), which puts the nose front over EA's gun bones (minigun x 27.1,
+gattling turret x 25.7): the minigun in a ball low on the nose front, the gattlings in a chin turret under it (its
+fairing reaches up into the chin); no nose stretch. The bomb-wing tips (WEAPONA01/02, x -9.2) are just ahead of the
+sponsons: stub wings from the cabin sides over the windows. The speakers' bones are beside the front cabin (post on
+an outrigger), the bunker's bone on the cabin side ahead of the sponsons (compartments 0.9..4.15 m).
 """
 import argparse, json, math, os, struct, sys
 
@@ -89,11 +91,12 @@ def load(name):
 orig = {n: load(n) for n in FILES}
 WP = {n: {p["name"].upper(): p for p in w3dwrite.world_pivots([dict(p) for p in orig[n].pivots])} for n in FILES}
 
-S = 2.36                     # game units per metre (aircraft curve, D = 23.0 m)
-X0 = 7.0                     # game x of the main rotor axis
-G0 = -0.6                    # game z of the ground (the wheels)
+S = 4.80                     # game units per metre: EA's Helix size (owner), main rotor 90.7 (EA's ~91)
+X0 = -9.0                    # game x of the main rotor axis (the nose front over EA's gun bones)
+G0 = -2.0                    # game z of the ground (the wheels)
 M = Matrix.Translation((X0, 0.0, G0)) @ Matrix.Scale(S, 4)
-NOSE_X0, NOSE_K = 3.6, 1.24  # the cockpit section ahead of NOSE_X0 is stretched along x
+NOSE_X0, NOSE_K = 3.6, 1.0   # (no nose stretch at this size)
+BROKEN_Z = -60.0             # the broken rotor is baked this far under the origin
 HUB = Vector((0.0, 0.0, 4.70))           # main rotor hub (real: 4.94 m to the top of the head)
 TILT = math.radians(3.0)                 # the mast leans forward
 R_MAIN, R_TAIL = 9.45, 2.0               # rotor radii
@@ -325,13 +328,13 @@ def wheel(b, x, y, w, r):
 
 MG = met(WP["NVHELIX"]["MINIGUN"]["wt"])                 # minigun pivot (metres)
 MUZ = met(WP["NVHELIX"]["MUZZLE03"]["wt"])               # its muzzle
-BALL = Vector((wx(7.30) + 0.08, 0.0, 1.86))               # the ball mount on the nose front
+BALL = Vector((7.28, 0.0, 1.18))                         # the ball mount low on the nose front
 
 
 def nose_parts(b):
     """The minigun's ball mount in the nose front (the gun itself is MINIGUN), a pitot pair, a nose light."""
     b.group = G_NOSE
-    b.cyl((BALL.x - 0.30, 0, BALL.z), (BALL.x - 0.02, 0, BALL.z), 0.34, 0.36, seg=16)
+    b.cyl((BALL.x - 0.24, 0, BALL.z), (BALL.x - 0.02, 0, BALL.z), 0.20, 0.22, seg=16)
     b.group = 0
     for s in (1, -1):
         b.cyl((wx(6.9), s * 0.62, 2.30), (wx(6.9) + 0.55, s * 0.62, 2.30), 0.025, 0.012, seg=6, paint=PAINT_METAL)
@@ -342,19 +345,17 @@ def minigun():
     """MINIGUN (on its bone): the ball and a six-barrel gun from the ball to MUZZLE03 (pointing forward-down)."""
     g = Builder("MINIGUN")
     d = (MUZ - BALL).normalized()
-    g.cyl(tuple(BALL - d * 0.30), tuple(BALL + d * 0.05), 0.30, 0.30, seg=16, paint=PAINT_METAL)
-    g.cyl(tuple(BALL + d * 0.05), tuple(BALL + d * 0.30), 0.15, 0.12, seg=12, paint=PAINT_METAL)
+    g.cyl(tuple(BALL - d * 0.18), tuple(BALL + d * 0.04), 0.18, 0.18, seg=16, paint=PAINT_METAL)
+    g.cyl(tuple(BALL + d * 0.04), tuple(BALL + d * 0.22), 0.11, 0.09, seg=12, paint=PAINT_METAL)
     side = Vector((0, 1, 0))
     up = d.cross(side).normalized()
     L = (MUZ - BALL).length
     for k in range(6):
         a = 2 * math.pi * k / 6
         o = side * (0.055 * math.cos(a)) + up * (0.055 * math.sin(a))
-        g.cyl(tuple(BALL + d * 0.28 + o), tuple(BALL + d * L + o), 0.022, seg=6, paint=PAINT_BLACK)
-    g.cyl(tuple(BALL + d * (L - 0.16)), tuple(BALL + d * (L - 0.10)), 0.095, seg=10, paint=PAINT_METAL)
-    g.cyl(tuple(BALL + d * 0.55), tuple(BALL + d * 0.61), 0.095, seg=10, paint=PAINT_METAL)
-    # ammo chute up into the nose
-    g.box(tuple(BALL + Vector((-0.25, 0.20, 0.05))), (0.30, 0.10, 0.22), PAINT_METAL)
+        g.cyl(tuple(BALL + d * 0.20 + o), tuple(BALL + d * L + o), 0.022, seg=6, paint=PAINT_BLACK)
+    g.cyl(tuple(BALL + d * (L - 0.14)), tuple(BALL + d * (L - 0.08)), 0.095, seg=10, paint=PAINT_METAL)
+    g.cyl(tuple(BALL + d * 0.32), tuple(BALL + d * 0.38), 0.095, seg=10, paint=PAINT_METAL)
     return g
 
 
@@ -425,17 +426,17 @@ WA = met(WP["NVHELIX"]["WEAPONA01"]["wt"])               # bomb release point, l
 
 
 def bombwing():
-    """BOMBWING (napalm upgrade): swept stub wings from the rear cabin roof edge out to the WEAPONA bones, a bomb rack
-    and a napalm canister under each tip, a strut from the lower fuselage."""
+    """BOMBWING (napalm upgrade): stub wings from the cabin sides over the windows out to the WEAPONA bones (just
+    ahead of the sponsons), a bomb rack and a napalm canister under each tip, a strut from the lower cabin side."""
     b = Builder("BOMBWING")
     for s, g in ((1, G_WING_L), (-1, G_WING_R)):
         b.group = g
         tip = Vector((WA.x, s * abs(WA.y), WA.z + 0.42))
-        b.loft([foil(-3.35, -4.75, 0.20, (0, s * 1.05, 2.66), (1, 0, 0), (0, 0, 1)),
+        b.loft([foil(WA.x + 0.75, WA.x - 0.85, 0.20, (0, s * 1.05, 2.55), (1, 0, 0), (0, 0, 1)),
                 foil(tip.x + 0.50, tip.x - 0.42, 0.15, (0, tip.y + s * 0.25, tip.z), (1, 0, 0), (0, 0, 1))])
-        # strut from the cabin side under the sponson line up to mid wing
-        mid = Vector((-5.2, s * 3.2, 3.08))
-        b.cyl((-4.2, s * 1.12, 1.25), tuple(mid), 0.06, seg=8, paint=PAINT_METAL)
+        # strut from the lower cabin side up to mid wing
+        mid = Vector((WA.x - 0.10, s * (abs(WA.y) - 0.55), tip.z + 0.05))
+        b.cyl((WA.x - 0.30, s * 1.14, 1.15), tuple(mid), 0.05, seg=8, paint=PAINT_METAL)
         # rack and the canister (centre on WEAPONA)
         b.box((tip.x, tip.y, tip.z - 0.17), (0.80, 0.10, 0.18), PAINT_METAL)
         cx = Vector((WA.x, s * abs(WA.y), WA.z))
@@ -455,42 +456,46 @@ LAMP = {1: met(WP["NVHELIX_S"]["REDLIGHT05"]["wt"]), -1: met(WP["NVHELIX_S"]["RE
 
 
 def speakers(hc):
-    """Loudspeaker arrays (SPEAKERUP01 left, 02 right): an outrigger from the sponson, a post with three big horns
-    facing out and an amplifier box, the red beacon on top (its sprite is REDLIGHT05/06)."""
+    """Loudspeaker arrays (SPEAKERUP01 left, 02 right) beside the front cabin: an outrigger from the cabin floor out
+    to a post, three horns facing out stacked under the red beacon on the post top (its sprite is REDLIGHT05/06), an
+    amplifier box between the cabin wall and the post; team colour on the amplifier box."""
     b = Builder("SPEAKERS")
+    W = CAB[0]
     for s, g in ((1, G_SPK_L), (-1, G_SPK_R)):
         b.group = g
         lp = LAMP[s]
         x, yp = lp.x, lp.y
-        # outrigger beams from the sponson and a brace to the cabin side
-        b.box((x, s * (SPON_Y + abs(yp)) / 2 + s * 0.2, 1.05), (0.22, abs(yp) - SPON_Y + 0.2, 0.16), PAINT_METAL)
-        b.cyl((x, s * 1.17, 2.45), (x, yp - s * 0.10, 1.25), 0.05, seg=8, paint=PAINT_METAL)
+        ay = abs(yp)
+        # outrigger beam from the cabin floor, a brace from the cabin side up to the post
+        b.box((x, s * (W + ay) / 2, 0.72), (0.20, ay - W + 0.10, 0.14), PAINT_METAL)
+        b.cyl((x, s * (W + 0.01), 2.30), (x, yp - s * 0.06, lp.z - 0.30), 0.04, seg=8, paint=PAINT_METAL)
         # post and the amplifier box
-        b.cyl((x, yp, 0.95), (x, yp, lp.z - 0.12), 0.07, seg=8, paint=PAINT_METAL)
-        b.box((x, yp - s * 0.12, 1.25), (0.70, 0.36, 0.40))
-        for i, z in enumerate((1.70, 2.20, 2.70)):
+        b.cyl((x, yp, 0.66), (x, yp, lp.z - 0.12), 0.06, seg=8, paint=PAINT_METAL)
+        b.box((x, s * (W + 0.30), 1.00), (0.62, 0.52, 0.44))
+        for i, z in enumerate((lp.z - 0.34, lp.z - 0.66, lp.z - 0.98)):
             if i == 1 and s < 0:
                 b.group = G_SPK_HORN
-            b.cyl((x, yp - s * 0.18, z), (x, yp + s * 0.12, z), 0.17, 0.16, seg=12)                 # driver
-            b.cyl((x, yp + s * 0.12, z), (x, yp + s * 0.62, z - 0.05), 0.12, 0.34, seg=14, caps=(False, False))
-            b.cyl((x, yp + s * 0.60, z - 0.05), (x, yp + s * 0.62, z - 0.05), 0.33, seg=14, paint=PAINT_BLACK,
+            b.cyl((x, yp - s * 0.14, z), (x, yp + s * 0.10, z), 0.13, 0.12, seg=12)                 # driver
+            b.cyl((x, yp + s * 0.10, z), (x, yp + s * 0.48, z - 0.04), 0.09, 0.22, seg=14, caps=(False, False))
+            b.cyl((x, yp + s * 0.46, z - 0.04), (x, yp + s * 0.48, z - 0.04), 0.21, seg=14, paint=PAINT_BLACK,
                   caps=(False, True))
-            b.cyl((x, yp + s * 0.12, z), (x, yp + s * 0.58, z - 0.05), 0.10, 0.30, seg=14, paint=PAINT_BLACK,
+            b.cyl((x, yp + s * 0.10, z), (x, yp + s * 0.44, z - 0.04), 0.07, 0.19, seg=14, paint=PAINT_BLACK,
                   caps=(False, False))
             b.group = g
-        b.cyl((x, yp, lp.z - 0.14), (x, yp, lp.z - 0.06), 0.13, seg=10, paint=PAINT_METAL)
-        b.cyl((x, yp, lp.z - 0.06), (x, yp, lp.z + 0.10), 0.10, 0.07, seg=10, paint=PAINT_LIGHT)
-        # team colour: a board on the amplifier box's outer face and top
+        b.cyl((x, yp, lp.z - 0.14), (x, yp, lp.z - 0.06), 0.11, seg=10, paint=PAINT_METAL)
+        b.cyl((x, yp, lp.z - 0.06), (x, yp, lp.z + 0.08), 0.08, 0.06, seg=10, paint=PAINT_LIGHT)
+        # team colour: a board on the amplifier box's top and one on its front
         hc.group = g
-        y0, y1 = sorted((s * (abs(yp) + 0.06 + 0.012), s * (abs(yp) + 0.06 + 0.03)))
-        hc.prism_y([(x + 0.30, 1.10), (x - 0.30, 1.10), (x - 0.30, 1.40), (x + 0.30, 1.40)], y0, y1)
-        hc.box((x, yp - s * 0.12, 1.465), (0.62, 0.30, 0.03))
+        hc.box((x, s * (W + 0.30), 1.22 + 0.012 + 0.015), (0.56, 0.46, 0.03))
+        hc.box((x + 0.31 + 0.012 + 0.01, s * (W + 0.30), 1.00), (0.02, 0.44, 0.34))
     b.group = 0
     hc.group = 0
     return b
 
 
 BK = met(WP["NVHELIX_B"]["BUNKER01"]["wt"])
+BKX0, BKX1 = min(BK.x + 2.30, 4.15), BK.x - 2.35          # the compartments end where the cockpit narrows
+BKM = (BKX0 + BKX1) / 2
 
 
 def bunker(hc):
@@ -498,7 +503,7 @@ def bunker(hc):
     slits with gun barrels each, a sloped top plate; team colour on the top plates."""
     b = Builder("BUNKER")
     W = CAB[0]
-    x0, x1 = BK.x + 2.30, BK.x - 2.35
+    x0, x1 = BKX0, BKX1
     for s in (1, -1):
         b.group = G_BK
         y0, y1 = sorted((s * (W - 0.03), s * (W + 0.48)))
@@ -509,9 +514,9 @@ def bunker(hc):
                 [(x0 - 0.05, ym + s * 0.25, 2.70), (x1 + 0.05, ym + s * 0.25, 2.70),
                  (x1 + 0.05, ym + s * 0.25, 2.78), (x0 - 0.05, ym + s * 0.25, 2.78)]])
         b.group = G_BK_PLATE if s < 0 else G_BK
-        b.box((BK.x, s * (W + 0.52), 1.62), ((x0 - x1) * 0.92, 0.06, 0.32))       # skirt plate
+        b.box((BKM, s * (W + 0.52), 1.62), ((x0 - x1) * 0.92, 0.06, 0.32))        # skirt plate
         b.group = G_BK
-        for xc in (BK.x + 1.35, BK.x, BK.x - 1.35):
+        for xc in (BKM + 1.05, BKM, BKM - 1.05):
             b.box((xc, s * (W + 0.485), 2.20), (0.62, 0.04, 0.15), PAINT_BLACK)    # firing slit
             b.box((xc, s * (W + 0.52), 2.34), (0.76, 0.09, 0.05), PAINT_METAL)     # visor
             b.cyl((xc + 0.15, s * (W + 0.45), 2.20), (xc + 0.15, s * (W + 0.85), 2.18), 0.035, seg=6,
@@ -542,6 +547,7 @@ def gattling_parts():
     F = gat_frames()
     t01 = Builder("TURRET01")
     # TURRET01 is upright at (25.7, 0, 3.5): the ring under the nose (game z 1.0 .. 1.7)
+    t01.cyl((0, 0, -0.55), (0, 0, -1.78), 1.00, 1.15, seg=20)                  # fairing up into the chin
     t01.cyl((0, 0, -1.78), (0, 0, -2.35), 1.30, 1.22, seg=20)
     t01.cyl((0, 0, -2.35), (0, 0, -2.55), 1.10, 0.95, seg=20, paint=PAINT_METAL)
     pe = F["TURRET01"].inverted() @ F["TURRETEL"].translation          # the pitch axis (local)
@@ -806,7 +812,7 @@ def main():
     rtail = M @ Matrix.Translation(TR) @ Matrix.Rotation(-math.pi / 2, 4, "X")
     tf = {"PROPELLER01": rmain, "NVHELIX_PROPS01": rmain, "PROPELLER02": rtail, "TURRET01": F["TURRET01"],
           "TURRETEL": F["TURRETEL"], "BARREL": F["BARREL01"], "HCUP": F["BARREL01"],
-          "BROKEN": Matrix.Translation((0, 0, -40.0)) @ Matrix.Scale(S, 4)}
+          "BROKEN": Matrix.Translation((0, 0, BROKEN_Z)) @ Matrix.Scale(S, 4)}
     builders = {"CHASSIS": ch, "PROPELLER01": hub, "NVHELIX_PROPS01": bl, "PROPELLER02": tr_, "HOUSECOLOR01": hc,
                 "BOMBWING": bw, "MINIGUN": mg, "TURRET01": t01, "TURRETEL": el, "BARREL": br, "HCUP": hcup,
                 "SPEAKERS": sp, "BUNKER": bk, "BROKEN": broken, "HC2": hc2}
@@ -816,18 +822,18 @@ def main():
     rmlib.atlas_unwrap(objs)
     away = {"PROPELLER01": (0, 0, 90), "NVHELIX_PROPS01": (0, 0, 130), "PROPELLER02": (0, 90, 0),
             "BOMBWING": (0, -90, 0), "TURRET01": (90, 0, 0), "TURRETEL": (120, 0, 0), "BARREL": (150, 0, 0),
-            "HCUP": (180, 0, 0), "SPEAKERS": (0, 0, -90), "BUNKER": (-90, 0, 0), "HC2": (-90, 0, 0)}
+            "HCUP": (180, 0, 0), "SPEAKERS": (0, 0, -120), "BUNKER": (-90, 0, 0), "HC2": (-90, 0, 0)}
     for n, off in away.items():
         by[n].location = off
     bpy.context.view_layer.update()
-    maps = rmlib.bake(objs, args.size, samples=args.samples, scale=S, zmin=-1.0, zmax=17.0)
+    maps = rmlib.bake(objs, args.size, samples=args.samples, scale=S, zmin=G0 - 0.17 * S, zmax=G0 + 7.46 * S)
     for n in away:
         by[n].location = (0, 0, 0)
     bpy.context.view_layer.update()
     geo = dict(S=S, pivot=[X0, 0.0, G0], G=0.0, hub=list(HUB), tr=list(TR), r_main=R_MAIN, r_tail=R_TAIL,
                nose=[NOSE_X0, NOSE_K], fuse=FUSE, boom=BOOM, fair=FAIR, cab=list(CAB),
-               spon=[SPON_Y, SPON_W, SPON_ZB, SPON_ZT], gear=[GEAR_M, GEAR_N], bk=list(BK), lamp=list(LAMP[1]),
-               broken_z=-40.0 / S)
+               spon=[SPON_Y, SPON_W, SPON_ZB, SPON_ZT], gear=[GEAR_M, GEAR_N], bk=[BKM, BK.y, BK.z],
+               lamp=list(LAMP[1]), wa=list(WA), broken_z=BROKEN_Z / S)
     # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
     geo["hits"] = dict(damaged=[G_STAB, [-1.0, 0.6, 3.6, 1.1], [-2.6, -1.6, 1.2, 0.9]],
                        hulk=[[-1.0, 0.0, 3.5, 1.6], [2.0, -1.0, 2.0, 1.4], [-6.5, 0.0, 2.6, 1.3], G_SPON_R])
@@ -911,8 +917,8 @@ def main():
     notes.append(("NVHELIX_D2", {"settled": (round(-zmin - 0.45, 2), 0)}))
 
     # ---------------------------------------------------------------- the flying rotor (HelixBlades)
-    # built 40 units under the origin (baked there), written round the origin in the rotor plane
-    pm = [mesh(by["BROKEN"], "PROPELLER02", "PROPELLER02", "body", "RM_Z8_D1", Matrix.Translation((0, 0, 40.0)))]
+    # built BROKEN_Z units under the origin (baked there), written round the origin in the rotor plane
+    pm = [mesh(by["BROKEN"], "PROPELLER02", "PROPELLER02", "body", "RM_Z8_D1", Matrix.Translation((0, 0, -BROKEN_Z)))]
     write("NVHELIX_PROP", pm, spin_anim("NVHELIX_PROP", [("PROPELLER02", "z", -1)], 2 * math.pi / FRAMES))
 
     # ---------------------------------------------------------------- gattling cannon
@@ -982,7 +988,7 @@ def main():
         print(f"{name}: {tris} triangles")
     with open(os.path.join(args.out, "build-report-helix.txt"), "w") as f:
         f.write(f"Z-8 for the Helix: {S} game units per metre, rotor axis at game x {X0}, ground at z {G0}; "
-                f"cockpit section stretched {NOSE_K}x ahead of x {NOSE_X0} m\n")
+                f"EA's size by owner decision (main rotor {2 * R_MAIN * S:.1f} units across)\n")
         for name, tris in report:
             f.write(f"{name} {tris}\n")
         f.write("bones carried by the animations at frame 0 (game units, base -> posed):\n")
