@@ -23,11 +23,19 @@ AVChinook_A1SK, animation AVChinook_A1 while DOCKING) is not the helicopter: it 
 EA's supply crate texture (the same crates as the supply piles) and a skinned mesh our writer does not do. It stays
 EA's and keeps working (its own files, its own skeleton). AVChinook_A2* and AVChinook_d2..d5 are not used by any INI.
 
-Built in metres: x forward with 0 at the front rotor hub, y left, z up from the ground. S = 2.5 game units per metre
-puts the real hub spacing (11.94 m) on the original's (29.8 units, rotor bones at x = 11.13 and -18.67); the gear
-stands on z = 0 as the original's; the rotor masts reach the original hub bones (5.46 m and 6.26 m over the ground,
-the real hubs are 0.3-0.5 m lower: the chunky masts take that). Rotor diameter 18.3 m (45.7 units; EA's 41).
-AG: the same model at S = 3.0, rotors on its own hub bones.
+Built in metres: x forward with 0 at the front rotor hub, y left, z up from the ground. S = 2.12 game units per metre
+(the aircraft curve for D = 30.1 m, the length with the rotors turning). The hub bones are fixed (29.8 units apart, at
+x = 11.13 and -18.67): at S = 2.12 that is 14.06 m, the real spacing is 11.94 m. The shapes are drawn at the real
+spacing and stretch() lengthens the constant cabin between the pylons (x -1.0 .. -8.3 m becomes 1.29 times longer,
+the aft part moves 2.14 m back unchanged), so the fuselage is 18.5 m (39 units; EA's 41) instead of the real 15.9 m.
+The hub bones are also high for this scale (6.44 m and 7.38 m; real about 4.9 and 5.6 m): the pylons stand 1.37 and
+1.27 times taller above the cabin roof and the masts are about 1.2 m long with a fairing. The gear stands on z = 0 as
+the original's. Rotor diameter 18.3 m (38.8 units; EA's 41); length with rotors 68.6 units (curve: 63.8; the
+stretched hub spacing adds the 7.5%). The EXHAUST bones put the engines 1.55 m out from the centre line (struts to the
+pylon) and 4.86 m up.
+AG: the same model at S_AG = 1.2 S = 2.54 (EA's Combat Chinook skeleton is the Chinook's 1.2 times larger: hubs 35.9
+units apart and 16.5 / 18.9 units up; at 2.12 the cabin and masts would have to grow another 2.8 m and 1.3 m), rotors
+on its own hub bones.
 """
 import argparse, json, math, os, struct, sys
 
@@ -63,14 +71,46 @@ def bone(model, name):
     raise KeyError(name)
 
 
-S = 2.5
-S_AG = 3.0
+S = 2.12
+S_AG = S * 1.2          # EA's Combat Chinook skeleton is the Chinook's 1.2 times larger
 HUB_F = bone("AVCHINOOK", "PROPELLER01")
 HUB_A = bone("AVCHINOOK", "PROPELLER02")
 X0, Y0 = HUB_F.x, HUB_F.y
 M = Matrix.Translation((X0, Y0, 0.0)) @ Matrix.Scale(S, 4)
 HF = Vector(((HUB_F.x - X0) / S, 0.0, HUB_F.z / S))          # hub centres in metres
 HA = Vector(((HUB_A.x - X0) / S, 0.0, HUB_A.z / S))
+
+# The shapes below are drawn at the real hub spacing (aft hub at x = -11.92 m). At S = 2.12 the hub bones are 14.06 m
+# apart, so the cabin is stretched between the pylons: x in (XB, XA) is stretched, everything aft of XB moves back
+# by DX (rigid: ramp, aft pylon, engines, rear gear keep their real sizes and their place under the aft rotor).
+X_AFT_REAL = -11.92
+XA, XB = -1.0, -8.3
+DX = HA.x - X_AFT_REAL
+F_STRETCH = (XA - XB - DX) / (XA - XB)
+
+
+def sx(x):
+    """Design x (real hub spacing) -> built x (stretched to the hub bones)."""
+    if x >= XA:
+        return x
+    if x >= XB:
+        return XA + (x - XA) * F_STRETCH
+    return x + DX
+
+
+def stretch(b):
+    for v in b.bm.verts:
+        v.co.x = sx(v.co.x)
+
+
+# The hub bones are also higher than the real hubs at this scale (6.44 m and 7.38 m over the ground; real about
+# 4.9 m and 5.6 m): the pylons are drawn taller above the cabin roof (z = 3.42) and the masts longer.
+ROOF = 3.42
+K_FPYL, K_APYL = 1.37, 1.27
+
+
+def pyl_z(z, k):
+    return z if z <= ROOF else ROOF + (z - ROOF) * k
 
 # face groups
 G_SPON_L, G_SPON_R, G_SPON_RA, G_GEAR_FL, G_GEAR_FR, G_GEAR_RL, G_GEAR_RR = 1, 2, 3, 4, 5, 6, 7
@@ -135,6 +175,8 @@ FPYL = [(1.85, 0.42, 3.0, 3.30), (1.40, 0.58, 3.0, 4.15), (0.80, 0.64, 3.0, 4.70
         (-1.40, 0.56, 3.0, 4.35), (-2.00, 0.40, 3.0, 3.48)]
 APYL = [(-7.40, 0.40, 3.0, 3.48), (-8.30, 0.66, 3.0, 4.35), (-9.30, 0.80, 3.0, 5.10), (-10.40, 0.84, 3.0, 5.52),
         (-12.30, 0.84, 3.0, 5.62), (-13.05, 0.78, 3.0, 5.45), (-13.45, 0.60, 3.0, 5.05), (-13.60, 0.42, 3.10, 4.55)]
+FPYL = [(x, W, zb, pyl_z(zt, K_FPYL)) for x, W, zb, zt in FPYL]
+APYL = [(x, W, zb, pyl_z(zt, K_APYL)) for x, W, zb, zt in APYL]
 SPON = (1.63, 0.36, 0.74, 1.86)        # sponson centre y, half-width, bottom, top
 GEAR_F, GEAR_R = -0.55, -8.95
 WR = 0.42
@@ -176,25 +218,28 @@ def fuselage(b):
     for s, g, e in ((1, G_ENG_L, ex[0]), (-1, G_ENG_R, ex[1])):
         b.group = g
         y, z = (e.y - Y0) / S, e.z / S
-        xe = (e.x - X0) / S
-        prof = [(-9.35, 0.36), (-9.5, 0.46), (-10.2, 0.54), (-11.4, 0.54), (-12.2, 0.50), (xe + 0.15, 0.42),
-                (xe, 0.38)]
+        xe = (e.x - X0) / S - DX            # design x (stretch() moves it back onto the bone)
+        o = xe + 12.735                     # the nacelle was drawn for a nozzle at x = -12.735
+        prof = [(-9.35 + o, 0.36), (-9.5 + o, 0.46), (-10.2 + o, 0.54), (-11.4 + o, 0.54), (-12.2 + o, 0.50),
+                (xe + 0.15, 0.42), (xe, 0.38)]
         rings = [[(x, y + r * math.cos(2 * math.pi * i / 16), z + r * math.sin(2 * math.pi * i / 16))
                   for i in range(16)] for x, r in prof]
         b.loft(rings)
-        b.cyl((-9.30, y, z), (-9.40, y, z), 0.30, seg=16, paint=PAINT_BLACK, caps=(True, False))
+        b.cyl((-9.30 + o, y, z), (-9.40 + o, y, z), 0.30, seg=16, paint=PAINT_BLACK, caps=(True, False))
         b.cyl((xe + 0.02, y, z), (xe - 0.01, y, z), 0.31, seg=16, paint=PAINT_BLACK, caps=(False, True))
-        b.cyl((-9.33, y, z), (-9.05, y, z), 0.07, 0.02, seg=8, paint=PAINT_METAL)          # intake bullet
-        # pylon struts to the pylon side
-        b.box((-10.0, y - s * 0.38, z), (0.6, 0.55, 0.16))
-        b.box((-11.9, y - s * 0.38, z), (0.6, 0.55, 0.16))
+        b.cyl((-9.33 + o, y, z), (-9.05 + o, y, z), 0.07, 0.02, seg=8, paint=PAINT_METAL)  # intake bullet
+        # pylon struts to the pylon side (the EXHAUST bones put the nacelles 1.55 m out, the pylon is 0.84 wide)
+        b.box((-10.0 + o, y - s * 0.45, z), (0.6, 0.62, 0.16))
+        b.box((-11.9 + o, y - s * 0.45, z), (0.6, 0.62, 0.16))
         # IR exhaust deflector lip on top of the nozzle
         b.box((xe - 0.05, y, z + 0.34), (0.35, 0.40, 0.06), PAINT_METAL)
     b.group = 0
     # aft pylon rear: anti-collision beacon, fin-like trailing rib
-    b.cyl((-13.0, 0, 5.62), (-13.0, 0, 5.78), 0.09, seg=8, paint=PAINT_LIGHT)
-    # forward pylon: beacon and the step / hatch box on the cockpit roof
-    b.cyl((-1.0, 0, 4.78), (-1.0, 0, 4.90), 0.08, seg=8, paint=PAINT_LIGHT)
+    zt = sec_at(APYL, -13.0)[2]
+    b.cyl((-13.0, 0, zt - 0.03), (-13.0, 0, zt + 0.13), 0.09, seg=8, paint=PAINT_LIGHT)
+    # forward pylon: beacon
+    zt = sec_at(FPYL, -0.9)[2]
+    b.cyl((-0.9, 0, zt - 0.03), (-0.9, 0, zt + 0.09), 0.08, seg=8, paint=PAINT_LIGHT)
     # antennas and probes
     b.group = G_ANT
     b.box((-4.0, 0, 3.55), (0.35, 0.04, 0.26), PAINT_METAL)
@@ -259,12 +304,12 @@ def housecolour(b):
     b.group = G_HC_ROOF
     shell(b, [(-4.25, W, zb, zt), (-5.05, W, zb, zt)], a_of_z(2.98, zb, zt), math.pi - a_of_z(2.98, zb, zt), k=16)
     b.group = G_HC_PYL
-    zs = 4.72
+    zs = pyl_z(4.72, K_APYL)
     secs = [(x, Wp, zbp, ztp) for x, Wp, zbp, ztp in APYL if ztp > zs + 0.25]
     a0 = [a_of_z(zs, zbp, ztp, 4.0) for _, _, zbp, ztp in secs]
     shell_var(b, secs, zs, e=4.0, k=14)
     b.group = G_HC_FPYL
-    zs = 4.38
+    zs = pyl_z(4.38, K_FPYL)
     secs = [(x, Wp, zbp, ztp) for x, Wp, zbp, ztp in FPYL if ztp > zs + 0.25]
     shell_var(b, secs, zs, e=4.0, k=14)
     b.group = 0
@@ -312,20 +357,28 @@ def bunker(b):
                   paint=PAINT_BLACK)                                                  # gun barrel
         # skirt plate over the sponson top
         b.box((-5.4, s * (W + 0.30), 1.90), (5.2, 0.36, 0.08))
-    # roof plate and ring mount
+    # roof plate
     b.box((-5.4, 0, 3.50), (3.6, 1.9, 0.10))
-    b.cyl((-5.4, 0, 3.55), (-5.4, 0, 3.75), 0.55, seg=16)
-    b.cyl((-5.4, 0, 3.75), (-5.4, 0, 3.80), 0.48, seg=16, paint=PAINT_BLACK)
+
+
+def bunker_ring(b):
+    """The ring mount on the bunker's roof plate, built after stretch() (it stays round)."""
+    x = sx(-5.4)
+    b.cyl((x, 0, 3.55), (x, 0, 3.75), 0.55, seg=16)
+    b.cyl((x, 0, 3.75), (x, 0, 3.80), 0.48, seg=16, paint=PAINT_BLACK)
 
 
 # ============================================================================================ rotors
 R_BLADE, CHORD = 9.14, 1.10
 
 
-def hub(b, flip):
-    """Rotor head around (0, 0, 0) = the PROPELLER bone: mast, hub, three blade grips with pitch links, swashplate."""
-    b.cyl((0, 0, -0.80), (0, 0, 0.05), 0.19, seg=12, paint=PAINT_METAL)               # mast
+def hub(b, flip, gap=0.65):
+    """Rotor head around (0, 0, 0) = the PROPELLER bone: mast down to the pylon top 'gap' below, hub, three blade
+    grips with pitch links, swashplate; a mast fairing over the pylon top when the mast is long."""
+    b.cyl((0, 0, -gap - 0.15), (0, 0, 0.05), 0.19, seg=12, paint=PAINT_METAL)          # mast
     b.cyl((0, 0, -0.75), (0, 0, -0.55), 0.42, 0.38, seg=14, paint=PAINT_METAL)        # swashplate
+    if gap > 0.9:
+        b.cyl((0, 0, -gap - 0.10), (0, 0, -0.80), 0.34, 0.23, seg=14)                 # mast fairing
     b.cyl((0, 0, -0.05), (0, 0, 0.20), 0.36, 0.30, seg=14)                            # hub
     b.cyl((0, 0, 0.20), (0, 0, 0.30), 0.18, 0.10, seg=10)                             # cap
     for k in range(3):
@@ -396,16 +449,23 @@ def main():
 
     ch = Builder("CHASSIS")
     fuselage(ch)
+    stretch(ch)
+    # masts down to the pylon tops under the hub bones
+    gap_f = HF.z - sec_at(FPYL, 0.0)[2]
+    gap_a = HA.z - sec_at(APYL, X_AFT_REAL)[2]
     h1, h2 = Builder("PROPELLER01"), Builder("PROPELLER02")
-    hub(h1, 0.0)
-    hub(h2, 60.0)
+    hub(h1, 0.0, gap_f)
+    hub(h2, 60.0, gap_a)
     p1, p2 = Builder("PROPS01"), Builder("PROPS02")
     blades(p1, 0.0, G_BLADE)
     blades(p2, 60.0, G_BLADE + 3)
     hc = Builder("HOUSECOLOR01")
     housecolour(hc)
+    stretch(hc)
     bu = Builder("BUNKER01")
     bunker(bu)
+    stretch(bu)
+    bunker_ring(bu)
     q1, q2 = Builder("PROPS01H"), Builder("PROPS02H")
     blades(q1, 25.0, G_BLADE, bent=[(3.1, 0.5), (1.6, 0.2), (5.2, 1.6)])
     blades(q2, 80.0, G_BLADE + 3, bent=[(2.2, 0.3), (4.4, 1.4), (1.3, 0.1)])
@@ -433,7 +493,10 @@ def main():
         by[n].location = (0, 0, 0)
     bpy.context.view_layer.update()
     geo = dict(S=S, pivot=[X0, Y0, 0.0], G=0.0, hub_f=list(HF), hub_a=list(HA), cab=list(CAB), spon=list(SPON),
-               gear=[GEAR_F, GEAR_R], r_blade=R_BLADE, fuse=FUSE, apyl=APYL, fpyl=FPYL)
+               gear=[GEAR_F, GEAR_R], r_blade=R_BLADE, fuse=FUSE, apyl=APYL, fpyl=FPYL,
+               stretch=[XA, XB, DX], k_pyl=[K_FPYL, K_APYL])
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
+    geo["hits"] = dict(damaged=[G_SPON_RA, G_ENG_R], hulk=[G_ENG_L, G_ENG_R, G_SPON_RA, G_RAMP])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     tex = {"RM_CH47": "new", "RM_CH47_D": "damaged", "RM_CH47_D1": "hulk", "RM_CH47HC": "hc",
            "RM_CH47HC_D": "hc_damaged"}
@@ -493,7 +556,7 @@ def main():
     # hulk (ChinookRubbleHull): burnt out, rolled onto its left side and nose-down a little, right gear and the
     # windows gone, rotors broken to stubs; the team-colour parts burnt with the body (D1 has no HOUSECOLOR01 bone)
     hulk_drop = {G_SPON_RA, G_ANT, G_PROBE, G_HOIST, G_GEAR_FR, G_GEAR_RR, G_RAMP}
-    cen = Vector(((-5.3 * S) + X0, Y0, 2.0 * S))
+    cen = Vector((sx(-5.3) * S + X0, Y0, 2.0 * S))
     R = (Matrix.Rotation(math.radians(-22), 4, "X") @ Matrix.Rotation(math.radians(4), 4, "Y")
          @ Matrix.Rotation(math.radians(-6), 4, "Z"))
     H = Matrix.Translation(cen) @ R @ Matrix.Translation(-cen)
@@ -513,7 +576,8 @@ def main():
     for name, tris in report:
         print(f"{name}: {tris} triangles")
     with open(os.path.join(args.out, "build-report-ch47.txt"), "w") as f:
-        f.write(f"CH-47F for the Chinook: {S} game units per metre (Combat Chinook {S_AG})\n")
+        f.write(f"CH-47F for the Chinook: {S} game units per metre (Combat Chinook {S_AG:.3f}); cabin stretched "
+                f"{-DX:.2f} m to the hub bones\n")
         for name, tris in report:
             f.write(f"{name} {tris}\n")
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_prev, "ch47.blend"))

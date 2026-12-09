@@ -18,12 +18,19 @@ appends a generated one with the original's layout (pivots, frame count, rate, s
 pure rotations about the bone's z axis; the keys are computed here, not copied).
 
 Built in metres (x forward, y left, z up, origin on the main rotor axis at the hub's height) and scaled by S game
-units per metre: S = 3.3 puts the M230's muzzle on MUZZLE01 at its real 1.7 m barrel length under the nose (the
-gun axis 2.66 m under the hub: real about 2.9) and makes the rotor 15.2 m across (real 14.6; the Comanche's disc was
-the same size). The Comanche's bones are a short-tailed layout: the tail rotor bone (PROPELLER02) is only 6.7 m
-behind the mast (real 9.5 m) and 1.8 m under the hub, at boom height. So the tail boom is shorter than real and the
-tail rotor turns on the left side of the fin at its root, not near its top; the stabilator sits in front of the tail
-rotor disc (on the real one it is under it). The rotor axis is the bone's (tilted 4.5 degrees forward).
+units per metre: S = 2.62, the aircraft curve 2.80 * (D / 15) ** -0.4 for D = 17.7 m (length with the rotors
+turning). The rotor is real (14.6 m across, 38 game units; the Comanche's disc was 50), the tail rotor 2.8 m. Game
+size about 45 long (rotor tip to tail rotor tip) x 38 (disc) x 14 high; EA's Comanche 52 x 51 x 10.
+At this scale the Comanche's bones sit far from the hub in metres: MUZZLE01 6.65 m ahead and 3.35 m under it, the
+stores (WEAPONB) 3.17 m under it, at 1.75 / 2.70 m out, the tail rotor (PROPELLER02) 8.40 m behind and 2.31 m under
+it. So the airframe is drawn in a design frame and fitted: its nose (ahead of x 2.7) is stretched 1.2x and its boom
+(behind x -3.5) 1.4x along x (wx; the round parts are placed after that, at their real x, so they stay round), and
+the whole airframe hangs 0.45 m lower under a taller mast (DZ). The pylons are lengthened down to the stores (0.5 m),
+the wing runs out past the outer stations (span 6.2 m with the tips, real 5.2). The M230 sits on MUZZLE01's axis
+with its barrel ending 0.6 m short of the bone: the flash starts at the barrel's end. The tail rotor turns on the
+left of a ventral fin under the boom (the bone is under the boom; the real one is high on the fin); the stabilator
+sits in front of the tail rotor disc. The rotor axis is the bone's (tilted 4.5 degrees forward). The ground (wheels)
+is 4.05 m under the hub, 1.2 game units under the model's origin (EA's skids were at +0.5).
 
 Sub-objects (names and bones as the original): CHASSIS (airframe, stub wings with the Hellfire launchers on the
 outer stations, gun, Longbow radome: fixed, so it does not spin with the hub), PROPELLER01 (hub), AVCOMANCHE_PROP
@@ -71,10 +78,13 @@ orig = {n: load(n) for n in FILES}
 WP = {n: {p["name"]: p for p in w3dwrite.world_pivots([dict(p) for p in orig[n].pivots])} for n in FILES}
 wp = WP["AVCOMANCHE"]
 
-S = 3.3
+S = 2.62                                                  # aircraft curve: 2.80 * (17.7 / 15) ** -0.4
 HUB = Vector(wp["PROPELLER01"]["wt"])                     # main rotor hub (game units)
 M = Matrix.Translation((HUB.x, 0.0, HUB.z)) @ Matrix.Scale(S, 4)
-G = -3.60                                                 # ground (wheels) in metres under the hub
+G = -4.05                                                 # ground (wheels) in metres under the hub (real ~3.9)
+DZ = -0.45                                                # the airframe hangs this much lower under the mast
+NOSE_X0, NOSE_K = 2.70, 1.20                              # design frame -> real: the nose ahead of NOSE_X0 and
+TAIL_X0, TAIL_K = -3.50, 1.40                             # the boom behind TAIL_X0 are stretched along x
 
 
 def met(name, f="AVCOMANCHE"):
@@ -82,17 +92,34 @@ def met(name, f="AVCOMANCHE"):
     return Vector(((v.x - HUB.x) / S, v.y / S, (v.z - HUB.z) / S))
 
 
-MUZ = met("MUZZLE01")                                     # (5.28, 0, -2.66)
-TR = met("PROPELLER02")                                   # tail rotor hub (-6.67, 0, -1.83)
+def wx(x):
+    """Design-frame x (the lofted airframe) to the real x it ends at after the nose / tail stretch."""
+    if x > NOSE_X0:
+        return NOSE_X0 + (x - NOSE_X0) * NOSE_K
+    if x < TAIL_X0:
+        return TAIL_X0 + (x - TAIL_X0) * TAIL_K
+    return x
+
+
+def warp(b):
+    for v in b.bm.verts:
+        v.co.x = wx(v.co.x)
+
+
+MUZ = met("MUZZLE01")                                     # (6.65, 0, -3.35)
+GUN_TIP = MUZ.x - 0.60                                    # the barrel ends here; the flash starts here (6.05)
+TR = met("PROPELLER02")                                   # tail rotor hub (-8.40, 0, -2.31)
 TR_Y = 0.42                                               # its disc on the left of the fin (along its axis)
-WB_IN = abs(met("WEAPONB02").y)                           # inner stations (1.39 m)
-WB_OUT = abs(met("WEAPONB01").y)                          # outer stations (2.14 m)
-WB_Z = met("WEAPONB01").z                                 # store axis (-2.52)
-WB_X = met("WEAPONB01").x                                 # rocket launch point (0.44)
+TR_R = 1.40                                               # tail rotor radius (real 1.40)
+WB_IN = abs(met("WEAPONB02").y)                           # inner stations (1.75 m)
+WB_OUT = abs(met("WEAPONB01").y)                          # outer stations (2.70 m)
+WB_Z = met("WEAPONB01").z                                 # store axis (-3.17)
+WB_X = met("WEAPONB01").x                                 # rocket launch point (0.56)
+SZ = WB_Z - DZ                                            # the store axis in the airframe's unshifted frame
 _q = wp["PROPELLER01"]["wq"]
 AXIS = Quaternion((_q[3], _q[0], _q[1], _q[2])) @ Vector((0, 0, 1))
 TILT = math.atan2(AXIS.x, AXIS.z)                         # 4.5 degrees forward
-R_ROT = 7.60                                              # main rotor radius (real 7.32)
+R_ROT = 7.32                                              # main rotor radius (real 7.32)
 
 # face groups
 G_CANOPY, G_HF_L, G_HF_R, G_STAB_L, G_STAB_R, G_FIN, G_TAIL, G_GEAR, G_RADAR, G_SPON_R = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
@@ -145,30 +172,42 @@ BOOM = [(-4.75, 0.22, -1.38, -1.92), (-5.80, 0.19, -1.37, -1.83), (-6.90, 0.15, 
 
 
 def fuselage(b):
+    """Three stages: (1) the lofted airframe in the design frame, then its nose and boom stretched along x (wx);
+    (2) the round / bone-bound parts at their real x (so wheels and drums stay round), in the airframe's unshifted
+    frame; (3) all of it lowered by DZ under the mast, then the mast and the radar in the real frame."""
     b.loft([sec(*r) for r in FUSE])
     b.group = G_TAIL
     b.loft([sec(*r) for r in BOOM])
     b.group = 0
-    # nose: TADS drum (its sensor windows face forward) and the PNVS ball on top
-    b.cyl((4.78, -0.44, -2.06), (4.78, 0.44, -2.06), 0.31, seg=16)
-    for s in (1, -1):
-        b.box((5.08, s * 0.22, -2.06), (0.04, 0.24, 0.24), PAINT_GLASS)
-        b.box((5.06, s * 0.22, -2.06), (0.06, 0.30, 0.30), PAINT_METAL)
-    b.cyl((4.60, 0, -1.70), (4.60, 0, -1.50), 0.17, seg=12)
-    b.box((4.76, 0, -1.58), (0.03, 0.16, 0.12), PAINT_GLASS)
     # wire cutters over the canopy and under the nose
     b.box((4.16, 0, -1.40), (0.30, 0.03, 0.10), PAINT_METAL)
     b.box((4.30, 0, -2.52), (0.30, 0.03, 0.12), PAINT_METAL)
     canopies(b)
     sponsons(b)
+    tail(b)
+    warp(b)
+    # nose: TADS drum (its sensor windows face forward) and the PNVS ball on top
+    xt, xp = wx(4.78), wx(4.60)
+    b.cyl((xt, -0.44, -2.06), (xt, 0.44, -2.06), 0.31, seg=16)
+    for s in (1, -1):
+        b.box((xt + 0.30, s * 0.22, -2.06), (0.04, 0.24, 0.24), PAINT_GLASS)
+        b.box((xt + 0.28, s * 0.22, -2.06), (0.06, 0.30, 0.30), PAINT_METAL)
+    b.cyl((xp, 0, -1.70), (xp, 0, -1.50), 0.17, seg=12)
+    b.box((xp + 0.16, 0, -1.58), (0.03, 0.16, 0.12), PAINT_GLASS)
     engines(b)
-    # engine / transmission fairing ("doghouse") and the mast
+    # engine / transmission fairing ("doghouse")
     b.plan_z(ccw([(1.05, 0.0), (0.95, 0.42), (-1.70, 0.48), (-2.40, 0.25), (-2.40, -0.25), (-1.70, -0.48),
                   (0.95, -0.42)]), -1.02,
              ccw([(0.85, 0.0), (0.75, 0.32), (-1.55, 0.38), (-2.20, 0.18), (-2.20, -0.18), (-1.55, -0.38),
-                  (0.75, -0.32)]), -0.62)
-    b.cyl(tilt((0, 0, -0.66)), tilt((0, 0, -0.18)), 0.22, seg=14, paint=PAINT_METAL)
-    b.cyl(tilt((0, 0, -0.66)), tilt((0, 0, -0.50)), 0.40, 0.26, seg=16)
+                  (0.75, -0.32)]), -0.50)
+    wings(b)
+    gun(b)
+    tail_fittings(b)
+    gear(b)
+    b.bm.transform(Matrix.Translation((0, 0, DZ)))
+    # the mast from the doghouse up to the hub
+    b.cyl(tilt((0, 0, DZ - 0.54)), tilt((0, 0, -0.18)), 0.22, seg=14, paint=PAINT_METAL)
+    b.cyl(tilt((0, 0, DZ - 0.54)), tilt((0, 0, DZ - 0.36)), 0.40, 0.26, seg=16)
     # Longbow fire control radar above the hub (on the fixed airframe: the real radome does not turn)
     b.group = G_RADAR
     b.cyl(tilt((0, 0, 0.12)), tilt((0, 0, 0.38)), 0.11, seg=10, paint=PAINT_METAL)
@@ -178,10 +217,6 @@ def fuselage(b):
                       for i in range(18)])
     b.loft(rings)
     b.group = 0
-    wings(b)
-    gun(b)
-    tail(b)
-    gear(b)
 
 
 def canopies(b):
@@ -224,19 +259,21 @@ def engines(b):
 
 
 def wings(b):
-    """Stub wings with four pylons; the outer ones carry the M299 Hellfire launchers."""
+    """Stub wings with four pylons (long enough to reach the stores on the WEAPONB bones' axis); the outer ones
+    carry the M299 Hellfire launchers. The wing runs out to the outer stations (2.70 m: real 2.2)."""
+    zw, zp = -1.98, SZ + 0.24                                                      # pylon top / bottom
     for s in (1, -1):
         b.loft([foil(-0.95, 0.45, 0.20, (0, s * 0.55, -1.95), (-1, 0, 0), (0, 0, 1)),
-                foil(-0.82, 0.30, 0.16, (0, s * 2.32, -2.00), (-1, 0, 0), (0, 0, 1))])
+                foil(-0.82, 0.30, 0.16, (0, s * 2.90, -2.01), (-1, 0, 0), (0, 0, 1))])
         for y in (WB_IN, WB_OUT):
-            b.box((0.10, s * y, -2.12), (0.95, 0.11, 0.24))
+            b.box((0.10, s * y, (zw + zp) / 2), (0.95, 0.11, zw - zp))
         g = G_HF_L if s > 0 else G_HF_R
         b.group = g
         y = s * WB_OUT
-        b.box((0.05, y, -2.29), (1.55, 0.50, 0.12))                                # launcher rails
+        b.box((0.05, y, SZ + 0.23), (1.55, 0.50, 0.12))                            # launcher rails
         for dy in (0.15, -0.15):
             for dz in (0.09, -0.16):
-                hellfire(b, y + dy, WB_Z + dz, 0.95)
+                hellfire(b, y + dy, SZ + dz, 0.95)
         b.group = 0
 
 
@@ -252,30 +289,44 @@ def hellfire(b, y, z, nose):
 
 
 def gun(b):
-    """M230 30 mm chain gun on its turret under the gunner's seat; the muzzle on MUZZLE01."""
-    gx, gz = 3.42, MUZ.z
-    b.cyl((gx, 0, -2.40), (gx, 0, -2.52), 0.28, seg=14, paint=PAINT_METAL)
+    """M230 30 mm chain gun on its turret under the gunner's seat, on MUZZLE01's axis; the barrel (1.65 m from the
+    receiver) ends 0.6 m short of the bone, where the flash starts (muzzle_flash)."""
+    gx, gz, tip = 3.95, MUZ.z - DZ, GUN_TIP
+    b.cyl((gx, 0, -2.40), (gx, 0, -2.56), 0.28, seg=14, paint=PAINT_METAL)
+    b.cyl((gx, 0, -2.56), (gx, 0, gz + 0.12), 0.18, seg=12, paint=PAINT_METAL)   # turret yoke
     b.box((gx + 0.05, 0, gz), (0.80, 0.30, 0.30), PAINT_METAL)
     b.box((gx - 0.05, 0.22, gz + 0.02), (0.50, 0.16, 0.24))                      # ammo feed
     b.cyl((gx + 0.45, 0, gz), (gx + 0.80, 0, gz), 0.10, seg=10, paint=PAINT_METAL)
-    b.cyl((gx + 0.80, 0, gz), (MUZ.x - 0.16, 0, gz), 0.065, seg=8, paint=PAINT_METAL)
-    b.cyl((MUZ.x - 0.16, 0, gz), (MUZ.x, 0, gz), 0.09, seg=8, paint=PAINT_METAL)
-    b.cyl((MUZ.x - 0.005, 0, gz), (MUZ.x + 0.002, 0, gz), 0.05, seg=8, paint=PAINT_BLACK)
+    b.cyl((gx + 0.80, 0, gz), (tip - 0.16, 0, gz), 0.065, seg=8, paint=PAINT_METAL)
+    b.cyl((tip - 0.16, 0, gz), (tip, 0, gz), 0.09, seg=8, paint=PAINT_METAL)
+    b.cyl((tip - 0.005, 0, gz), (tip + 0.002, 0, gz), 0.05, seg=8, paint=PAINT_BLACK)
+
+
+TW_X = wx(-6.20)                                          # tail wheel (real x -7.42)
 
 
 def tail(b):
+    """Design frame (stretched by wx): fin (the upper part is the team-colour cap), a ventral fin under the boom
+    carrying the tail rotor gearbox (the bone sits under the boom), stabilators."""
     b.group = G_TAIL
-    # fin (the upper part is the team-colour cap), the tail rotor gearbox on its left side, tail wheel
     b.loft([foil(-5.95, -7.40, 0.22, (0, 0, -1.55), (1, 0, 0), (0, 1, 0)),
             foil(-6.55, -7.55, 0.16, (0, 0, -0.42), (1, 0, 0), (0, 1, 0))])
-    b.cyl((TR.x, 0.05, TR.z), (TR.x, TR_Y - 0.12, TR.z), 0.20, 0.15, seg=12)
+    b.loft([foil(-6.55, -7.45, 0.18, (0, 0, -1.55), (1, 0, 0), (0, 1, 0)),
+            foil(-6.75, -7.40, 0.13, (0, 0, TR.z - DZ - 0.26), (1, 0, 0), (0, 1, 0))])
     for s, g in ((1, G_STAB_L), (-1, G_STAB_R)):
         b.group = g
         b.loft([foil(-4.40, -5.25, 0.09, (0, s * 0.18, -1.70), (1, 0, 0), (0, 0, 1)),
                 foil(-4.52, -5.20, 0.07, (0, s * 1.30, -1.70), (1, 0, 0), (0, 0, 1))])
+    b.group = 0
+
+
+def tail_fittings(b):
+    """Real x: the tail rotor gearbox on the fin's left side (on PROPELLER02), the tail wheel."""
     b.group = G_TAIL
-    b.cyl((-5.95, 0, -1.80), (-6.10, 0, -3.22), 0.05, seg=6, paint=PAINT_METAL)
-    b.cyl((-6.10, -0.09, -3.38), (-6.10, 0.09, -3.38), 0.22, seg=12, paint=PAINT_RUBBER)
+    tz = TR.z - DZ
+    b.cyl((TR.x, 0.05, tz), (TR.x, TR_Y - 0.12, tz), 0.20, 0.15, seg=12)
+    b.cyl((TW_X + 0.15, 0, -1.76), (TW_X, 0, -3.22), 0.05, seg=6, paint=PAINT_METAL)
+    b.cyl((TW_X, -0.09, -3.38), (TW_X, 0.09, -3.38), 0.22, seg=12, paint=PAINT_RUBBER)
     b.group = 0
 
 
@@ -289,9 +340,9 @@ def gear(b):
     b.group = 0
     # nav lights on the wing tips and the boom, an IR jammer behind the doghouse
     for s in (1, -1):
-        b.box((0.0, s * 2.36, -2.00), (0.10, 0.06, 0.06), PAINT_LIGHT)
-    b.cyl((-2.30, 0, -0.95), (-2.30, 0, -0.62), 0.16, seg=10, paint=PAINT_METAL)
-    b.cyl((-2.30, 0, -0.62), (-2.30, 0, -0.52), 0.16, 0.10, seg=10, paint=PAINT_BLACK)
+        b.box((0.0, s * 3.13, -2.00), (0.10, 0.06, 0.06), PAINT_LIGHT)
+    b.cyl((-2.30, 0, -0.95), (-2.30, 0, -0.50), 0.16, seg=10, paint=PAINT_METAL)
+    b.cyl((-2.30, 0, -0.50), (-2.30, 0, -0.40), 0.16, 0.10, seg=10, paint=PAINT_BLACK)
 
 
 # ============================================================================================ rotors
@@ -322,7 +373,7 @@ def rotor_parts():
     # the broken blade debris (D5), built up out of the way
     br = Builder("BROKEN")
     br.group = G_BROKEN
-    blade(br, 0.0, 0.0, 5.1, 0.62, 0.10, tip=0.0, sweep=0.0)
+    blade(br, 0.0, 0.0, 4.9, 0.62, 0.10, tip=0.0, sweep=0.0)
     br.bm.transform(Matrix.Translation(BROKEN_OFF))
     tr = Builder("PROPELLER02")
     tr.cyl((TR.x, TR_Y - 0.14, TR.z), (TR.x, TR_Y + 0.12, TR.z), 0.14, seg=12, paint=PAINT_METAL)
@@ -333,7 +384,7 @@ def rotor_parts():
         ch = Vector((-math.sin(a), 0, math.cos(a)))
         def s(r, w):
             return foil(w * 0.3, -w * 0.7, 0.05, Vector((TR.x, yy, TR.z)) + d * r, ch, (0, 1, 0))
-        tr.loft([s(0.12, 0.20), s(0.30, 0.27), s(1.50, 0.27)])
+        tr.loft([s(0.12, 0.20), s(0.30, 0.27), s(TR_R, 0.27)])
     return hub, bl, br, tr
 
 
@@ -358,8 +409,8 @@ def housecolor():
     h = Builder("HOUSECOLOR01")
     for s, g in ((1, G_HC_TIP_L), (-1, G_HC_TIP_R)):
         h.group = g
-        h.loft([foil(-0.87, 0.36, 0.20, (0, s * 2.28, -1.998), (-1, 0, 0), (0, 0, 1)),
-                foil(-0.80, 0.30, 0.18, (0, s * 2.72, -2.005), (-1, 0, 0), (0, 0, 1))])
+        h.loft([foil(-0.83, 0.31, 0.17, (0, s * 2.86, -2.008), (-1, 0, 0), (0, 0, 1)),
+                foil(-0.78, 0.28, 0.15, (0, s * 3.10, -2.012), (-1, 0, 0), (0, 0, 1))])
     h.group = G_HC_FIN
     h.loft([foil(-6.52, -7.57, 0.19, (0, 0, -0.46), (1, 0, 0), (0, 1, 0)),
             foil(-7.00, -7.72, 0.14, (0, 0, 0.28), (1, 0, 0), (0, 1, 0))])
@@ -370,13 +421,15 @@ def housecolor():
     h.group = G_HC_BAND
     h.loft([sec(-3.95, 0.265, -1.32, -2.00), sec(-4.55, 0.24, -1.33, -1.95)])
     h.group = G_HC_DOG
-    h.plan_z(ccw([(0.70, 0.30), (-1.50, 0.36), (-1.50, -0.36), (0.70, -0.30)]), -0.66,
-             ccw([(0.70, 0.30), (-1.50, 0.36), (-1.50, -0.36), (0.70, -0.30)]), -0.605)
+    h.plan_z(ccw([(0.70, 0.30), (-1.50, 0.36), (-1.50, -0.36), (0.70, -0.30)]), -0.54,
+             ccw([(0.70, 0.30), (-1.50, 0.36), (-1.50, -0.36), (0.70, -0.30)]), -0.485)
     for s, g in ((1, G_HC_SPON_L), (-1, G_HC_SPON_R)):
         h.group = g
         y0, y1 = sorted((s * 0.995, s * 1.012))
         h.prism_y([(2.00, -2.30), (-0.50, -2.30), (-0.50, -2.06), (2.00, -2.06)], y0, y1)
     h.group = 0
+    warp(h)                                                   # the same frame as the airframe (fuselage)
+    h.bm.transform(Matrix.Translation((0, 0, DZ)))
     return h
 
 
@@ -384,7 +437,7 @@ def housecolor():
 def muzzle_flash(pv):
     """Crossed quads (both sides) in TURRETFX01's own space (EA's EXTnkMzl01 texture, only referenced)."""
     pv = {p["name"]: p for p in pv}
-    x0 = pv["MUZZLE01"]["t"][0] - pv["TURRETFX01"]["t"][0]
+    x0 = pv["MUZZLE01"]["t"][0] - pv["TURRETFX01"]["t"][0] - (MUZ.x - GUN_TIP) * S     # from the barrel's end
     x1, w = x0 + 4.6, 1.25
     quads = [[(x0, -w, 0), (x1, -w, 0), (x1, w, 0), (x0, w, 0)], [(x0, 0, -w), (x1, 0, -w), (x1, 0, w), (x0, 0, w)]]
     uv = [(0.0, 0.27), (1.0, 0.27), (1.0, 0.76), (0.0, 0.76)]
@@ -488,8 +541,11 @@ def main():
     for n in away:
         by[n].location = (0, 0, 0)
     bpy.context.view_layer.update()
-    geo = dict(S=S, pivot=[HUB.x, 0.0, HUB.z], G=G, r_rot=R_ROT, tr=list(TR), tr_y=TR_Y, muz=list(MUZ),
-               wb_in=WB_IN, wb_out=WB_OUT, wb_z=WB_Z, wb_x=WB_X, broken=list(BROKEN_OFF))
+    geo = dict(S=S, pivot=[HUB.x, 0.0, HUB.z], G=G, r_rot=R_ROT, tr=list(TR), tr_y=TR_Y, tr_r=TR_R, muz=list(MUZ),
+               wb_in=WB_IN, wb_out=WB_OUT, wb_z=WB_Z, wb_x=WB_X, broken=list(BROKEN_OFF), dz=DZ,
+               warp=[NOSE_X0, NOSE_K, TAIL_X0, TAIL_K])
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
+    geo["hits"] = dict(damaged=[G_HF_R, G_STAB_R, G_BROKEN], hulk=[G_TAIL, G_HF_L, G_HF_R, G_CANOPY])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     tex = {"RM_Apache": ("new", "army"), "RM_Apache_D": ("damaged", "army"), "RM_Apache_D1": ("hulk", "army"),
            "RM_ApacheHC": ("hc", "army"), "RM_ApacheHC_D": ("hc_damaged", "army")}

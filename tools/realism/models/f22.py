@@ -13,9 +13,13 @@ afterburners (sub-objects BURNERFX01/02 on their bones, shown with JETAFTERBURNE
 smoke (SMOKE01/02), the missile launch point (WEAPONA01) and the team colour (HOUSECOLOR01).
 
 Built in metres (x forward, origin at the nose tip, stations s = metres aft of it; y left; z up from the engine
-axis) and scaled by S game units per metre: real length 18.92 m, span 13.56 m. S = 1.9 makes it 36 units long and
-25.8 wide (the Raptor: 35.6 x 26.3); the wingtips then sit at the contrail bones (station 13.8, y +-6.8 m), the
-nozzle exits at the BURNERFX bones (station 17.65, y +-0.6 m), the debris pieces centred on the OCL offsets.
+axis) and scaled by S game units per metre: real length 18.92 m, span 13.56 m. S = 2.55 (the common aircraft
+curve S = 2.80 * (D/15)^-0.4 with D = 18.9 m) makes it 48.2 units long and 34.6 wide (the Raptor: 35.6 x 26.3).
+The airframe is scaled about the nozzles: the nozzle exits (station 17.70) stay on the BURNERFX bones (x -14.47), so
+the nose reaches x 30.7 (EA's 19.1). The contrail bones (WINGTIP01/02, x -7.2, y +-13.1 = station 14.9, y +-5.15 m)
+are now 1.6 m inboard of the tips, just behind the trailing edge; the flames sit at y +-1.58 (the bones +-1.1).
+WEAPONA01 is just under the main bay. The debris pieces are cut from the same airframe and placed so that the OCL
+offset puts them back where they were on it (no longer centred on their pivots).
 The King Raptor (AVRaptorAG) is EA's same model scaled 1.097 about its chassis bone: ours is too (the same airframe
 times K_AG), with four AIM-120 on external pylons, a darker scheme and checker fin bands.
 """
@@ -43,8 +47,9 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = 1.9             # game units per metre
-X_NOSE = 19.1       # game x of the nose tip (the Raptor's nose is at 19.07)
+S = 2.55            # game units per metre (the aircraft curve 2.80 * (18.9/15)^-0.4)
+X_BURNER = -14.47   # game x of the BURNERFX bones: the nozzle exits (station 17.70) sit on them
+X_NOSE = round(X_BURNER + 17.70 * S, 2)   # game x of the nose tip: 30.67 (the Raptor's nose is at 19.07)
 Z_AXIS = -0.05      # game z of the engine axis (the BURNERFX bones are at -0.056)
 M = Matrix.Translation((X_NOSE, 0.0, Z_AXIS)) @ Matrix.Scale(S, 4)
 # King Raptor: EA's AVRaptorAG is AVRaptor scaled K_AG about the chassis bone (moved from C_N to C_AG)
@@ -140,7 +145,7 @@ FUSE = [  # station, chine half-width, chine z, top z, bottom z, crown half-widt
     (15.6, 1.68, 0.12, 0.45, -0.49, 1.05, 1.30), (16.6, 1.62, 0.08, 0.37, -0.41, 1.10, 1.32),
 ]
 NOZ_Y = 0.62
-NOZ_EXIT = 17.70
+NOZ_EXIT = 17.70    # (X_NOSE puts it on the BURNERFX bones)
 
 
 def top_z(s):
@@ -362,6 +367,8 @@ def main():
     bpy.context.view_layer.update()
     geo = dict(S=S, pivot=[X_NOSE, 0.0, Z_AXIS], G=-2.0, stores={str(k): v for k, v in STORES.items()},
                noz_y=NOZ_Y, noz_exit=NOZ_EXIT, cant=math.degrees(CANT))
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
+    geo["hits"] = dict(damaged=[G_HC_STAB_R, G_NOZZLE], hulk=[G_WING_L, G_FIN_L, G_STAB_R, G_CANOPY, G_NOZZLE])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     variants = {"RM_F22": "new", "RM_F22_D": "damaged", "RM_F22_D1": "hulk", "RM_F22HC": "hc",
                 "RM_F22HC_D": "hc_damaged", "RM_F22AG": "ag", "RM_F22AG_D": "ag_damaged"}

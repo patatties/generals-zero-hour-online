@@ -416,6 +416,8 @@ def main():
     maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=-4.0, zmax=9.0)
     geo = dict(S=S, pivot=[X0, 0.0, Z0], G=-3.0, stores={str(k): v for k, v in STORES.items()},
                gun_y=GUN_Y, nac=[NAC_Y, NAC_Z, NAC_S0, NAC_S1])
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
+    geo["hits"] = dict(damaged=[G_HC_FIN_R, G_BOMB_R, G_NAC_R], hulk=[G_WING_L, G_WING_R, G_NAC_L, G_NAC_R, G_CANOPY])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     variants = {"RM_A10": "new", "RM_A10_D": "damaged", "RM_A10_D1": "hulk", "RM_A10HC": "hc",
                 "RM_A10HC_D": "hc_damaged"}

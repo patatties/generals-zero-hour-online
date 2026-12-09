@@ -28,10 +28,12 @@ What the files are (EA's INI):
   * AVCargoPln_D2.._D6 are not used by any INI: not replaced.
 
 Built in metres (x forward; station s = metres aft of the radome tip; y left; z up from the cargo floor's belly
-line) and scaled by S = 2.0 game units per metre: real length 53.0 m, span 51.75 m, height 16.8 m. The ramp
-hinge is at its real station (33 m) on DOOR01, which puts the radome tip at x = 38 (EA's nose 37) and the tail at
--68 (EA's -54); the span is 103.5 units (EA's 111.7, the contrail bones were at +-55.9). Shapes a little chunkier
-than real (thicker winglets, fin and stabiliser edges, nacelles) for the Generals look.
+line) and scaled by S = 1.69 game units per metre (the aircraft curve 2.80 * (D/15)^-0.4 with D = 53.0 m, the real
+length; span 51.75 m, height 16.8 m). The ramp hinge is at its real station (33 m) on DOOR01 (x = -28.0), which
+puts the radome tip at x = 27.8 (EA's nose 35.9) and the tail cone at -54.4 (EA's -55.4): 82 game units long
+(EA's 91), the span 87.5 units over the wingtips, 90 over the winglets (EA's 111.7, the contrail bones were at
++-55.9, now carried in to the winglet tips), the fin top at z = 25 (EA's 30). Shapes a little chunkier than real
+(thicker winglets, fin and stabiliser edges, nacelles) for the Generals look.
 """
 import argparse, json, math, os, struct, sys
 
@@ -56,7 +58,7 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = 2.0                     # game units per metre
+S = 1.69                    # game units per metre (aircraft curve, D = 53.0 m)
 FILES = ("AVCARGOPLN", "AVCARGOPLN_D", "AVCARGOPLN_D1", "AVCARGOPLN_A2")
 
 
@@ -70,7 +72,7 @@ def load(name):
 orig = {n: load(n) for n in FILES}
 _door = {p["name"].upper(): p for p in orig["AVCARGOPLN_A2"].pivots}["DOOR01"]
 HINGE_S = 33.0                                   # ramp hinge station
-X_N = _door["wt"][0] + HINGE_S * S               # game x of the radome tip (37.98)
+X_N = _door["wt"][0] + HINGE_S * S               # game x of the radome tip (27.75)
 Z_B = _door["wt"][2]                             # game z of the belly line (the hinge's z)
 M = Matrix.Translation((X_N, 0.0, Z_B)) @ Matrix.Scale(S, 4)
 
@@ -549,13 +551,15 @@ def main():
     by = {o.name: o for o in body}
 
     rmlib.atlas_unwrap(body)
-    maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=-4.0, zmax=40.0)
+    maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=-2.0 * S, zmax=20.0 * S)
     geo = dict(S=S, pivot=[X_N, 0.0, Z_B], G=-3.0, wing=[WING_LE0, WING_LE_K, WING_TE0, WING_TE_K, WING_Z0, WING_ANHEDRAL],
                tip_y=TIP_Y, hc_tip_y=HC_TIP_Y, engines=list(ENGINES), intake={str(k): v for k, v in INTAKE.items()},
                nac_z={str(abs(y)): nac_z(abs(y)) for y in ENGINES}, nac_r=NAC_R, fan_ds=FAN_DS,
                fin=[FIN_ROOT_S, FIN_ROOT_C, FIN_Z0, FIN_TOP], hc_fin_z=HC_FIN_Z,
                stab=[STAB_Z, STAB_LE0, STAB_C0, STAB_LE_K, STAB_TIP, STAB_CT], hinge=HINGE_S, ramp_end=RAMP_END,
                fuse=FUSE)
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
+    geo["hits"] = dict(damaged=[G_HC_TIP_R, G_NAC[2]], hulk=[G_WING_L, G_WING_R, G_NAC[1], G_NAC[2]])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     variants = {"RM_C17": "new", "RM_C17_D": "damaged", "RM_C17_D1": "hulk", "RM_C17HC": "hc", "RM_C17HC_D": "hc_damaged"}
     for name, var in variants.items():
@@ -603,14 +607,14 @@ def main():
             m.append(mesh(by[bn], bn, bn, "body", tex, Matrix.Translation(off)))
         # nav lights: wingtips (LIGHT01, both on one bone, facing up) and the fin (LIGHT02 right, LIGHT03 left)
         tip = [game(wing_le(TIP_Y) - 0.1, sg * wl_y, wing_z(TIP_Y) + wing_t(TIP_Y) * 0.5 + 0.12) for sg in tips]
-        m.append(dict(light_quads(tip, 2.4, (0, 0, 1)), name="LIGHT01", bone="LIGHT01", kind="fx", texture="Coplight.tga"))
+        m.append(dict(light_quads(tip, 1.2 * S, (0, 0, 1)), name="LIGHT01", bone="LIGHT01", kind="fx", texture="Coplight.tga"))
         for bn, sg in (("LIGHT02", -1), ("LIGHT03", 1)):
             p = pv[bn]["wt"]
             zf = (p[2] - Z_B) / S
             sf = (X_N - p[0]) / S
             half_t = fin_sec(zf)[2] * 0.5 * 0.9 + 0.06
             c = game(max(sf, fin_le(zf) + 0.5), sg * half_t, zf)
-            m.append(dict(light_quads([c], 2.2, (0, sg, 0)), name=bn, bone=bn, kind="fx", texture="Coplight.tga"))
+            m.append(dict(light_quads([c], 1.1 * S, (0, sg, 0)), name=bn, bone=bn, kind="fx", texture="Coplight.tga"))
         anim, moved = flight_anim(fname, orig[fname].pivots)
         moves[fname] = moved
         write(fname, m, anim)

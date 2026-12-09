@@ -29,13 +29,18 @@ What the files are (EA's INI and engine):
     from its MUZZLE01/02 bones); _A and _D2.._D6 are not referenced by any INI. None of them is replaced.
 
 Built in metres (x forward; station s = metres aft of the radome tip; y left; z up from the fuselage axis) and
-scaled by S game units per metre: real length 29.8 m, span 40.4 m, height 11.8 m. S = 2.4 puts the GAU-23 (6.5 m
-aft of the nose, just behind the crew door, as on the real J) on the gun pivot and the M102 105 mm (behind the left
-main-gear sponson) on the 105's barrel bone: the guns are 11 m apart on the real aircraft, 25 game units in EA's
-bones. The airframe is then 72 units long (EA's 87) and spans 97 (EA's 51..79). The 105's muzzle bones lie 4..6 m
-out from the side: our barrel ends 2.6 m out (already exaggerated), the flash quads are placed at our muzzle and
-the shells still leave from EA's bones. The engine flare bones ENGINE01/02 (x = -44.7) are 7 units behind our
-tail cone, so the transit afterburner trail streams from just behind the tail.
+scaled by S game units per metre: real length 29.8 m, span 40.4 m, height 11.8 m. S = 1.89 is the common
+aircraft scale (S = 2.80 * (D / 15)^-0.4 with D = the 40.4 m span; it was 2.4). The radome tip is at x = 30.9, so
+the GAU-23's pitch pivot TURRETEL01 is 6.5 m aft of the nose (just behind the crew door, as on the real J) and the
+M102 105 mm (behind the left main-gear sponson) at s 18.4, between EA's two 105 muzzle bones (s 18.2 and 20.1; the
+guns are 11 m apart on the real aircraft, 12.6 m here). The airframe is then 56 units long (EA's 87), spans 76
+(EA's 51..79) and stands 22 high. EA's gun bones lie well outside our skin at this scale: the 30 mm pivot is 3.6 m
+from the axis (the fuselage is 2.15 m wide each side), so the gun's ball sits on a faired blister out of the side;
+the 30 mm barrel is lengthened to 4.1 m from the pivot so its muzzle is on the gun file's MUZZLEFX bones (y 7.7 m).
+The 105's muzzle bones lie 8.2 and 10.7 m out: our barrel ends 3.9 m out from the skin (its real length past the
+port), the flash quads start at our muzzle and reach over both bones, the shells still leave from EA's bones (the
+same 4 game units gap as at S = 2.4). The flashes keep their game size. The engine flare bones ENGINE01/02
+(x = -44.7) would be 19 units behind our tail cone: the animation carries them to the tail cone too.
 """
 import argparse, json, math, os, struct, sys
 
@@ -61,8 +66,8 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = 2.4             # game units per metre
-X_N = 34.2          # game x of the radome tip
+S = 1.89            # game units per metre (aircraft curve, D = 40.4 m span; was 2.4)
+X_N = 30.9          # game x of the radome tip (puts TURRETEL01 6.5 m aft of it)
 Z_AX = -2.5         # game z of the fuselage axis
 M = Matrix.Translation((X_N, 0.0, Z_AX)) @ Matrix.Scale(S, 4)
 FILES = ("AVSGUNSHIP", "AVSGUNSHIP_D", "AVSGUNSHIP_D1", "AVSGUNSHIP_GUN")
@@ -90,12 +95,13 @@ def st(s):
 
 
 # the guns, from the bones
-G30 = bone_m("AVSGUNSHIP_GUN", "TURRETEL01")      # pitch pivot of the 30 mm (s 6.49, y 2.82, z -0.63)
-B105 = bone_m("AVSGUNSHIP", "BARREL01")           # the 105's barrel bone (s 17.65, y 1.78, z -1.08)
-S105 = 16.75                                       # station of our 105 axis (EA's muzzles are at s 15.7 and 17.1)
-Z105 = -1.02
-Y105_MUZZLE = 4.75                                 # the 105's muzzle (metres left of the axis)
-Y30_MUZZLE = G30[1] + 2.75                         # the 30 mm's muzzle
+G30 = bone_m("AVSGUNSHIP_GUN", "TURRETEL01")      # pitch pivot of the 30 mm (s 6.50, y 3.58, z -0.80)
+B105 = bone_m("AVSGUNSHIP", "BARREL01")           # the 105's barrel bone (s 20.65, y 2.25, z -1.38)
+S105 = 18.4                                        # station of our 105 axis (EA's muzzles are at s 18.2 and 20.1)
+Z105 = round(bone_m("AVSGUNSHIP", "MUZZLEFX01")[2], 3)   # the muzzle bones' height (-1.27)
+Y105_MUZZLE = 6.05                                 # the 105's muzzle (metres left of the axis; MUZZLEFX01 at 8.19)
+Y30_MUZZLE = bone_m("AVSGUNSHIP_GUN", "MUZZLEFX01")[1]   # the 30 mm's muzzle, on the gun's flash bones (7.68)
+FX = 2.4 / S                                       # flash quads keep their game size of S = 2.4
 
 # face groups
 G_FUSE, G_WING_C, G_WING_L, G_WING_R, G_FIN, G_STAB = 0, 1, 2, 3, 4, 5
@@ -236,8 +242,17 @@ def fuselage(b):
     # gun mounts on the left side: the 30 mm's ball fairing, the 105's armoured port and recoil sleeve
     b.group = G_MOUNT
     s30, y30, z30 = G30
-    b.cyl((st(s30), 1.95, z30), (st(s30), y30 - 0.05, z30), 0.72, 0.66, seg=14)
-    b.cyl((st(s30), y30 - 0.06, z30), (st(s30), y30 + 0.02, z30), 0.62, 0.52, seg=14, paint=PAINT_BLACK)
+    # the pivot is 1.4 m outside the skin at this scale: a faired blister carries the ball (rounded ends)
+    out30 = y30 - 0.38
+    rings = []
+    for ds, k in ((-0.85, 0.0), (-0.75, 0.5), (-0.55, 0.85), (-0.3, 1.0), (0.35, 1.0), (0.65, 0.8), (0.85, 0.4), (0.95, 0.0)):
+        w = 1.9 + (out30 - 1.9) * k
+        hz = 0.25 + 0.42 * k
+        pts = [(1.85, z30 - 0.75), (w - 0.12, z30 - hz), (w, z30 - hz + 0.1), (w, z30 + hz - 0.1), (w - 0.12, z30 + hz),
+               (1.85, z30 + 0.75)]
+        rings.append([(st(s30 + ds), y, z) for y, z in pts])
+    b.loft(rings)
+    b.cyl((st(s30), out30 - 0.02, z30), (st(s30), out30 + 0.04, z30), 0.56, 0.50, seg=14, paint=PAINT_BLACK)
     b.box((st(S105), 2.02, Z105), (1.6, 0.20, 1.5))
     b.cyl((st(S105), 2.0, Z105), (st(S105), 2.95, Z105), 0.40, 0.34, seg=12, paint=PAINT_METAL)
     b.group = G_FUSE
@@ -250,7 +265,7 @@ def gun105(b):
     """The M102 barrel, out of the left side behind the sponson (on BARREL01): barrel, bore evacuator, muzzle brake."""
     y0 = 2.9
     b.cyl((st(S105), y0, Z105), (st(S105), Y105_MUZZLE - 0.42, Z105), 0.15, 0.13, seg=12, paint=PAINT_METAL)
-    b.cyl((st(S105), 3.35, Z105), (st(S105), 3.85, Z105), 0.20, 0.20, seg=12, paint=PAINT_METAL)
+    b.cyl((st(S105), 3.8, Z105), (st(S105), 4.3, Z105), 0.20, 0.20, seg=12, paint=PAINT_METAL)
     b.cyl((st(S105), Y105_MUZZLE - 0.42, Z105), (st(S105), Y105_MUZZLE, Z105), 0.21, 0.21, seg=12, paint=PAINT_METAL)
     b.cyl((st(S105), Y105_MUZZLE - 0.01, Z105), (st(S105), Y105_MUZZLE + 0.01, Z105), 0.10, 0.10, seg=10, paint=PAINT_BLACK)
 
@@ -261,9 +276,9 @@ def gun30(b, hc):
     ball_y(b, (st(s), y, z), 0.56, seg=14, rings_=8)
     b.box((st(s), y + 0.55, z + 0.10), (0.48, 0.55, 0.42))                    # cradle / feed chute housing
     b.cyl((st(s), y + 0.5, z), (st(s), Y30_MUZZLE - 0.32, z), 0.10, 0.085, seg=10, paint=PAINT_METAL)
-    b.cyl((st(s), y + 0.75, z), (st(s), y + 1.30, z), 0.16, 0.16, seg=10, paint=PAINT_METAL)   # barrel jacket
+    b.cyl((st(s), y + 0.75, z), (st(s), y + 1.60, z), 0.16, 0.16, seg=10, paint=PAINT_METAL)   # barrel jacket
     b.cyl((st(s), Y30_MUZZLE - 0.32, z), (st(s), Y30_MUZZLE, z), 0.15, 0.15, seg=10, paint=PAINT_METAL)
-    hc.cyl((st(s), y + 1.45, z), (st(s), y + 1.95, z), 0.125, 0.115, seg=10)
+    hc.cyl((st(s), y + 1.80, z), (st(s), y + 2.30, z), 0.125, 0.115, seg=10)
 
 
 # ============================================================================================ wings, engines, tail
@@ -437,6 +452,9 @@ def anim_chunk(model, pivots, frames=31, rate=30):
         "WINGTIP01": (tip_s, TIP_Y, wing_z(TIP_Y)),
         "WINGTIP02": (tip_s, -TIP_Y, wing_z(TIP_Y)),
         "SMOKE01": (13.6, 10.2, wing_z(10.2) + 0.25),
+        # the transit afterburner trail: from the tail cone (EA's bones are 19 units behind it at this scale)
+        "ENGINE01": (29.9, 0.35, 1.66),
+        "ENGINE02": (29.9, -0.35, 1.66),
     }
     body = w3dwrite._chunk(0x201, struct.pack("<I", 0x40001) + w3dwrite._name(model, 16) + w3dwrite._name(model, 16)
                            + struct.pack("<II", frames, rate))
@@ -499,22 +517,24 @@ def main():
     hcg = Builder("HCGUN")
     gun30(g30, hcg)
     hc105 = Builder("HOUSECOLOR01")
-    hc105.cyl((st(S105), 4.05, Z105), (st(S105), Y105_MUZZLE - 0.45, Z105), 0.165, 0.155, seg=12)
+    hc105.cyl((st(S105), Y105_MUZZLE - 0.80, Z105), (st(S105), Y105_MUZZLE - 0.45, Z105), 0.165, 0.155, seg=12)
     # bake order = ac130_paint's OBJ_* ids
     body = [b.to_object(M, cleanup=False) for b in (fu, wi, pr, g105, g30, hc, hc105, hcg)]
     by = {o.name: o for o in body}
     flashes = {
-        "105": [("MUZZLEFX01", flash("FX105A", S105, Y105_MUZZLE, Z105, 3.4, 0.95).to_object(M, cleanup=False)),
-                ("MUZZLEFX02", flash("FX105B", S105, Y105_MUZZLE, Z105, 3.0, 0.80).to_object(M, cleanup=False))],
-        "30": [("MUZZLEFX01", flash("FX30A", G30[0], Y30_MUZZLE, G30[2], 2.2, 0.55).to_object(M, cleanup=False)),
-               ("MUZZLEFX02", flash("FX30B", G30[0], Y30_MUZZLE, G30[2], 1.9, 0.48).to_object(M, cleanup=False))],
+        "105": [("MUZZLEFX01", flash("FX105A", S105, Y105_MUZZLE, Z105, 3.4 * FX, 0.95 * FX).to_object(M, cleanup=False)),
+                ("MUZZLEFX02", flash("FX105B", S105, Y105_MUZZLE, Z105, 3.0 * FX, 0.80 * FX).to_object(M, cleanup=False))],
+        "30": [("MUZZLEFX01", flash("FX30A", G30[0], Y30_MUZZLE, G30[2], 2.2 * FX, 0.55 * FX).to_object(M, cleanup=False)),
+               ("MUZZLEFX02", flash("FX30B", G30[0], Y30_MUZZLE, G30[2], 1.9 * FX, 0.48 * FX).to_object(M, cleanup=False))],
     }
 
     rmlib.atlas_unwrap(body)
-    maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=-10.0, zmax=22.0)
+    maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=Z_AX - 3.1 * S, zmax=Z_AX + 10.2 * S)
     geo = dict(S=S, pivot=[X_N, 0.0, Z_AX], G=-3.0, stores={str(k): v for k, v in STORES.items()},
                engines=list(ENGINES), prop_s=PROP_S, prop_r=PROP_R, wing_z=WING_Z, dihedral=DIHEDRAL, tip_y=TIP_Y,
                g30=list(G30), s105=S105, z105=Z105, y105=Y105_MUZZLE, y30=Y30_MUZZLE, fin_top=FIN_TOP)
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
+    geo["hits"] = dict(damaged=[G_PROP[3], G_NAC[3], G_TANK_L, G_SDB_R], hulk=[G_WING_L, G_WING_R, G_NAC[1], G_NAC[2], G_SENSOR])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     variants = {"RM_AC130": "new", "RM_AC130_D": "damaged", "RM_AC130_D1": "hulk", "RM_AC130HC": "hc",
                 "RM_AC130HC_D": "hc_damaged"}

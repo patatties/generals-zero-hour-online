@@ -325,6 +325,8 @@ def main():
     rmlib.atlas_unwrap(body)
     maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=-4.0, zmax=9.0)
     geo = dict(S=S, pivot=[X_NOSE, 0.0, Z_AXIS], G=-3.5)
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
+    geo["hits"] = dict(damaged=[G["STAB_R"], G["HC_FIN_R"], [-14.8, 0.0, 0.0, 2.4]], hulk=[G["WING_R"], G["CANOPY"], G["HC_FIN_L"], G["STAB_R"], [-14.8, 0.0, 0.0, 3.0]])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     variants = {"RM_F35": "new", "RM_F35_D": "damaged", "RM_F35_D1": "hulk", "RM_F35HC": "hc",
                 "RM_F35HC_D": "hc_damaged"}

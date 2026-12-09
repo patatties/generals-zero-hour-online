@@ -7,20 +7,25 @@ Force, Laser and Superweapon generals' copies, all drawing with AVSpyDrone).
 Writes <out>/Art/W3D/avspydrone.w3d, <out>/Art/Textures/RM_RQ4.dds and RM_RQ4HC.dds, <out>/build-report-rq4.txt and
 previews plus the scene in <out>/preview-rq4. The INI uses only AVSpyDrone (its AVSpyDrone_d state is commented out
 and no such file exists), with Animation = AVSpyDrone.AVSpyDrone in a LOOP: the file holds its own animation
-(chunk 0x200, 91 frames at 30 fps) that flies the CHASSIS bone round a small circle (translation and bank) and spins
-the PROPELLER bone about the drone's long axis. w3dwrite writes no animations, so this script writes its own chunk
-(after the hierarchy, where EA's file has it): the CHASSIS channels with the original's values, read like the bone
-table, and the PROPELLER spin as an even turn with the original's start and step, so the drone still circles in the
-game. The PROPELLER mesh is the engine's fan in the intake (it spins on the same axis).
+(chunk 0x200, 91 frames at 30 fps) that flies the CHASSIS bone round a circle of radius 7.4 game units centred on the
+object (translation, turn and bank) and spins the PROPELLER bone about the drone's long axis. w3dwrite writes no
+animations, so this script writes its own chunk (after the hierarchy, where EA's file has it): the CHASSIS turn and
+bank with the original's values, read like the bone table, its circle widened ORBIT times about the circle's own
+centre (so the much bigger airframe still visibly flies round the object instead of pivoting on its wing; the
+translation channels then cover every frame, 0..90, so the loop has no jump at the frames EA's channels left out),
+and the PROPELLER spin as an even turn with the original's start and step. The PROPELLER mesh is the engine's fan in
+the intake (it spins on the same axis, the bone's axis, which the engine axis is put on).
 
 Built in metres (origin at the nose tip on the fuselage axis, x forward, y left, z up) and scaled by S game units per
 metre into the CHASSIS bone's own frame (the bone is turned and banked in the model's frame: the original's mesh is
 authored level in that frame, so ours is too, and w3dwrite converts it back).
-    S = 0.62: the airframe is 14.5 m long = 9.0 game units, as long as the Predator-like original (9.6). The real
-    span (39.9 m) then is 24.7 units against the original's 12.8: the long straight wing is what says "Global Hawk",
-    so it is kept at full length (the unit is 1/3 of the size other USA aircraft are drawn at, as the original drone).
-    The engine axis lies on the PROPELLER bone's axis (z = 1.44 in the bone frame); SMOKE02 is just behind the
-    nozzle, SMOKE01 over the wing root.
+    S = 1.89 (the common aircraft scale: 2.80 * (D/15)^-0.4 with D = the 39.9 m span): the airframe is 14.5 m long
+    = 27.4 game units (the Predator-like original: 9.6) and the full real span is 75.4 units (original 12.8), as
+    big as the AC-130 is drawn: the Global Hawk really is that big. The model is centred lengthwise where the
+    original is (nose at x = 13.45, tail at -14.0 in the CHASSIS frame). The engine axis lies on the PROPELLER bone's
+    axis (z = 1.44 in the bone frame), so the fuselage hangs below the bone (its belly at z = -1.75). The effect bones
+    stay where EA put them, now on the bigger airframe: SMOKE01 over the wing root, SMOKE02 over the middle of the
+    nacelle (no longer behind the nozzle), SMOKE03 on the forward fuselage.
 """
 import argparse, json, math, os, struct, sys
 
@@ -45,10 +50,11 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = 0.62            # game units per metre
+S = 1.89            # game units per metre (aircraft curve, D = 39.9 m span)
 NAC = 1.05          # engine axis above the fuselage axis (metres)
 Z_PROP = 1.44       # the PROPELLER bone's height in the CHASSIS frame (game units)
-X_NOSE = 4.60       # nose tip x in the CHASSIS frame (the original's nose is at 4.58)
+X_NOSE = 13.45      # nose tip x in the CHASSIS frame: the airframe's middle at the original's (-0.23)
+ORBIT = 3.0         # the original's circle (radius 7.4 game units) widened this many times about its centre
 Z_AX = Z_PROP - NAC * S
 M = Matrix.Translation((X_NOSE, 0.0, Z_AX)) @ Matrix.Scale(S, 4)
 NAME = "AVSPYDRONE"
@@ -312,7 +318,8 @@ def orig_anim():
 
 def build_anim():
     """Our animation chunk (0x200) with the original's motion: the CHASSIS orbit (translation and turn, taken over
-    as read, like the bones) and the PROPELLER spin, written again as an even turn about the bone's z (the fan)."""
+    as read, like the bones, its translation widened ORBIT times about the circle's centre) and the PROPELLER spin,
+    written again as an even turn about the bone's z (the fan)."""
     ver, nf, fr, chans = orig_anim()
     nm = NAME.encode("latin-1") + b"\0" * (16 - len(NAME))
     body = _chunk(0x201, struct.pack("<I", ver) + nm + nm + struct.pack("<II", nf, fr))
@@ -326,6 +333,13 @@ def build_anim():
             for k in range(lf - ff + 1):
                 a = a0 + step * k
                 keys += [0.0, 0.0, math.sin(a / 2), math.cos(a / 2)]
+        elif fl <= 2 and ORBIT != 1.0:
+            # a frame outside a channel's range is at the bind pose (offset 0): fill those frames in, then scale the
+            # whole loop about the middle of its range (the circle's centre on this axis)
+            full = [keys[f - ff] if ff <= f <= lf else 0.0 for f in range(nf)]
+            c = (max(full) + min(full)) / 2
+            keys = [c + ORBIT * (v - c) for v in full]
+            ff, lf = 0, nf - 1
         body += _chunk(0x202, struct.pack("<6H", ff, lf, vl, fl, pv, 0) + struct.pack(f"<{len(keys)}f", *keys))
     return [_chunk(0x200, body, True)]
 
@@ -364,7 +378,7 @@ def main():
     objs = [b.to_object(M, cleanup=False) for b in (bo, fa, hc)]
 
     rmlib.atlas_unwrap(objs)
-    maps = rmlib.bake(objs, args.size, samples=args.samples, scale=S, zmin=-1.0, zmax=4.0)
+    maps = rmlib.bake(objs, args.size, samples=args.samples, scale=S, zmin=Z_AX - 2.9 * S, zmax=Z_AX + 5.2 * S)
     geo = dict(S=S, pivot=[X_NOSE, 0.0, Z_AX], G=-4.0, nac=NAC, nac_lip=NAC_LIP, nac_end=NAC_END,
                wing_le=[WING_ROOT_LE, 0.040], wing_c=[WING_ROOT_C, WING_TIP_C, WING_TIP_Y], wing_z=WING_Z,
                wing_hc=WING_HC_Y, tail_dih=TAIL_DIH, tail_len=TAIL_LEN, fan_s=FAN_S)
@@ -388,7 +402,7 @@ def main():
     per = {o.name: rmlib.triangles([o]) for o in objs}
     print(f"avspydrone: {n} triangles {per}, {na} animation(s) copied")
     with open(os.path.join(args.out, "build-report-rq4.txt"), "w") as f:
-        f.write(f"RQ-4 Global Hawk for the Spy Drone: {S} game units per metre\n")
+        f.write(f"RQ-4 Global Hawk for the Spy Drone: {S} game units per metre, orbit widened {ORBIT}x\n")
         f.write(f"avspydrone {n} (" + ", ".join(f"{k} {v}" for k, v in per.items()) + f"); animation chunks copied: {na}\n")
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_prev, "rq4.blend"))
 

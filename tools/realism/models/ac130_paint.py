@@ -62,9 +62,9 @@ def detail(c: Canvas):
     c.seam(y, fuse & top & (s > 5.0) & (s < 19.0), w=0.012)
     c.bolts(_periodic(s, 0.30), z - 1.25, fside & (np.abs(z - 1.25) < 0.03) & (s > 4.5) & (s < 22.0), r=0.022)
     c.bolts(_periodic(s, 0.30), z + 1.55, fside & (np.abs(z + 1.55) < 0.03) & (s > 4.5) & (s < 19.5), r=0.022)
-    # crew entrance door (left, forward), paratroop doors (both sides, aft), the ramp and the upper cargo door
+    # crew entrance door (left, forward), the right paratroop door (the 105 fills the left one), the ramp and the upper cargo door
     c.rect(s, z, 5.45, -0.75, 0.45, 0.95, fside & (y > 0), w=0.016)
-    c.rect(s, z, 18.9, -0.35, 0.45, 1.05, fside & (s > 18.0) & (s < 19.8), w=0.016)
+    c.rect(s, z, 18.9, -0.35, 0.45, 1.05, fside & (s > 18.0) & (s < 19.8) & (y < 0), w=0.016)   # the left one is the 105 port
     ramp = fuse & (c.nz < -0.25) & (s > 19.6) & (s < 27.2)
     c.seam(np.minimum(np.abs(s - 19.7), np.abs(ay - 1.55)) * np.where(ay < 1.55, 1, -1), ramp & ((np.abs(s - 19.7) < 0.1) | (np.abs(ay - 1.55) < 0.1)))
     c.seam(s - 23.6, ramp & (ay < 1.55), w=0.016)

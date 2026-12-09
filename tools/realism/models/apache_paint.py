@@ -24,9 +24,18 @@ style.scheme("apache_grey", [(0.06, 0.065, 0.07), (0.17, 0.18, 0.20), (0.32, 0.3
              np.array([0.38, 0.58, 0.72, 0.81, 0.86]), np.array([0.13, 0.22, 0.34, 0.47, 0.60]))
 
 
+def design_x(g, xr):
+    """Real x to the airframe's design frame (apache.wx undone: the nose and the boom were stretched)."""
+    nx0, nk, tx0, tk = g["warp"]
+    return np.where(xr > nx0, nx0 + (xr - nx0) / nk, np.where(xr < tx0, tx0 + (xr - tx0) / tk, xr))
+
+
 def detail(c: Canvas, scheme="army"):
+    """Seams and masks in the airframe's design frame (x, z: the stretch and the drop under the mast undone, so
+    the panel lines stretch with the mesh); decals placed along the real x (xr), so they are not stretched."""
     g = c.geo
-    x, y, z = c.x, c.y, c.z
+    xr, y = c.x, c.y
+    x, z = design_x(g, xr), c.z - g["dz"]
     ay = np.abs(y)
     body = c.cov & (c.paint == BODY)
     ch = body & (c.obj == OBJ_CHASSIS)
@@ -60,13 +69,13 @@ def detail(c: Canvas, scheme="army"):
     c.seam(_nearest(x, [-5.0, -6.0]), boom, w=0.012)
     c.bolts(_periodic(x, 0.25, 0.0), ay - 0.0, boom & c.top(0.9), r=0.014)
     # wings: hinge line of the flaps, bolt row at the root
-    wing = ch & c.top(0.7) & (ay > 0.6) & (ay < 2.35) & (z < -1.85) & (z > -2.1)
+    wing = ch & c.top(0.7) & (ay > 0.6) & (ay < 2.92) & (z < -1.85) & (z > -2.1)
     c.seam(x + 0.12, wing, w=0.012)
     c.bolts(_periodic(x, 0.18, 0.0), ay - 0.66, wing & (np.abs(ay - 0.66) < 0.03), r=0.015)
 
     # ---- rocket pods: 19 tube openings in a hex pattern on the front faces
     pod = c.cov & (c.obj == OBJ_PODS) & (c.nx > 0.8)
-    pu, pv = ay - g["wb_in"], z - g["wb_z"]
+    pu, pv = ay - g["wb_in"], c.z - g["wb_z"]
     row = np.floor(pv / 0.087 + 0.5)
     hx2 = _periodic(pu + np.where(row % 2 == 0, 0.0, 0.05), 0.10, 0.0)
     hy = pv - row * 0.087
@@ -74,20 +83,20 @@ def detail(c: Canvas, scheme="army"):
     c.fill(pod & hole, "dark", 0.95)
 
     # ---- decals
-    u_side = np.where(y > 0, -x, x)                     # u runs to the viewer's right on each side
+    u_side = np.where(y > 0, -xr, xr)                   # u runs to the viewer's right on each side (real x)
     spon_out = ch & c.side(0.85) & (ay > 0.96) & (z < -1.8) & (z > -2.75)
     style.emblem(c, u_side - np.where(y > 0, -2.72, 2.72), z + 2.33, 0.25, spon_out & (x > 2.35) & (x < 3.15))
     word = "U.S. ARMY" if scheme == "army" else "USAF"
-    bside = ch & c.side(0.75) & (x < -3.3) & (x > -5.4) & (z > -1.95)
-    h = 0.20
+    bside = ch & c.side(0.75) & (x < -5.2) & (x > -6.3) & (z > -1.95)       # behind the stabilator
+    h = 0.16
     w = style.text_width(word, h)
-    style.text(c, u_side, z, word, np.where(y > 0, 3.55, -3.55 - w), -1.75, h, bside, colour=style.CREAM)
+    style.text(c, u_side, z, word, np.where(y > 0, 6.05, -6.05 - w), -1.66, h, bside, colour=style.CREAM)
     fin = ch & c.side(0.75) & (x < -5.9) & (z > -1.45) & (z < -0.5)
-    style.text(c, u_side, z, "09-05579", np.where(y > 0, 6.75, -6.75), -1.30, 0.09, fin,
+    style.text(c, u_side, z, "09-05579", np.where(y > 0, 8.05, -8.05), -1.30, 0.12, fin,
                colour=style.CREAM, align="center")
-    style.text(c, u_side, z, "AH-64E", np.where(y > 0, 6.75, -6.75), -1.10, 0.09, fin,
+    style.text(c, u_side, z, "AH-64E", np.where(y > 0, 8.05, -8.05), -1.05, 0.12, fin,
                colour=style.CREAM, align="center")
-    wt = ch & c.top(0.8) & (ay > 0.8) & (ay < 2.3) & (z < -1.85) & (z > -2.1)
+    wt = ch & c.top(0.8) & (ay > 0.8) & (ay < 2.85) & (z < -1.85) & (z > -2.1)
     for sgn in (1, -1):
         e = wt & (sgn * y > 0)
         style.no_step(c, sgn * y, x, 1.05 if sgn > 0 else -2.10, -0.05, 0.09, e)
@@ -95,9 +104,9 @@ def detail(c: Canvas, scheme="army"):
     style.small_star(c, u_side - np.where(y > 0, 0.55, -0.55), z + 1.22, 0.20, nac_s, colour=style.WHITE,
                      ring=style.BLACK_INK)
     nose = ch & c.top(0.6) & (x > 4.15) & (x < 4.7)
-    style.chevron(c, y, x - 4.42, 0.20, nose, colour=style.BLACK_INK)
-    tw = ch & (c.paint == BODY) & c.side(0.7) & (x < -5.6) & (x > -6.3) & (z < -1.75) & (z > -2.0)
-    style.hazard(c, x + 5.95, z + 1.87, 0.25, 0.10, tw)
+    style.chevron(c, y, xr - 4.76, 0.20, nose, colour=style.BLACK_INK)
+    tw = ch & (c.paint == BODY) & c.side(0.7) & (xr < -7.0) & (xr > -7.6) & (z < -1.72) & (z > -2.0)
+    style.hazard(c, xr + 7.30, z + 1.85, 0.25, 0.10, tw)
 
 
 def extra(c, col, s):
@@ -111,7 +120,7 @@ def extra(c, col, s):
     tr = g["tr"]
     r_tail = np.hypot(x - tr[0], z - tr[2])
     tip = (bl & (c.obj == OBJ_BLADES) & (r_main > g["r_rot"] - 0.42)) | \
-          (bl & (c.obj == OBJ_TROTOR) & (r_tail > 1.32))
+          (bl & (c.obj == OBJ_TROTOR) & (r_tail > g["tr_r"] - 0.18))
     col = np.where(tip[..., None], np.array(style.YELLOW, np.float32) * (0.45 + 0.65 * sh), col)
     hf = c.cov & (c.paint == TARP) & (c.obj == OBJ_CHASSIS)
     band = hf & (np.abs(x - 0.55) < 0.05)
