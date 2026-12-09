@@ -4,7 +4,7 @@
 Painted detail: frame seams and rivet rows on the cabin, cockpit glazing with dark frames, cabin windows, the sliding
 door and the emergency exit, the fairing's panels, vents and the exhaust soot, the sponsons' panels and fuel caps, the
 boom's seams. Decals (generic, our own): a red star with a yellow ring and red bars with yellow edges on the rear
-cabin sides and on the bomb wings, a white nose number "07", a white serial "21807" on the tail section, a yellow
+cabin sides and on the bomb wings, a white nose number "07", a white fictional serial "G-2180" (letter prefix: cannot be a real one) on the tail section, a yellow
 band round the boom, a yellow rescue arrow, hazard stripes on the fairing's intake front and the tail bumper, NO STEP
 on the cockpit roof and the stabiliser, FUEL on the sponsons; rotor blades dark grey with yellow / white tips, the tail
 rotor's blades red / white; the napalm canisters with a red band; the speaker horns' mouths black.
@@ -132,7 +132,7 @@ def detail(c: Canvas):
     style.text(c, u_side, z, "07", np.where(y > 0, -xn, xn), 1.22, 0.50, nose_side, colour=style.WHITE,
                align="center")
     ser_side = ch & c.side(0.6) & (x < -6.0) & (x > -8.15) & (z > 2.4)
-    style.text(c, u_side, z, "21807", np.where(y > 0, 7.05, -7.05), 2.66, 0.20, ser_side, colour=style.WHITE,
+    style.text(c, u_side, z, "G-2180", np.where(y > 0, 7.05, -7.05), 2.66, 0.20, ser_side, colour=style.WHITE,
                align="center")
     style.arrow(c, u_side - np.where(y > 0, -0.65, 0.65), z - 2.65, 0.30, cab_side & (np.abs(x - 0.65) < 0.25)
                 & (np.abs(z - 2.65) < 0.2), colour=style.YELLOW)

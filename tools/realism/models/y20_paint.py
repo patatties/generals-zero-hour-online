@@ -7,7 +7,7 @@ ramp (plain underside: only its outline; ribs and a hazard edge on the inside), 
 deck glazing, wing slats, flaps and ailerons, cowling rings, fan blades with a white spinner mark (the fans turn),
 the rudder and elevators, rivet rows. Decals (generic, our own; no real insignia, serials or characters): a red star
 with a yellow rim flanked by red bars with yellow edges on the rear fuselage sides and on both wings (top and
-bottom), a red nose number "781", a red fin band with a white 5-digit serial "51804", red intake bands, a rescue
+bottom), a red nose number "781", a red fin band with a white fictional serial "G-5180" (letter prefix: cannot be a real one), red intake bands, a rescue
 arrow at the crew door, NO STEP / walkway lines on the wings, vents on the sponsons, exhaust soot on the flaps.
 
     python y20_paint.py <bake.npz> <outdir> [variants]      (paints from saved bakes, for tuning; needs Pillow)
@@ -151,7 +151,7 @@ def detail(c: Canvas):
     style.stripe(c, band, style.RED)
     style.stripe(c, fface & ((np.abs(z - 8.3) < 0.07) | (np.abs(z - 10.35) < 0.07)), style.YELLOW)
     fx = np.where(c.ny > 0, 1.0, -1.0) * (fle + 0.42 * fch)
-    style.text(c, u_side, z, "51804", fx, 8.9, 0.85, band, colour=style.WHITE, align="center")
+    style.text(c, u_side, z, "G-5180", fx, 8.9, 0.85, band, colour=style.WHITE, align="center")
 
     # ---- fuselage decals: star and bars on the rear sides, the nose number, a small stencil
     star_and_bars(c, u_side - np.sign(c.ny) * 37.6, z - 3.75, 0.8, fside & (s > 34.5) & (s < 40.7) & (np.abs(z - 3.75) < 1.2))

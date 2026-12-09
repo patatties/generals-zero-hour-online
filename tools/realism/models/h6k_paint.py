@@ -7,7 +7,7 @@ longitudinal panel lines, the flight-deck glazing with frames, the crew hatch, t
 covers it, an outline and hinge line round it), intake lips and cowling rings, wing slats, flaps and ailerons, the
 gear pods' doors, rudder and elevators, rivet rows. Decals (generic, our own; no real insignia, serials or
 characters): a red star with a yellow rim flanked by red bars with yellow edges on the rear fuselage sides and on
-both wings (top and bottom), a red nose number "207", a red fin band with a white made-up serial "40917" and yellow
+both wings (top and bottom), a red nose number "207", a red fin band with a white fictional serial "G-4091" (letter prefix: cannot be a real one) and yellow
 edge lines, red intake bands with hazard chevrons, a red/yellow ejection triangle under the canopy, a rescue arrow,
 NO STEP and walkway lines, vents on the nacelles, exhaust soot behind the nozzles. The cruise missiles: light grey
 with a dark-grey radome nose, a yellow band and a red tail band.
@@ -171,7 +171,7 @@ def detail(c: Canvas):
     style.stripe(c, fface & ((np.abs(z - 4.8) < 0.07) | (np.abs(z - 6.4) < 0.07)), style.YELLOW)
     zc = 5.6
     fx = np.where(c.ny > 0, 1.0, -1.0) * (fs + (zc - fz0) * fk + 0.40 * (fc + (ftc - fc) * (zc - fz0) / (ftop - fz0)))
-    style.text(c, u_side, z, "40917", fx, 5.18, 0.85, band, colour=style.WHITE, align="center")
+    style.text(c, u_side, z, "G-4091", fx, 5.18, 0.85, band, colour=style.WHITE, align="center")
 
     # ---- fuselage decals: star and bars on the rear sides, the nose number, stencils
     star_and_bars(c, u_side - np.sign(c.ny) * 26.8, z - 2.5, 0.62, fside & (s > 24.5) & (s < 29.2) & (np.abs(z - 2.5) < 0.9))

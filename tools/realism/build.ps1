@@ -351,7 +351,7 @@ $allUnits = [ordered]@{
         # OBJECT:MIG is also the DisplayName of ChinaJetMIGNapalmStriker (the same MiG, model NVMig) and of a few
         # CINE_U06 cinematic props whose names never show: rename it anyway
         Labels  = @{ 'OBJECT:MIG' = 'J-10C Vigorous Dragon' }
-        Cameo   = @{ Name = 'J10C'; Kind = 'air'; Pitch = 9; Bank = 40; Fill = 0.9 }   # 0.9: the long nose stays in the frame
+        Cameo   = @{ Name = 'J10C'; Kind = 'air'; Pitch = 9; Bank = 40; Fill = 0.85; X = -0.07 }   # the long nose clear of the frame's right edge
         Extract = @('art\w3d\nvmig')     # NVMig* and NVMigN*
         # _d: REALLYDAMAGED / RUBBLE; _d1: hulk ChinaJetMIGHulk; _d2-_d4: debris (OCL_MIGDeathInitial / HitGround);
         # nvmign(_d): Nuke_ChinaJetMIG (same bones, its own paint). NVMig_D1B is commented out in the INI
