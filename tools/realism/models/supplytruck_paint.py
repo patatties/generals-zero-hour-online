@@ -18,13 +18,14 @@ Input: the baked maps and GEO from supplytruck.py. Output: HxWx3 float images, t
 import math
 import numpy as np
 
+import china_style
 import style
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 # object order of the bake (supplytruck.py)
 OBJ_CHASSIS, OBJ_WHEEL, OBJ_CARGO, OBJ_HC01, OBJ_HC02 = range(5)
-SCHEME = "pla_green"
+SCHEME = "pla_ea"               # china_style (compose sets it)
 NUMBER, CODE = "306", "2-14"
 G_STEP_L, G_STEP_R, G_BUMPER, G_TANK, G_TOOLBOX = 14, 15, 16, 17, 18
 G_STACK_L, G_STACK_R = 3, 4
@@ -119,6 +120,7 @@ def detail(c: Canvas):
     c.seam(r - (tr - 0.09), wall, w=0.012, k=0.45)
     c.fill(wall & (np.abs(_periodic(phi * (tr - 0.04), 0.12)) < 0.018) & (r > tr - 0.07), "dark", 0.35)
     rim = wo & (c.paint == BODY) & c.side(0.8) & (t > 0)
+    china_style.wheels(c, rim, r, g["rim_r"])
     c.seam(r - (g["rim_r"] - 0.02), rim, w=0.016, k=0.65)
     c.seam(r - 0.25, rim, w=0.012, k=0.55)
     a10 = ((phi / (2 * math.pi) * 10) % 1.0 - 0.5) * (2 * math.pi / 10) * 0.20
@@ -158,7 +160,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)])
+    return china_style.compose(c, variant)
 
 
 if __name__ == "__main__":

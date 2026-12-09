@@ -14,6 +14,7 @@ Input: the baked maps and GEO from dragon.py. Output: HxWx3 float images, top ro
 import math
 import numpy as np
 
+import china_style
 import style
 from style import Canvas, _nearest, _periodic
 
@@ -21,7 +22,7 @@ BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 # object order of the bake (dragon.py)
 (OBJ_CHASSIS, OBJ_WHEELS_L, OBJ_WHEELS_R, OBJ_FUEL, OBJ_TURRET, OBJ_GUN, OBJ_HC01, OBJ_HC02, OBJ_HC03) = range(9)
 GROUND = 0.0
-SCHEME = "pla_green"
+SCHEME = "pla_ea"               # china_style (compose sets it)
 NUMBER = "317"
 CODE = "2-14"
 G_VANE, G_BOTTLES = 9, 23
@@ -149,6 +150,7 @@ def detail(c: Canvas):
         best = np.where(sel, d, best); rad = np.where(sel, wr, rad)
         ux = np.where(sel, x - wx, ux); uz = np.where(sel, z - wz, uz)
     disc = wo & (best < rad - 0.04) & (c.paint == BODY)
+    china_style.wheels(c, disc, best, rad)
     c.seam(best - (rad - 0.075), disc, w=0.012, k=0.7)
     ang = np.arctan2(uz, ux)
     rb = rad * 0.42
@@ -165,7 +167,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)])
+    return china_style.compose(c, variant)
 
 
 if __name__ == "__main__":

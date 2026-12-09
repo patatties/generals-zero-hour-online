@@ -14,6 +14,7 @@ Input: the baked maps and GEO from inferno.py. Output: HxWx3 float images, top r
 import math
 import numpy as np
 
+import china_style
 import style
 from style import Canvas, _nearest, _periodic
 
@@ -26,7 +27,7 @@ CODE = "3-07"
 G_SKIRT_L, G_SKIRT_R = (10, 11, 12, 13), (20, 21, 22, 23)
 G_BOX_L, G_BOX_R = 30, 31
 G_LOCK = 45
-CAMO = [0.25, 0.10]            # shares of pla_sand and pla_brown blotches
+BLOTCH = 0.22                  # share of darker green blotches (china_style; EA's China guns have no sand/brown)
 
 
 def detail(c: Canvas):
@@ -136,6 +137,7 @@ def detail(c: Canvas):
         ux = np.where(sel, x - wx, ux)
         uz = np.where(sel, z - wz, uz)
     disc = wo & (best < rad - 0.06) & (c.paint == BODY)
+    china_style.wheels(c, disc, best, rad)
     c.seam(best - (rad - 0.10), disc, w=0.012, k=0.7)
     ang = np.arctan2(uz, ux)
     rb = rad * 0.45
@@ -152,8 +154,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    wg, ws, wb = style.camo_weights(c, CAMO)
-    return style.compose(c, variant, layers=[("pla_green", wg), ("pla_sand", ws), ("pla_brown", wb)])
+    return china_style.compose(c, variant, blotch=BLOTCH)
 
 
 if __name__ == "__main__":
