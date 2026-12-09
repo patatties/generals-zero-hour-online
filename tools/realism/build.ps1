@@ -50,7 +50,7 @@ foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not fou
 # button, science; the description stays). Cameo: how cameo.py renders its build button and selection portrait from
 # the new model (Name: texture RM_Cameo_<Name>; Kind ground|air, Yaw, Pitch, Lens, Fill, X, Y, Bank, Climb, Sun, Team:
 # see cameo.py). Optional: Templates (more object templates than those drawing with Models), Labels (@{ label = text
-# or $null }). Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
+# or $null }), Images (images to replace although another button uses them too). Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
 # <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big / W3DZH.big (bones
 # only). Models: every file that must keep the original's bones. Renders: <name> = models, one render.py run each.
 $allUnits = [ordered]@{
@@ -138,6 +138,7 @@ $allUnits = [ordered]@{
     battlemaster = @{   # ZTZ-96B, on the Battlemaster (NVBtMstrNG: the Nuke general's Battlemaster)
         Script  = 'models\battlemaster.py'
         RealName = 'Type 96B'
+        Images  = @('SNBattlemaster')   # the Tank general's Battlemaster Training and paradrop buttons show it too
         Templates = @('CINE_ChinaTankBattleMaster')   # the cinematic Battlemaster (CINE_BttlMstr model) shares the name and images
         Cameo   = @{ Name = 'Type96B'; Kind = 'ground'; Yaw = 42 }   # gun to the left, as EA's Battlemaster; NVBtMstrNG gets RM_Cameo_Type96BNG
         Extract = @('art\w3d\nvbtmstr')
@@ -147,6 +148,7 @@ $allUnits = [ordered]@{
     overlord = @{       # ZTZ-99A, on the Overlord, with its three add-ons (gattling, propaganda tower, bunker on FIREPOINT01)
         Script  = 'models\overlord.py'
         RealName = 'Type 99A'
+        Images  = @('SNOverlord')   # the Tank general's Overlord Training button shows it too
         Labels  = @{ 'OBJECT:Overlord' = 'Type 99A' }   # EA's Dragon hulk (ChinaTankDragonDeadHull) carries the Overlord's name too
         Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -42 }  # guns to the right, as EA's Overlord (no add-on)
         Extract = @('art\w3d\nvovrlrd')
@@ -167,6 +169,7 @@ $allUnits = [ordered]@{
     gattlingtank = @{   # PGZ-09 SPAAG, on the Gattling tank (_d4 is unused)
         Script  = 'models\gattlingtank.py'
         RealName = 'PGZ-09 SPAAG'
+        Images  = @('SNGatlingTank')   # the Tank general's Gattling Tank Training button shows it too
         Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -42 }    # front to the right, as EA's Gattling tank
         Extract = @('art\w3d\nvgatttank')
         Models  = @('nvgatttank', 'nvgatttank_d', 'nvgatttank_d1', 'nvgatttank_d2', 'nvgatttank_d3')
@@ -192,6 +195,7 @@ $allUnits = [ordered]@{
     nukecannon = @{     # 2S7 Pion-style 203 mm gun in PLA paint, on the Nuke cannon (the PLA has no 203 mm SP gun)
         Script  = 'models\nukecannon.py'
         RealName = '2S7 Pion'
+        Images  = @('SNNukeCannon')   # the Nuke Cannon science button shows it too
         Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = 42; Hide = 'TURRET01' }  # travel look (the INI default hides TURRET01)
         Extract = @('art\w3d\nvnukecn')
         # the NG files (Nuke general) are unused; nvnukecn_b is the Strategy Center's artillery shell (stays EA's)
@@ -309,7 +313,7 @@ $table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
     $cam = [ordered]@{}
     if ($e.Cameo) { foreach ($k in $e.Cameo.Keys) { $cam[$k.Substring(0, 1).ToLowerInvariant() + $k.Substring(1)] = $e.Cameo[$k] } }
     [ordered]@{ key = $_; models = @($e.Models); realName = $e.RealName; templates = @($e.Templates | Where-Object { $_ })
-        labels = $(if ($e.Labels) { $e.Labels } else { @{} }); cameo = $cam }
+        labels = $(if ($e.Labels) { $e.Labels } else { @{} }); images = @($e.Images | Where-Object { $_ }); cameo = $cam }
 })
 [IO.File]::WriteAllText($unitJson, (ConvertTo-Json -InputObject $table -Depth 6), (New-Object Text.UTF8Encoding $false))
 & $python -I (Join-Path $here 'realunits.py') $unitJson (Join-Path $SteamDir 'INIZH.big') $ru
