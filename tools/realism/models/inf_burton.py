@@ -18,7 +18,7 @@ def build(sk, rig):
     kit.cap(sk, info, mat=MAT_CLOTH, style="ball")
     kit.headset(sk, info)
     kit.hair(sk, info, "beard")
-    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=3, radio=True)
+    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=3, radio=True)
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR, holster=True)
     kit.shoulder_patch(sk, body, rig, "l", mat=MAT_TEAM2)
     kit.prop_box(sk, rig, "BONE_BOMBPACK", (-0.7, -0.9, 0.0), (0.7, 1.0, 0.9), MAT_GEAR, grow=1.5)

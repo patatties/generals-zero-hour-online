@@ -17,7 +17,7 @@ def build(sk, rig):
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.hair(sk, info, "ponytail")
     kit.headset(sk, info)
-    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=2, radio=True)
+    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=True)
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR, holster=True, ifak=False)
     kit.rugged_laptop(sk, rig, "BONE_CASE", "BONE_CASELID", (-2.9, -1.6, -0.7), (2.9, 1.6, 0.4),
                       (-3.1, 0.0, 0.0), (2.8, 3.2, 0.0), mat=MAT_BLACK)

@@ -16,7 +16,7 @@ def build(sk, rig):
     body = so.Body(rig, bulk=0.98)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.cap(sk, info, mat=MAT_UNIFORM, style="boonie")
-    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=2, radio=True, kind="vest")
+    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=True, kind="vest")
     kit.ghillie_veil(sk, body, info, mat=MAT_CLOTH)
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR)
     kit.knee_pads(sk, body, rig, mat=MAT_PAD)

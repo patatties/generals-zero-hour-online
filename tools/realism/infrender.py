@@ -1,6 +1,6 @@
 """Renders infantry skins (EA's or ours) posed by an animation frame, as the game would place them, with the
-team colour put in the way the engine does it for ZHCA textures (colour = a * team + (1 - a) * paint, where
-a = 1 - texture alpha). Cycles on the CPU.
+team colour put in the way the engine does it for ZHCA textures (W3DAssetManager.cpp, DO_HUE_SHIFT: a texel with
+alpha below 255 takes the team's hue, its saturation times the team's, its own value). Cycles on the CPU.
 
     blender -b --factory-startup --python infrender.py -- <out prefix> <model> [<model> ...]
             [--tex <dir>;<dir>...] [--team 0.85,0.12,0.10] [--views front34,side,rear34,front]
@@ -32,6 +32,8 @@ while i < len(argv):
         models.append(argv[i])
         i += 1
 team = tuple(float(v) for v in opts.get("team", "0.85,0.12,0.10").split(","))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "models"))
+from infantry_paint import house_colour  # noqa: E402
 w, h = (int(v) for v in opts.get("size", "512x640").split("x"))
 samples = int(opts.get("samples", "24"))
 texdirs = [d for d in opts.get("tex", "").split(";") if d]
@@ -105,17 +107,15 @@ def material(texname):
         tn.image = img
         tn.interpolation = "Linear"
         col = tn.outputs["Color"]
-        if texname.lower().startswith("zhc"):
-            mix = nt.nodes.new("ShaderNodeMix")
-            mix.data_type = "RGBA"
-            inv = nt.nodes.new("ShaderNodeMath")
-            inv.operation = "SUBTRACT"
-            inv.inputs[0].default_value = 1.0
-            nt.links.new(tn.outputs["Alpha"], inv.inputs[1])
-            nt.links.new(inv.outputs[0], mix.inputs["Factor"])
-            nt.links.new(col, mix.inputs[6])
-            mix.inputs[7].default_value = (*team, 1)
-            col = mix.outputs[2]
+        if texname.lower().startswith("zhc"):     # the engine's house colour, on the texels (see house_colour)
+            import numpy as np
+            px = np.array(img.pixels[:], np.float32).reshape(-1, 4)
+            px[:, :3] = house_colour(px, team)
+            px[:, 3] = 1.0
+            img2 = bpy.data.images.new(texname + "_team", img.size[0], img.size[1], alpha=False)
+            img2.colorspace_settings.name = img.colorspace_settings.name
+            img2.pixels[:] = px.ravel()
+            tn.image = img2
         nt.links.new(col, bsdf.inputs["Base Color"])
     else:
         print("texture not found:", texname, flush=True)

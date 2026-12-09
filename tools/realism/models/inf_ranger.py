@@ -27,7 +27,7 @@ def build(sk, rig):
     kit.helmet(sk, info, "ach", mat=MAT_HELMET)
     kit.headset(sk, info)
     kit.eyepro(sk, info)
-    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=3, radio=True)
+    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=3, radio=True)
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR)
     kit.assault_pack(sk, body, info, mat=MAT_GEAR, size=0.85)
     kit.knee_pads(sk, body, rig, mat=MAT_PAD)

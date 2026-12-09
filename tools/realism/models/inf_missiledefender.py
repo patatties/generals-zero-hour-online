@@ -17,7 +17,7 @@ def build(sk, rig):
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.helmet(sk, info, "ach", mat=MAT_HELMET)
     kit.headset(sk, info)
-    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=2, radio=False)
+    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=False)
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR)
     kit.knee_pads(sk, body, rig, mat=MAT_PAD)
     kit.shoulder_patch(sk, body, rig, "l", mat=MAT_TEAM2)

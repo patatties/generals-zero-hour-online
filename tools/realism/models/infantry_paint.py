@@ -162,14 +162,16 @@ def paint(maps, palette, geo):
     col = lum + (col - lum) * 1.18
     col = np.clip(col, 0, 1) ** 1.05
 
-    # team colour: out = a * team + (1 - a) * P; P is the shaded grey of the part, a follows the light
+    # team colour. The engine does not blend it in: it hue-shifts the texel (W3DAssetManager.cpp, DO_HUE_SHIFT): the
+    # team's hue, saturation = texel's x team's, the texel's own value. So the team parts are painted as EA does,
+    # a saturated red whose value carries the light; any alpha below 255 switches the shift on.
     alpha = np.ones((h, w), np.float32)
     if team.any():
         s = np.clip(shade / 1.15, 0, 1)
-        a = np.clip(0.50 + 0.47 * s + 0.15 * hi, 0.45, 0.97)
-        grey = np.clip(0.55 * s + hi, 0, 1)
-        col[team] = grey[team][:, None]
-        alpha[team] = 1.0 - a[team]
+        v = np.clip(0.30 + 0.62 * s + hi, 0, 1)
+        sat = 0.80
+        col[team] = (v[team][:, None] * np.array([1.0, 1 - sat, 1 - sat], np.float32))
+        alpha[team] = 0.1
     col[~cov] = col[cov].mean(0) if cov.any() else 0.5
     return np.concatenate([col, alpha[..., None]], -1).astype(np.float32)
 
@@ -192,5 +194,35 @@ def write_tga(path, rgba):
 
 def team_preview(rgba, team_rgb):
     """What the engine makes of the texture for one team colour (for the preview sheets)."""
-    a = (1 - rgba[..., 3])[..., None]
-    return rgba[..., :3] * (1 - a) + np.asarray(team_rgb, np.float32) * a
+    return house_colour(rgba, team_rgb)
+
+
+def house_colour(rgba, team_rgb):
+    """The engine's ZHCA house colour (W3DAssetManager.cpp, DO_HUE_SHIFT): every texel with alpha below 255 takes
+    the team's hue, its saturation times the team's, and keeps its own value. rgba: float 0..1 (sRGB values)."""
+    rgba = np.asarray(rgba, np.float32)
+    rgb = rgba[..., :3].copy()
+    sel = rgba[..., 3] < 254.5 / 255
+    t = np.asarray(team_rgb, np.float32)
+    tmax, tmin = t.max(), t.min()
+    th = _hue(t[None])[0]
+    ts = (tmax - tmin) / tmax if tmax > 0 else 0.0
+    p = rgb[sel]
+    v = p.max(-1)
+    s = np.where(v > 0, (v - p.min(-1)) / np.maximum(v, 1e-6), 0) * ts
+    h6 = th * 6.0
+    i = np.floor(h6) % 6
+    f = h6 - np.floor(h6)
+    pp, q, tt = v * (1 - s), v * (1 - s * f), v * (1 - s * (1 - f))
+    out = np.stack([np.choose(i.astype(int) * np.ones_like(v, int), c) for c in
+                    ((v, q, pp, pp, tt, v), (tt, v, v, q, pp, pp), (pp, pp, tt, v, v, q))], -1)
+    rgb[sel] = out
+    return rgb
+
+
+def _hue(c):
+    mx, mn = c.max(-1), c.min(-1)
+    d = np.maximum(mx - mn, 1e-6)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) / 6.0
+    return np.where(mx - mn > 1e-6, h, 0.0)

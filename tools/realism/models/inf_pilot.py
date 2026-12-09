@@ -16,7 +16,7 @@ def build(sk, rig):
     body = so.Body(rig, bulk=0.97)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.flight_helmet(sk, info, mat=MAT_HELMET, visor=MAT_TEAM2)
-    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=2, radio=False, kind="vest")
+    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=False, kind="vest")
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR, ifak=False)
     kit.handheld_radio(sk, rig, "BONE_RDO", (-0.5, -0.2, -1.1), (0.5, 0.4, 1.5))
     return info
