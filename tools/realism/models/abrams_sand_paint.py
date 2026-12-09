@@ -13,6 +13,7 @@ Input: the baked maps and GEO from abrams.py. Output: HxWx3 float images, top ro
 import numpy as np
 
 import style
+import weather
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -29,6 +30,8 @@ SCHEME = style.scheme(
 # crew and stowage colours (multiplied with the light like the other paint classes)
 GROUP_RGB = {G_UNIFORM: (0.36, 0.37, 0.25), G_SKIN: (0.78, 0.58, 0.44), G_HELMET: (0.30, 0.32, 0.22),
              G_TARP: (0.40, 0.39, 0.25), G_KHAKI: (0.58, 0.51, 0.35), G_GREEN: (0.33, 0.37, 0.23)}
+# the weathering standard (weather.py), with desert dirt: dust and dried earth a warm brown, darker than the paint
+WEATHER = weather.Weather(dust_rgb=(0.58, 0.48, 0.34), grime_rgb=(0.22, 0.17, 0.11), fade=0.5)
 CODE = "1-35AR"
 NUMBER = "A12"
 
@@ -165,7 +168,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged'."""
     c = Canvas(maps, geo)
     detail(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)], body_paints=(BODY,), extra=_extra)
+    return style.compose(c, variant, layers=[(SCHEME, None)], body_paints=(BODY,), extra=_extra, weather=WEATHER)
 
 
 if __name__ == "__main__":
