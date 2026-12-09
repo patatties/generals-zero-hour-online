@@ -127,6 +127,15 @@ class Rig:
         m = Matrix((x, y, z)).transposed().to_4x4()     # columns: weapon axes in the bone's space
         return Matrix.Translation(Vector(t)) @ Quaternion(_wxyz(q)).to_matrix().to_4x4() @ m
 
+    def frame(self, name):
+        """Bind-pose matrix of a bone by name (a prop's bone: BONE_CASE, BONE_PACK ...): its local space, in
+        game units, to model space. Props are built in that frame, so they sit where EA's sat."""
+        i = self.find(name)
+        if i is None:
+            raise KeyError(f"{self.hier}: no bone {name}")
+        t, q = self.bind[i]
+        return Matrix.Translation(Vector(t)) @ Quaternion(_wxyz(q)).to_matrix().to_4x4()
+
     def muzzle_dist(self):
         return (Vector(self.bind[self.b["muzzle"]][0]) - Vector(self.bind[self.b["gun"]][0])).length
 
@@ -275,7 +284,14 @@ def chain_of(rig, ctx):
 def bone_of(rig, ctx, p):
     if ctx[0] == "bone":
         k = ctx[1]
-        return k if isinstance(k, int) else rig.b[k]
+        if isinstance(k, int):
+            return k
+        if k in rig.b:
+            return rig.b[k]
+        i = rig.find(k, k.replace("_", "-"), k.replace("-", "_"))     # a prop bone by name
+        if i is None:
+            raise KeyError(f"{rig.hier}: no bone {k}")
+        return i
     return nearest_bone(Vector(p), chain_of(rig, ctx))
 
 

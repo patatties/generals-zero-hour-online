@@ -42,11 +42,16 @@ def args():
 def find(dirname, name):
     """A file of EA's in the extracted tree (any case, any sub folder)."""
     want = name.lower()
+    hits = []
     for root, _, files in os.walk(dirname):
         for f in files:
             if f.lower() == want:
-                return os.path.join(root, f)
-    raise FileNotFoundError(f"{name} not in {dirname}")
+                hits.append(os.path.join(root, f))
+    if not hits:
+        raise FileNotFoundError(f"{name} not in {dirname}")
+    # Zero Hour's own archives (W3DZH.big: a folder named zh / W3DZH) override Generals' (W3D.big)
+    hits.sort(key=lambda p: 0 if any(part.lower() in ("zh", "w3dzh", "textureszh") for part in p.replace("\\", "/").split("/")) else 1)
+    return hits[0]
 
 
 # relative texel density per material: EA spends its few pixels on the face and the team-coloured parts
