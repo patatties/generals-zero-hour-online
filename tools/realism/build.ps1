@@ -72,14 +72,14 @@ $allUnits = [ordered]@{
         RealName = 'Leopard 2A6'
         Cameo   = @{ Name = 'Leopard2'; Kind = 'ground'; Yaw = 42 }   # gun to the left, as EA's Crusader
     }
-    f16 = @{
+    f16 = @{     # F-16C Fighting Falcon, on the Stealth fighter (until the jet swap it stood on the Aurora)
         Script  = 'models\f16.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
-        Extract = @('art\w3d\avaurora')
-        Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')
-        Renders = [ordered]@{ f16 = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw') }
         RealName = 'F-16C Fighting Falcon'
-        Cameo   = @{ Name = 'F16'; Kind = 'air'; Pitch = 9; Bank = 40 }     # AVAuroraSW (Superweapon general) gets RM_Cameo_F16SW
+        Cameo   = @{ Name = 'F16'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\avstealth')
+        Models  = @('avstealth', 'avstealth_d', 'avstealth_d1')   # _d2-_d4 are used by nothing; _m is the missile (stays EA's)
+        Renders = [ordered]@{ f16 = @('avstealth'); f16_damaged = @('avstealth_d', 'avstealth_d1') }
     }
     hmmwv = @{   # HMMWV M1151 (with the TOW upgrade parts), on the Humvee
         Script  = 'models\hmmwv.py'
@@ -149,14 +149,15 @@ $allUnits = [ordered]@{
         Models  = @('avraptor', 'avraptor_d', 'avraptor_d1', 'avraptor_d1b', 'avraptor_d2', 'avraptor_d3', 'avraptor_d4', 'avraptorag', 'avraptorag_d')
         Renders = [ordered]@{ f22 = @('avraptor', 'avraptorag'); f22_damaged = @('avraptor_d', 'avraptor_d1b', 'avraptor_d1') }
     }
-    f35 = @{     # F-35A Lightning II, on the Stealth fighter
+    f35 = @{     # F-35A Lightning II, on the Aurora and the Superweapon general's Alpha Aurora (until the jet swap it
+                 # stood on the Stealth fighter)
         Script  = 'models\f35.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'F-35A Lightning II'
-        Cameo   = @{ Name = 'F35'; Kind = 'air'; Pitch = 20; Bank = 35; Fill = 0.78 }
-        Extract = @('art\w3d\avstealth')
-        Models  = @('avstealth', 'avstealth_d', 'avstealth_d1')
-        Renders = [ordered]@{ f35 = @('avstealth'); f35_damaged = @('avstealth_d', 'avstealth_d1') }
+        Cameo   = @{ Name = 'F35'; Kind = 'air'; Pitch = 20; Bank = 35; Fill = 0.78 }   # AVAuroraSW (Superweapon general) gets RM_Cameo_F35SW
+        Extract = @('art\w3d\avaurora')
+        Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')   # AG and _d2-_d4 are used by nothing
+        Renders = [ordered]@{ f35 = @('avaurora', 'avaurorasw'); f35_damaged = @('avaurora_d', 'avaurora_d1', 'avaurorasw_d') }
     }
     apache = @{  # AH-64E Apache, on the Comanche
         Script  = 'models\apache.py'
