@@ -4,7 +4,9 @@
 
 <units.json>: build.ps1's table, one entry per unit: {"key": "abrams", "models": ["avpaladin", ...],
 "realName": "M1A2 Abrams", "templates": [...] (optional, added to the derived ones), "labels": {...} (optional,
-extra label -> text), "cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional)}}.
+extra label -> text), "images": [...] (optional, images to replace although other buttons use them too, e.g. a
+general's science button that shows this unit), "keepImages": true (optional: rename only, EA's pictures stay),
+"cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional)}}.
 
 Reads EA's INI (Object, CommandButton, Science) from INIZH.big, never copies it. A unit's object templates are those
 that draw with one of its models (first Model of the object, ObjectReskin included; not KindOf IGNORED_IN_GUI objects
@@ -179,6 +181,8 @@ def main(units_json, ini_big, out_dir):
                         mine = mine | {"science " + sname}
             if d.get("ButtonImage"):
                 imgs.setdefault(d["ButtonImage"], ("button", model))
+        if u.get("keepImages"):   # renamed only: its pictures are shared with another unit and stay EA's
+            imgs = {}
         for lab, text in (u.get("labels") or {}).items():
             if text is None:
                 labels.pop(lab, None)
@@ -191,8 +195,8 @@ def main(units_json, ini_big, out_dir):
                 errors.append(f"{key}: label {lab} is also used by {sorted(other)} (list it in labels to rename anyway, or null to keep)")
         for img in imgs:
             other = image_users.get(img.lower(), set()) - mine
-            if other:
-                errors.append(f"{key}: image {img} is also used by {sorted(other)}")
+            if other and img.lower() not in {i.lower() for i in (u.get("images") or [])}:
+                errors.append(f"{key}: image {img} is also used by {sorted(other)} (list it in images if those show this unit too)")
         for lab, why in labels.items():
             text = (u.get("labels") or {}).get(lab) or real
             if lab in names and names[lab] != text:

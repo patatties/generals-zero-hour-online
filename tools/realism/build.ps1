@@ -50,9 +50,11 @@ foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not fou
 # button, science; the description stays). Cameo: how cameo.py renders its build button and selection portrait from
 # the new model (Name: texture RM_Cameo_<Name>; Kind ground|air, Yaw, Pitch, Lens, Fill, X, Y, Bank, Climb, Sun, Team:
 # see cameo.py). Optional: Templates (more object templates than those drawing with Models), Labels (@{ label = text
-# or $null }). Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
+# or $null }), Images (images to replace although another button uses them too). Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
 # <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big / W3DZH.big (bones
 # only). Models: every file that must keep the original's bones. Renders: <name> = models, one render.py run each.
+# Kind = 'air': aircraft (the renders put the ground just under the model so the belly shows). KeepImages = $true: rename only
+# (the unit's pictures are shared with another unit and stay EA's).
 $allUnits = [ordered]@{
     abrams = @{     # M1A2 SEPv3 with Trophy, on the Paladin
         Script  = 'models\abrams.py'
@@ -72,6 +74,7 @@ $allUnits = [ordered]@{
     }
     f16 = @{
         Script  = 'models\f16.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         Extract = @('art\w3d\avaurora')
         Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')
         Renders = [ordered]@{ f16 = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw') }
@@ -136,7 +139,9 @@ $allUnits = [ordered]@{
     }
     f22 = @{     # F-22A Raptor, on the Raptor and the Airforce general's King Raptor
         Script  = 'models\f22.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'F-22A Raptor'
+        Images  = @('SACRaptor')   # the carrier's launch button (Command_AircraftCarrierFire) shows the Raptor too
         Templates = @('AmericaJetAircraftCarrierRaptor')   # the carrier's Raptor (model PSCarRapt) shares name and images
         Labels  = @{ 'OBJECT:Raptor' = 'F-22A Raptor' }      # also the DisplayName of AvalancheSound (an invisible sound object)
         Cameo   = @{ Name = 'F22'; Kind = 'air'; Pitch = 9; Bank = 40 }
@@ -146,6 +151,7 @@ $allUnits = [ordered]@{
     }
     f35 = @{     # F-35A Lightning II, on the Stealth fighter
         Script  = 'models\f35.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'F-35A Lightning II'
         Cameo   = @{ Name = 'F35'; Kind = 'air'; Pitch = 20; Bank = 35; Fill = 0.78 }
         Extract = @('art\w3d\avstealth')
@@ -154,6 +160,7 @@ $allUnits = [ordered]@{
     }
     apache = @{  # AH-64E Apache, on the Comanche
         Script  = 'models\apache.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'AH-64E Apache'
         # OBJECT:Comanche is also the name of the rotor debris objects (ComancheBlades, HelixBlades: never shown);
         # OBJECT:ComancheHull is shared with the Chinook's and Helix's hulls: keep it
@@ -165,6 +172,7 @@ $allUnits = [ordered]@{
     }
     ch47 = @{    # CH-47F Chinook, on the Chinook and the Combat Chinook
         Script  = 'models\ch47.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'CH-47F Chinook'
         Cameo   = @{ Name = 'CH47'; Kind = 'air'; Yaw = -35; Pitch = 14; Bank = 8; Climb = -4; Fill = 1.1 }
         Labels  = @{ 'OBJECT:ComancheHull' = $null }   # the hulk's name is shared with the Comanche and Helix hulks
@@ -174,7 +182,9 @@ $allUnits = [ordered]@{
     }
     a10 = @{     # A-10C Thunderbolt II, on the A-10 strike
         Script  = 'models\a10.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'A-10C Thunderbolt II'
+        Images  = @('SAWarthog')   # the A-10 strike level 3 science buttons (normal and AirF_) show it too
         Cameo   = @{ Name = 'A10'; Kind = 'air'; Pitch = 9; Bank = 40 }
         Extract = @('art\w3d\avwarthog')
         Models  = @('avwarthog', 'avwarthog_d', 'avwarthog_d1', 'avwarthog_d2', 'avwarthog_d3')
@@ -182,7 +192,12 @@ $allUnits = [ordered]@{
     }
     ac130 = @{   # AC-130J Ghostrider, on the Spectre gunship
         Script  = 'models\ac130.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'AC-130J Ghostrider'
+        # the general's power: its buttons, their shortcut and the science carry the name too (the power's picture
+        # SASpGunship belongs to buttons that build nothing, so it stays EA's)
+        Labels  = @{ 'CONTROLBAR:SpectreGunship' = 'AC-130J Ghostrider'; 'CONTROLBAR:SpectreGunshipFromShortcut' = 'AC-130J Ghostrider'
+                     'SCIENCE:USASpectreGunship1' = 'AC-130J Ghostrider' }
         Cameo   = @{ Name = 'AC130'; Kind = 'air'; Pitch = 9; Bank = 40 }
         Extract = @('art\w3d\avsgunship')
         Models  = @('avsgunship', 'avsgunship_d', 'avsgunship_d1', 'avsgunship_gun')   # _gun: the 30 mm (SpectreGunshipGattlingCannon); _ghow, _a, _d2-_d6 are used by nothing
@@ -191,13 +206,16 @@ $allUnits = [ordered]@{
     c17 = @{     # C-17 Globemaster III, on the cargo plane (no RealName / Cameo: no build button or portrait, and its
                  # label OBJECT:CargoPlane is shared with the China and GLA cargo planes, so realunits renames nothing)
         Script  = 'models\c17.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         Extract = @('art\w3d\avcargopln')
         Models  = @('avcargopln', 'avcargopln_d', 'avcargopln_d1', 'avcargopln_a2')   # _a2: the ramp (its own model and door animation); _d2-_d6 are used by nothing
         Renders = [ordered]@{ c17 = @('avcargopln', 'avcargopln_a2'); c17_damaged = @('avcargopln_d', 'avcargopln_d1') }
     }
     rq4 = @{     # RQ-4 Global Hawk, on the Spy drone
         Script  = 'models\rq4.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'RQ-4 Global Hawk'
+        KeepImages = $true          # SAScout / SAScout_L are the Scout Drone's pictures too: EA's stay, only the name changes
         # the model's CHASSIS bone is turned ~144 degrees and banked 15 (the orbit animation's base pose), so Yaw is
         # in the model's frame: 84 shows the drone's front left from above; Fill > 1 with a bigger ButtonFill loses it
         Cameo   = @{ Name = 'RQ4'; Kind = 'air'; Yaw = 84; Pitch = 25; Bank = 0; Climb = 0; Fill = 1.12; ButtonFill = 1.0 }
@@ -233,7 +251,9 @@ function Invoke-Blender([string[]]$a, [string]$log) {
     $p = Start-Process -FilePath $blender -ArgumentList $a -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     try { $p.PriorityClass = 'BelowNormal' } catch { }
     $p.WaitForExit()
-    if ($p.ExitCode) { Get-Content $log -Tail 30; Get-Content "$log.err" -Tail 30; throw "blender failed ($log)" }
+    # a Python error inside the script does not always end Blender with an error code: look for the traceback too
+    $tb = @(Select-String -Path $log, "$log.err" -Pattern '^Traceback \(most recent call last\)' -ErrorAction SilentlyContinue)
+    if ($p.ExitCode -or $tb) { Get-Content $log -Tail 30; Get-Content "$log.err" -Tail 30; throw "blender failed ($log)" }
 }
 
 $origW3d = Join-Path $orig 'Art\W3D'
@@ -271,7 +291,7 @@ $table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
     $cam = [ordered]@{}
     if ($e.Cameo) { foreach ($k in $e.Cameo.Keys) { $cam[$k.Substring(0, 1).ToLowerInvariant() + $k.Substring(1)] = $e.Cameo[$k] } }
     [ordered]@{ key = $_; models = @($e.Models); realName = $e.RealName; templates = @($e.Templates | Where-Object { $_ })
-        labels = $(if ($e.Labels) { $e.Labels } else { @{} }); cameo = $cam }
+        labels = $(if ($e.Labels) { $e.Labels } else { @{} }); images = @($e.Images | Where-Object { $_ }); keepImages = [bool]$e.KeepImages; cameo = $cam }
 })
 [IO.File]::WriteAllText($unitJson, (ConvertTo-Json -InputObject $table -Depth 6), (New-Object Text.UTF8Encoding $false))
 & $python -I (Join-Path $here 'realunits.py') $unitJson (Join-Path $SteamDir 'INIZH.big') $ru
@@ -318,7 +338,8 @@ if ($Render) {
         foreach ($r in $allUnits[$u].Renders.GetEnumerator()) {
             $files = @($r.Value | ForEach-Object { "`"$(Join-Path $gen "Art\W3D\$_.w3d")`"" })
             Invoke-Blender (@('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'render.py')`"", '--', "`"$addon`"",
-                "`"$(Join-Path $rd $r.Key)`"") + $files + @('--views', 'front34,side,rear34,top', '--samples', '48')) (Join-Path $Out "render-$($r.Key).log")
+                "`"$(Join-Path $rd $r.Key)`"") + $files + @('--views', 'front34,side,rear34,top', '--samples', '48') +
+                $(if ($allUnits[$u].Kind -eq 'air') { @('--ground', 'auto') } else { @() })) (Join-Path $Out "render-$($r.Key).log")
         }
     }
     "renders in $rd"
