@@ -21,11 +21,15 @@ vehicle) or desert far below (an aircraft). Everything is generated here: no pic
   sun       sun azimuth relative to the camera, degrees (default 60)
   sunHeight sun elevation (default 40)
   team      r,g,b the HOUSECOLOR meshes are multiplied with (default a light khaki)
-  hide      comma list of mesh names not drawn (sub-objects the INI shows only with an upgrade, e.g. TURRETUP01)
+  hide      comma list of mesh names not drawn (sub-objects the INI shows only with an upgrade, e.g. TURRETUP01). As
+            in the game (W3DModelDraw::doHideShowBoneSubObjs), hiding a mesh also hides the meshes on its bone's
+            descendant bones, but not other meshes on the same bone
+  extra     list of more models drawn with the unit at the same origin, e.g. ["nvloutpost_b"] (a second W3DModelDraw
+            of the same object: the Listening outpost's radar mast); they count for the framing too
 Output: <out dir>\\Art\\Textures\\<texture>.tga (512 x 256: portrait 240 x 192 at 0,0, button 120 x 96 at 256,0; the INI
 declares half that, see realunits.py) and <out dir>\\cameo-preview\\<texture>_{portrait,button}.png at game size.
 """
-import json, math, os, shutil, sys, tempfile
+import json, math, os, re, shutil, sys, tempfile
 import bpy
 import numpy as np
 from bpy_extras.object_utils import world_to_camera_view
@@ -72,6 +76,25 @@ def setup_scene():
     return sc
 
 
+def base_name(o):
+    """A mesh's W3D name: without the container prefix and Blender's .001 suffix for a second model's duplicates."""
+    return re.sub(r"\.\d{3}$", "", o.name.upper()).split(".")[-1]
+
+
+def hidden_meshes(objs, hide):
+    """The meshes Hide takes away: those named, and those on a descendant bone of a named mesh's bone (the engine
+    hides a sub-object with the bones under it)."""
+    named = [o for o in objs if o.type == "MESH" and base_name(o) in hide]
+    gone = set(named)
+    for o in named:
+        arm = o.parent
+        if not (arm and arm.type == "ARMATURE" and o.parent_type == "BONE" and o.parent_bone in arm.data.bones):
+            continue
+        below = {b.name for b in arm.data.bones[o.parent_bone].children_recursive}
+        gone |= {m for m in objs if m.type == "MESH" and m.parent == arm and m.parent_type == "BONE" and m.parent_bone in below}
+    return gone
+
+
 def import_model(path, team, hide=()):
     tmp = tempfile.mkdtemp(prefix="rm_cameo_")
     dst = os.path.join(tmp, os.path.basename(path))
@@ -81,11 +104,12 @@ def import_model(path, team, hide=()):
     before = set(bpy.data.objects)
     bpy.ops.import_mesh.westwood_w3d(filepath=dst)
     new = [o for o in bpy.data.objects if o not in before]
+    gone = hidden_meshes(new, hide)
     for o in new:
         if o.type != "MESH":
             continue
         name = o.name.upper()
-        if is_fx(name) or any(name.split(".")[-1] == h for h in hide):
+        if is_fx(name) or o in gone:
             o.hide_render = True
             continue
         img = None
@@ -228,10 +252,17 @@ def world(sc, kind, haze):
 
 
 def model_points(objs):
+    """The drawn meshes' vertices in world space, as rendered: the evaluated mesh (modifiers, skinning) through the
+    object's world matrix (its bone's rest transform for the importer's bone-parented meshes)."""
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
     pts = []
     for o in objs:
         if o.type == "MESH" and not o.hide_render:
-            pts += [o.matrix_world @ v.co for v in o.data.vertices]
+            ev = o.evaluated_get(dg)
+            me = ev.to_mesh()
+            pts += [ev.matrix_world @ v.co for v in me.vertices]
+            ev.to_mesh_clear()
     return pts
 
 
@@ -320,7 +351,13 @@ for job in jobs:
 
     sc = setup_scene()
     hide = [h.strip().upper() for h in str(c.get("hide", "")).split(",") if h.strip()]
+    tmps = []
     objs, tmp = import_model(os.path.join(w3d_dir, job["model"] + ".w3d"), team, hide)
+    extra = c.get("extra") or []
+    for m in ([extra] if isinstance(extra, str) else extra):
+        more, tmp2 = import_model(os.path.join(w3d_dir, m + ".w3d"), team, hide)
+        objs += more
+        tmps.append(tmp2)
     if kind == "air":
         # bank and climb: the imported objects that have no parent turn about the model's origin
         piv = bpy.data.objects.new("pivot", None)
@@ -384,4 +421,5 @@ for job in jobs:
     save_rgb(portrait, os.path.join(prev_out, job["texture"] + "_portrait2x.png"), "PNG")
     save_rgb(button, os.path.join(prev_out, job["texture"] + "_button2x.png"), "PNG")
     print("cameo", job["texture"], "from", job["model"], flush=True)
-    shutil.rmtree(tmp, ignore_errors=True)
+    for t in [tmp] + tmps:
+        shutil.rmtree(t, ignore_errors=True)

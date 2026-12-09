@@ -25,12 +25,24 @@ measured extent in game units (visible meshes, guns and blades included); EA L =
 | `ugv` | robotic combat vehicle (THeMIS-class) | 2.94 (tracks) x 2.49 x 1.40 | ~4.5 | 5.22 | 4.8 | -8 % | 19.1 x 11.8 | 25.3 | the tracks fill EA's track footprint at 4.8; 5.2 would overrun it |
 | `hmmwv` | HMMWV M1151 | 4.57 x 2.31 x 1.90 | 4.6 | 5.18 | 5.30 | +2 % | 27.2 x 15.1 | 25.4 | S from the TIRE bones' wheelbase (3.30 m) |
 | `m997` | M997 ambulance | 5.2 x 2.16 x 2.6 | 5.2 | 5.00 | 5.30 | +6 % | 29.2 x 16.5 | 27.1 | the HMMWV's wheel bones |
+| `battlemaster` | Type 96B | 6.9 (hull; 9.8 with gun) x 3.7 (skirts) x 2.32 (turret roof) | 6.9 | 4.59 | 4.5 | -2 % | 44.3 x 17.1 | 37.5 | gun axis on EA's muzzle bone (2.01 m up); the gun 0.6 m short of it; NG version the same |
+| `chinadozer` | GCZ-110-style engineering vehicle | 6.9 x 3.74 (blade; 3.40 hull) x 3.07 (cab roof) | 6.9 | 4.59 | 4.57 | 0 % | 39.5 x 17.1 | 39.7 | tread bones = the Type 96 track centres |
 | `mshorad` | M-SHORAD Stryker | 6.95 x 2.72 x ~3.3 | 7.0 | 4.57 | 4.6 | +1 % | 33.3 x 13.7 | 27.3 | |
 | `leonidas` | Stryker Leonidas HPM | 6.95 x 2.72 x 2.15 (roof) | 7.0 | 4.57 | 4.2 | -8 % | 29.9 x 12.0 | 28.7 | array top on EA's beam bone |
 | `himars` | M142 HIMARS | 7.0 x 2.4 x 3.2 | 7.0 | 4.57 | 4.57 | 0 % | 32.2 x 15.6 | 26.2 | was 3.5 (24.5 units) |
+| `dragon` | ZBD-04A with a flame projector | 7.25 x 3.3 x 1.85 (roof; ~3.9 projector top) | 7.25 | 4.52 | 4.5 | 0 % | 33.0 x 15.2 | 25.3 | narrower than EA's (21.8 wide): tread meshes on EA's bones drawn at the real track centres; nozzle on WEAPONA01, 0.6 m behind the bow |
+| `ecm` | ZBD-04 EW | 7.25 x 3.3 x 1.85 (roof; ~4.1 mast top) | 7.25 | 4.52 | 4.5 | 0 % | 33.0 x 15.2 | 27.5 | the Dragon's hull, 0.30 m further back; array face on WEAPONA01 |
+| `overlord` | Type 99A (comic twin-gun) | 7.3 (hull; 10.8 with guns) x 3.5 x 2.84 (turret roof) | 7.3 | 4.51 | 4.95 | +9.8 % | 53.4 x 19.6 | 56.0 | EA's gun and add-on bones are high (gun axis 2.54 m, add-on mount 3.03 m); guns on EA's barrel axes 1.47 m off centre |
+| `emperor` | Type 99A Command (twin-gun) | 7.3 (hull; 11.0 with guns) x 3.5 x 6.9 (beacon) | 7.3 | 4.51 | 4.95 | +9.8 % | 54.2 x 24.5 | 54.9 | the Overlord's hull; gun pods on EA's muzzle axes, beacon on EA's bone |
+| `gattlingtank` | PGZ-09 SPAAG | 7.3 x 3.3 x 3.32 (turret roof) | 7.3 | 4.51 | 4.5 | 0 % | 34.1 x 15.1 | 29.9 | twin 35 mm as a rotary twin on EA's one BARREL01 |
+| `inferno` | PLZ-05 | 7.3 (hull; 11.4 with gun) x 3.4 x 3.15 | 7.3 | 4.51 | 4.5 | 0 % | 51.4 x 17.7 | 49.1 | real-length L/52 gun on EA's muzzle bone |
 | `leopard2` | Leopard 2A6 (released) | 7.7 (hull; 11.0 with gun) x 3.75 x 3.0 | 7.7 | 4.44 | 4.15 | -7 % | 45.9 x 15.7 | 44.4 | muzzle on EA's bone |
+| `supplytruck` | Shaanxi SX2190-style 6x6 | 7.8 x 2.5 x 2.95 (cab roof) | 7.8 | 4.42 | 4.4 | -1 % | 35.1 x 14.7 | 34.5 | EA's tyre bones fit (wheelbase 3.71 + 1.38 m); tyres 0.27 m inboard of the bones; 11.6 wide over the body |
 | `abrams` | M1A2 SEPv3 Abrams (released) | 7.93 (hull; 9.77 with gun) x 3.66 x 2.44 | 7.9 | 4.41 | 4.8 | +9 % | 52.3 x 20.9 | 48.4 | |
+| `troopcrawler` | ZBL-08 8x8 | 8.0 x 3.04 x 2.18 (roof) | 8.0 | 4.39 | 4.6 | +5 % | 38.9 x 15.1 | 44.4 | S from the WHEEL bones (1.36 m tyres, wheelbase 5.61 m, real ~5.3); Assault 39.7 x 17.4 (EA's 47.1) |
+| `listeningoutpost` | ZBL-08 radar reconnaissance | 8.2 x 3.04 x 2.75 (module roof; ~5.7 radar up) | 8.0 | 4.39 | 4.39 | 0 % | 38.8 x 14.4 | 38.4 | axles 1 and 4 on the TIRE bones, wheelbase stretched 9 % (5.34 m); deployed mast module 25.3 wide over the outriggers |
 | `dozer` | armoured D9-class dozer | 8.1 x 4.26 (blade) x 3.96 | 8.1 | 4.37 | 4.0 | -8 % | 32.4 x 17.0 | 40.9 | blade 17.0 units (EA 17.3) |
+| `nukecannon` | 2S7 Pion (PLA paint) | 10.5 x 3.38 x 2.45 (cab roof) | 10.5 | 4.05 | 4.05 | 0 % | 47.6 x 14.0 | 61.1 | much smaller than EA's; tube 15 % short (8.62 m from the trunnions, between EA's muzzle bones), trunnions 0.5 m high |
 
 ## Aircraft
 

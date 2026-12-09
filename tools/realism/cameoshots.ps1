@@ -6,7 +6,7 @@
 # a screenshot. -Hover x,y[;x,y...]: posted mouse moves (client pixels) over build buttons, one shot each, for the
 # tooltip with the unit's name.
 #
-#   tools\realism\cameoshots.ps1 -Pak <zh-content-realism.pak> -Out <dir> [-Exe <generals.exe>] [-Building AmericaWarFactory]
+#   tools\realism\cameoshots.ps1 -Pak <zh-content-realism.pak> -Out <dir> [-Exe <generals.exe>] [-Building AmericaWarFactory] [-Player FactionAmerica]
 #       [-Res 1280x720] [-Hover '600,650'] [-RealUnits 1] [-Label realunits]
 #
 # Shots: <Out>\<Label>_<building>.png and <Label>_<building>_hover<n>.png. Run it once with -RealUnits 0 for the original.
@@ -16,6 +16,7 @@ param(
     [Parameter(Mandatory)][string]$Out,
     [string]$Exe = (Join-Path $env:USERPROFILE 'GeneralsBuild\dist\generals.exe'),
     [string]$Building = 'AmericaWarFactory',
+    [string]$Player = 'FactionAmerica',   # the local player's side (FactionChina for ChinaWarFactory, ...)
     [string]$Res = '1280x720',
     [string]$Map = 'dust devil',
     [int]$Seed = 7,
@@ -63,7 +64,7 @@ Remove-Item (Join-Path $saves 'content\*'), (Join-Path $content '*') -ErrorActio
 Copy-Item $Pak (Join-Path $content 'zh-content-realism.pak') -Force
 $env:ZHO_CONTENT_DIR = $content
 $env:ZHO_REALISM = $RealUnits
-$env:ZHO_AUTOSKIRMISH_PLAYER = 'FactionAmerica'
+$env:ZHO_AUTOSKIRMISH_PLAYER = $Player
 $env:ZHO_STRESS_UNITS = $Building
 $env:ZHO_SCENE_UNIT = $Building
 $o = & $zh start -Exe $Exe -Saves $saves -GameArgs ("-xres $w -yres $h -autoSkirmish `"$Map`" -autoSkirmishAI 1 " +
