@@ -21,6 +21,7 @@ vehicle) or desert far below (an aircraft). Everything is generated here: no pic
   sun       sun azimuth relative to the camera, degrees (default 60)
   sunHeight sun elevation (default 40)
   team      r,g,b the HOUSECOLOR meshes are multiplied with (default a light khaki)
+  hide      comma list of mesh names not drawn (sub-objects the INI shows only with an upgrade, e.g. TURRETUP01)
 Output: <out dir>\\Art\\Textures\\<texture>.tga (512 x 256: portrait 240 x 192 at 0,0, button 120 x 96 at 256,0; the INI
 declares half that, see realunits.py) and <out dir>\\cameo-preview\\<texture>_{portrait,button}.png at game size.
 """
@@ -49,7 +50,8 @@ os.makedirs(prev_out, exist_ok=True)
 
 
 def is_fx(name):
-    return "TURRETFX" in name or "BURNERFX" in name or "MUZZLEFX" in name
+    # effect meshes the game shows only now and then (muzzle flash, afterburner flames, night headlight beams)
+    return any(k in name for k in ("TURRETFX", "BURNERFX", "MUZZLEFX", "HEADLIGHT"))
 
 
 def setup_scene():
@@ -70,7 +72,7 @@ def setup_scene():
     return sc
 
 
-def import_model(path, team):
+def import_model(path, team, hide=()):
     tmp = tempfile.mkdtemp(prefix="rm_cameo_")
     dst = os.path.join(tmp, os.path.basename(path))
     shutil.copy(path, dst)
@@ -83,7 +85,7 @@ def import_model(path, team):
         if o.type != "MESH":
             continue
         name = o.name.upper()
-        if is_fx(name):
+        if is_fx(name) or any(name.split(".")[-1] == h for h in hide):
             o.hide_render = True
             continue
         img = None
@@ -317,7 +319,8 @@ for job in jobs:
     haze = (0.88, 0.84, 0.76)
 
     sc = setup_scene()
-    objs, tmp = import_model(os.path.join(w3d_dir, job["model"] + ".w3d"), team)
+    hide = [h.strip().upper() for h in str(c.get("hide", "")).split(",") if h.strip()]
+    objs, tmp = import_model(os.path.join(w3d_dir, job["model"] + ".w3d"), team, hide)
     if kind == "air":
         # bank and climb: the imported objects that have no parent turn about the model's origin
         piv = bpy.data.objects.new("pivot", None)
