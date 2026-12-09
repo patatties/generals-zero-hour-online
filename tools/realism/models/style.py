@@ -167,6 +167,7 @@ class Canvas(ap.Canvas):
 
     def __init__(self, maps, geo):
         super().__init__(maps, geo)
+        self.hits = geo.get("hits")      # where the damaged variants burn (damage())
         self.deco_rgb = np.zeros(self.cov.shape + (3,), np.float32)
         self.deco_a = np.zeros(self.cov.shape, np.float32)
 
@@ -430,21 +431,59 @@ OTHER = {RUBBER: (0.11, 0.105, 0.10), METAL: (0.40, 0.39, 0.36), GLASS: (0.10, 0
          BLACK: (0.035, 0.035, 0.035), GRILLE: (0.30, 0.29, 0.25)}
 
 
+def _hit_spheres(c, hits, hulk):
+    """(x, y, z, r) in metres for the burn patches. A hit is a face group (int: the part that was shot away or hit;
+    the patch covers it and its surroundings, so the edge where it was torn off burns) or [x, y, z, r]. No hits: a
+    few spots picked on the upper surfaces (seeded, so every build paints the same)."""
+    P = np.stack([c.x[c.cov], c.y[c.cov], c.z[c.cov]], -1)
+    ext = float(np.linalg.norm(P.max(0) - P.min(0))) if len(P) else 1.0
+    out = []
+    for h in hits or ():
+        if isinstance(h, (int, np.integer)):
+            sel = c.cov & (c.group == int(h))
+            if sel.sum() < 16:
+                continue
+            Q = np.stack([c.x[sel], c.y[sel], c.z[sel]], -1)
+            half = 0.5 * float(np.linalg.norm(Q.max(0) - Q.min(0)))
+            out.append((*Q.mean(0), 0.8 * half + 0.05 * ext))
+        else:
+            out.append(tuple(float(v) for v in h))
+    if not out:
+        up = c.cov & (c.nz > -0.2) & (c.paint == BODY)
+        Q = np.stack([c.x[up], c.y[up], c.z[up]], -1) if up.sum() > 64 else P
+        rng = np.random.default_rng(11)
+        for q in Q[rng.choice(len(Q), 5 if hulk else 3, replace=False)]:
+            out.append((*q, (0.20 if hulk else 0.15) * ext))
+    return out, ext
+
+
 def damage(c, col, s, variant):
-    """Scorch for 'damaged' / 'hc_damaged' (45 % of the surface) and 'hulk' (70 %): soot blotches ringed in rust,
-    the shapes still showing (the originals' damaged textures)."""
-    frac = 0.70 if variant == "hulk" else 0.45
-    f = (c.nm * 0.45 + c.nb * 0.25 + _vnoise(c.x, c.y, c.z, 0.9, 4, seed=5) * 0.30
-         + np.clip(0.8 - c.ao, 0, 1) * 0.06 + 0.04 * np.clip(1 - c.hz / 1.2, 0, 1))
-    t = np.percentile(f[c.cov], 100 * (1 - frac))
-    sc = np.clip((f - t) / 0.08 + 0.5, 0, 1)
-    soot = np.array((0.06, 0.055, 0.05), np.float32)
-    rust = np.array((0.42, 0.21, 0.08), np.float32)
-    band = np.clip(1 - np.abs(sc - 0.5) * 2.2, 0, 1) * 0.75
-    col = col * (1 - band[..., None]) + rust * (0.6 + 0.5 * np.clip(s, 0, 1)) * band[..., None]
-    col = col * (1 - 0.80 * sc[..., None]) + soot * 0.80 * sc[..., None] * (0.6 + 0.8 * np.clip(s, 0, 1))
-    col += (0.08 * np.clip(c.nz, 0, 1) * sc * (c.speck > 0.6))[..., None]
-    return col * (0.80 if variant == "hulk" else 0.92)
+    """Damage for 'damaged' / 'hc_damaged' and 'hulk': the whole unit darker and greyer (soot film, faded paint) and
+    a few soft-edged burn patches centred on the parts that were hit, with a faint brown halo; no mottling.
+    The hits come from the unit's geo dict: geo["hits"] = {"damaged": [...], "hulk": [...]} (see _hit_spheres)."""
+    hulk = variant == "hulk"
+    hits = (getattr(c, "hits", None) or {}).get("hulk" if hulk else "damaged")
+    spheres, ext = _hit_spheres(c, hits, hulk)
+    f = np.zeros(c.cov.shape, np.float32)
+    for x, y, z, r in spheres:
+        d = np.sqrt((c.x - x) ** 2 + (c.y - y) ** 2 + (c.z - z) ** 2) / r
+        f = np.maximum(f, np.clip(1 - d, 0, 1) ** 1.3)
+    # a ragged but soft rim: low-frequency noise (a few cells over the whole unit) moves it in and out
+    n = _vnoise(c.x, c.y, c.z, 4.0 / max(ext, 1.0), 2, seed=5)
+    f = np.clip(f * (0.70 + 0.70 * n), 0, 1)
+    burn = np.clip((f - 0.08) / 0.40, 0, 1)
+    burn = burn * burn * (3 - 2 * burn)
+    halo = np.clip(1 - np.abs(f - 0.08) / 0.14, 0, 1) * (1 - burn)
+    lit = np.clip(s, 0, 1)
+    # the rest: faded and darker
+    g = (col @ LUM)[..., None]
+    desat, dark = (0.70, 0.56) if hulk else (0.45, 0.78)
+    col = (col * (1 - desat) + g * desat) * dark
+    brown = np.array((0.30, 0.20, 0.13), np.float32) * (0.6 + 0.5 * lit)
+    col = col * (1 - 0.35 * halo[..., None]) + brown * 0.35 * halo[..., None]
+    soot = np.array((0.055, 0.05, 0.045), np.float32) * (0.7 + 0.6 * lit)
+    k = (0.92 if hulk else 0.85) * burn[..., None]
+    return col * (1 - k) + soot * k
 
 
 def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TARP), visible=None, extra=None,

@@ -68,7 +68,8 @@ this is loaded (it all lives in the realism pak).
 * **Names**: the pak carries `Data\ZHO\RealUnitNames.txt` (`LABEL = text`, UTF-8). The engine (`GameText.cpp`,
   `applyRealUnitNames`, only when `zhoRealUnits()`) replaces the text of those labels after loading the string table,
   for every language (real names are the same everywhere). Labels keep their hotkey: "&Paladin" becomes
-  "M1A2 Abrams (&P)" (or the `&` goes before the same letter if the new name has it). `game.log`:
+  "M1A2 Abrams (&P)" (or the `&` goes before the same letter if the new name has it; the appended letter is always a
+  capital: "Aven&ger" gives "(&G)"). `game.log`:
   `real units: N names ...`.
 * **Cameos**: the pak carries `Data\INI\MappedImages\HandCreated\RM_Cameos.ini`, which defines EA's images again
   (`SAPaladin`, `SAPaladin_L`, ...) on `Art\Textures\RM_Cameo_<name>.tga`. The game loads it after EA's
@@ -93,7 +94,11 @@ this is loaded (it all lives in the realism pak).
   `Hide` (mesh names not drawn, e.g. the HMMWV's upgrade turret: `'TURRETUP01,HOUSECOLOR03'`; muzzle flashes,
   afterburners and headlight beams are never drawn). Match the side EA's cameo shows: `Yaw = 42` puts the front to
   the left (Crusader, Humvee, Ambulance, Avenger, Microwave tank), `-42` to the right (Paladin, Tomahawk, Sentry Drone).
-  Optional `Templates` (more templates) and `Labels` (`@{ 'OBJECT:X' = 'text' }`, `$null` keeps one). A model other
+  Optional `Templates` (more templates) and `Labels` (`@{ 'OBJECT:X' = 'text' }`, `$null` keeps one). Entry keys
+  added with the aircraft: `Images = @('SACRaptor')` (images this unit may take over although other buttons show them
+  too: they show this unit), `KeepImages = $true` (rename only, the pictures stay EA's), `Kind = 'air'` (the renders
+  get `render.py --ground auto`: the ground plane goes just under each group's lowest point, so the bellies show).
+  `Invoke-Blender` also fails when the Blender log holds a Python `Traceback` (Blender itself exits 0 then). A model other
   than the first that has its own image (the Superweapon Aurora's `AVAuroraSW`) gets its own texture
   (`RM_Cameo_F16SW`).
 * **In-game check**: `cameoshots.ps1 -Pak <pak> -Out <dir> -Exe <generals.exe> [-Building AmericaAirfield]
@@ -114,6 +119,7 @@ this is loaded (it all lives in the realism pak).
 | `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
 | `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
 | `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
+| `scale.md` | the realism scale curve (S per real size, compressed for big vehicles) and every unit's S, real and game size |
 | `models\style.py` | the shared Generals-style paint ("style 2", numpy) of the batch A units: the originals' value blocks (light tops, dark olive sides), black outlines, decals (star-in-shield emblem, stencils, chevrons, hazard stripes, tactical signs), team colour in big solid `HOUSECOLOR*` areas, damage; built on `abrams_paint`'s canvas |
 | `models\hmmwv.py`, `hmmwv_paint.py` | HMMWV M1151 on the Humvee (`avhummer*`) |
 | `models\m997.py`, `m997_paint.py` | M997 ambulance on the Ambulance (`avambulance*`) |
@@ -278,8 +284,8 @@ paints from saved bakes, for tuning without baking again.
 ## Batch A: the USA ground units (style 2)
 
 Seven units, one script each (`models\<unit>.py` builds, bakes and exports; `<unit>_paint.py` paints with
-`style.py`). All are built in metres from the original's fixed bones (the scale S comes from the bones that matter:
-wheels, muzzle, launcher hinge), keep the original's bone table byte for byte (`bonecheck.py`: identical for all 40
+`style.py`). All are built in metres from the original's fixed bones (the scale S follows the realism scale curve in
+`scale.md`, within +-10 %, as far as the bones that matter allow: wheels, muzzle, launcher hinge), keep the original's bone table byte for byte (`bonecheck.py`: identical for all 40
 files), and are painted in the Zero Hour originals' stylised look: light tops, dark olive sides, black outlines, a
 few big decals and team colour in big solid `HOUSECOLOR*` areas. The cameos (all but the dozer's) are rendered from
 the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
@@ -288,7 +294,7 @@ the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -U
 |---|---|---|---|---|
 | `hmmwv` | AmericaVehicleHumvee (`AVHummer`) | HMMWV M1151 | 357 / 37 | 5572, 5412, 1480, 412 + 64 |
 | `m997` | AmericaVehicleMedic (`AVAmbulance`) | M997 Ambulance | 266 / 29 | 3384, 3312, 2724, 380 + 68 |
-| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5116, 5040, 2788, 140 + 288 + 1548 |
+| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5296, 5220, 2816, 128 + 380 + 1620 |
 | `mshorad` | AmericaTankAvenger (`AVAvnger`, turret `AVAvnger_G`) | M-SHORAD Stryker | 365 / 26 (turret 219 / 9) | 5832, 5716, 4720; turret 1556, 1352 |
 | `leonidas` | AmericaTankMicrowave (`AVThundrblt`) | Stryker Leonidas HPM | 345 / 18 | 5592, 5544, 2568, 216 + 48 + 404 |
 | `ugv` | AmericaVehicleSentryDrone (`AVSentry`) | Robotic Combat Vehicle | 473 / 19 | 4860, 4764, 3452, 132 + 292 + 312 |
@@ -328,12 +334,17 @@ change too (`realunits-report.txt` lists them).
   `TurretPitch`: up to 70 degrees about its rear end) and a radar box (`RADAR`); the missile on the rail is the
   sub-object `MISSILE` (hidden after the shot until reloaded; its fins `HOUSECOLOR03` hang on a child bone), the shot
   leaves at `WEAPONA01`. `_D2`-`_D4`: debris of `OCL_AmericaVehicleTomahawkDie`. The projectile `avtomahawk_m` stays.
-* An FMTV 6x6 with the armoured cab, S = 3.5 (the truck as long as the Tomahawk, 24.5 units, the launcher module's
-  hinge on the `TURRETEL` pivot); a bit chunkier than real for the Generals look (2.64 m wide, 1.24 m tyres).
-  `TURRET` = turntable and base frame, `TURRETEL` = the launcher-loader module cradle, `CRANE` = the reload booms,
-  `MISSILE` = the six-cell pod (it disappears after the salvo and comes back when reloaded: the HIMARS reloads by
-  pods); team colour on the pod bands and cell caps. The turret bone is 0.35 m off the truck's centre line (invisible
-  at RTS distance). Hulk: the burnt truck, the launcher flies off as `_D3`/`_D4`.
+* An FMTV 6x6 with the armoured cab, S = 4.57 (the ground curve's value for 7.0 m, `scale.md`: 32 units long, as
+  long as the 7 m Stryker; EA's Tomahawk is 26), the launcher module's hinge on the `TURRETEL` pivot, so the extra
+  length goes forward (the truck runs x = -9.9 to 22.1, EA's -12.3 to 13.9); a bit chunkier than real for the
+  Generals look (2.64 m wide, 1.20 m tyres, pod 1.32 x 1.00 m). Cab and launcher are separate pieces: a gap behind
+  the cab, the module 0.4 m higher than the cab roof, the module an open frame on a turntable in a dark deck recess,
+  the pod on its own rails, olive drab against the tan truck, with yellow ammunition bands and white stencils.
+  `TURRET` = turntable, base frame and a bin, `TURRETEL` = the launcher-loader module frame, `CRANE` = the reload
+  booms, `MISSILE` = the six-cell pod (it disappears after the salvo and comes back when reloaded: the HIMARS reloads
+  by pods); team colour on the pod bands and cell caps. The pod's lower row and right column sit on `WEAPONA01`
+  (0.13 m off the cell's axis), which puts module and pod 0.30 m right of the centre line; the turret bone's axis is
+  0.27 m left of it (EA's rail is 1.2 m off it). Hulk: the burnt truck, the launcher flies off as `_D3`/`_D4`.
 
 ### What the Avenger is made of (M-SHORAD Stryker)
 
@@ -386,3 +397,148 @@ change too (`realunits-report.txt` lists them).
   blade goes down, pushes, lifts with the blade rolled back and returns, turning about the D9's push-arm trunnions.
   Compromises: the exhaust rises behind the cab (where `EXHAUSTFX01` is), the dirt bones are 2 m ahead of the blade.
 * No real name or cameo: `OBJECT:Dozer` and the cameo `SNDozer` are shared with the China and GLA dozers.
+
+## Batch B: the USA aircraft (style 2)
+
+Eight aircraft, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch A way: in metres, fitted to
+the original's fixed bones (`bonecheck.py`: identical for every file), painted with `style.py`. All are at the common
+aircraft scale (`scale.md`: S = 2.80 * (D / 15) ** -0.4, D = the larger of length and span / rotor diameter), so the
+C-17 is now the biggest aircraft and the Spy drone a large one. In-game shots: `stillshots.ps1 -StressUnits
+<template> -Unit <template> -Label <unit>`; `build.ps1` passes `--ground auto` to `render.py` for `Kind = 'air'`
+entries, so the renders show the bellies.
+
+| unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
+|---|---|---|---|---|
+| `f22` | AmericaJetRaptor (`AVRaptor`, King Raptor `AVRaptorAG`) | F-22A Raptor | 2.55 | 4104, 4020, 2828 (falling 3700), 256 + 300 + 388; King Raptor 5008, 4710 |
+| `f35` | AmericaJetStealthFighter (`AVStealth`) | F-35A Lightning II | 2.5 | 3666, 3440, 2980 |
+| `apache` | AmericaVehicleComanche (`AVComanche`, `AVComancheAG`) | AH-64E Apache | 2.62 | 5252, 4648, 2068, rotor 544 + blade 68; AG the same |
+| `ch47` | AmericaVehicleChinook (`AVChinook`, `AVChinookAG`) | CH-47F Chinook | 2.12 (AG 2.54) | 6056, 5832, 5184; Combat Chinook 6540, 6316 |
+| `a10` | AmericaJetA10Thunderbolt (`AVWarthog`) | A-10C Thunderbolt II | 2.5 | 6888, 6448, 2172, 496 + 544 |
+| `ac130` | AmericaJetSpectreGunship (`AVSGunship`, gun `AVSGunship_Gun`) | AC-130J Ghostrider | 1.89 | 6924, 6230, 3500; gun 364 |
+| `c17` | AmericaJetCargoPlane (`AVCargoPln`, ramp `AVCargoPln_A2`) | C-17A Globemaster III (no name/cameo) | 1.69 | 6650, 6496, 4238; ramp 160 |
+| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 1.89 | 3796 |
+
+Notes common to the batch:
+
+* **Animations**: `w3dwrite.py` writes no animation chunks, so units whose INI plays an animation inside the model file
+  (`<file>.<file>`) append their own, generated in the script (keys computed, nothing copied): the Apache's and
+  Chinook's rotors, the RQ-4's orbit and fan, the C-17's fans and ramp, and the AC-130's and C-17's "effect bone"
+  animations, which carry the contrail, smoke and engine bones every frame to where the new airframe has them (the
+  hierarchy itself stays EA's for the bone check).
+* **Damage**: `style.damage` no longer mottles the whole unit with soot (it read as camouflage on the aircraft). The
+  damaged and hulk textures are the paint darkened and greyed, with a few soft burn patches with a faint brown rim.
+  The patches sit on the parts that were hit: `geo["hits"] = {"damaged": [...], "hulk": [...]}` in the unit script
+  lists face groups (the parts shot away; the patch covers the part and the edge where it was attached) or
+  `[x, y, z, r]` spheres in metres (an engine). Without hits (batch A, the tanks) a few spots are picked on the upper
+  surfaces (seeded).
+* **Names and pictures**: `Images = @('SACRaptor')` (F-22: the carrier's launch button shows the Raptor) and
+  `@('SAWarthog')` (A-10: the strike level 3 science buttons; the A-10 objects are `IGNORED_IN_GUI`, so the entry lists them in `Templates`) let the new cameo replace a picture other buttons share.
+  `KeepImages = $true` (RQ-4) renames without touching the pictures (its pictures are shared with other buttons). The AC-130's
+  general's power labels (`CONTROLBAR:SpectreGunship`, `...FromShortcut`, `SCIENCE:USASpectreGunship1`) are listed in
+  `Labels`; the power's picture `SASpGunship` belongs to buttons that build nothing, so it stays EA's. The C-17 has
+  no entry for names (its label `OBJECT:CargoPlane` is the China and GLA cargo planes' too, and it has no cameo).
+* The Apache's broken-blade debris `AVComanche_D5` is thrown by every helicopter's crash (`OCL_HelicopterHitGround`),
+  so with Real-units on a crashing Helix drops an Apache blade.
+
+### What the Raptor is made of (F-22A Raptor)
+
+* `AVRaptor` (and the Air Force general's King Raptor `AVRaptorAG`): contrails `WINGTIP01/02`, afterburners
+  (sub-objects `BURNERFX01/02`, shown with `JETAFTERBURNER`), lens flares `ENGINE01/02`, `SMOKE01/02`, the missile
+  launch point `WEAPONA01`, `HOUSECOLOR01`. `_D`: REALLYDAMAGED; `_D1B`: RUBBLE (falling, the left wing gone); `_D1`:
+  the hulk; `_D2`-`_D4`: debris of `OCL_RaptorDeath*` (the left fin, the right stabilator, the left wing). The missile
+  `avraptor_m` stays.
+* S = 2.55 (was 1.9): 48 units long, 35 wide (EA's Raptor 36 x 26). The airframe is scaled about the nozzles, which
+  stay on the `BURNERFX` bones, so the nose reaches x 30.7 (EA's 19.1). The contrail bones are now 1.6 m inboard of
+  the tips, just behind the trailing edge. The debris pieces are cut from the same airframe and placed so that the
+  OCL offset puts them back where they were (they are no longer centred on their pivots).
+* King Raptor: EA's same model scaled 1.097; ours too, with four AIM-120 on pylons, a darker scheme and checker fin
+  bands.
+
+### What the Stealth fighter is made of (F-35A Lightning II)
+
+* `AVStealth` (the F-117-like jet; `AirF_`, `CINE_`, `Lazr_`, `SupW_` copies): contrails `WINGTIP01/02`, afterburners
+  `BURNERFX03/04` (hidden until `JETAFTERBURNER`), lens flares `ENGINE01/02`, `SMOKE01/02`, missiles from
+  `WEAPONA01/02`, `HOUSECOLOR01`. `_D`: REALLYDAMAGED; `_D1`: RUBBLE and the hulk. `_D2`-`_D4` are used by no INI
+  and the missile `AVStealth_M` stays.
+* S = 2.5 (curve 2.75, -9 %): as long as the F-117 it replaces (39.2 units against 38.9), span 26.8 (24.8). The
+  F-117's swept wings put the contrail bones far aft: on the F-35 they lie 1 m inboard of the tips, behind the
+  trailing edge. `WEAPONA01/02` fall at the front of the two internal bays: the missiles leave from the bays (clean
+  stealth configuration, no external stores). Team colour on the fin tops, wingtips, stabiliser tips and a spine panel.
+
+### What the Comanche is made of (AH-64E Apache)
+
+* `AVComanche` (`AmericaVehicleComanche`, `Lazr_`, `SupW_`, `CINE_`) and the Air Force general's `AVComancheAG` (EA's
+  is the same helicopter with another rotor-blur texture; it also shares the cameo images). The INI plays
+  `AVComanche.AVComanche`, an animation inside the file that spins `PROPELLER01` (hub; the blades on its child
+  `AVCOMANCHE_PROP`) and `PROPELLER02` (tail rotor) about their z: ours is generated with the original's layout.
+  `MISSILEUPGRADE` (rocket pods, `Upgrade_ComancheRocketPods`), `TURRETFX01` (gun flash), `MUZZLE01`, `WEAPONB*`.
+  `_D`: REALLYDAMAGED / RUBBLE; `_D1`: hulk; `_D2`: the rotor flying off (`ComancheBlades`); `_D5`: one broken blade.
+* S = 2.62 (was 3.3): rotor 14.6 m (38 units; the Comanche's disc was 50), about 45 x 38 x 13 units. At this scale
+  EA's bones are far from the hub (gun 6.65 m ahead and 3.35 m under, tail rotor 8.40 m behind and 2.31 m under), so
+  the nose is stretched 1.2x and the boom 1.4x, the airframe hangs 0.45 m lower under a taller mast, the wing spans
+  6.2 m (real 5.2) to reach the outer stores, and the tail rotor turns on a ventral fin under the boom (the real one
+  is high on the fin). The M230's barrel ends 0.6 m short of `MUZZLE01`; the flash starts at the barrel. EA's
+  leftover `NVBUGGY_M` box is left out.
+* `_D5` is thrown by every helicopter's crash (`OCL_HelicopterHitGround`): with Real-units on a crashing Helix drops
+  an Apache blade.
+
+### What the Chinook is made of (CH-47F Chinook)
+
+* `AVChinook` (`AmericaVehicleChinook`, `AFG_`, `CINE_`, `Lazr_`, `SupW_`) and the Combat Chinook `AVChinookAG`. A
+  20-frame loop inside each file spins `PROPELLER01/02` in opposite directions (ours: one turn per 20 frames,
+  counter-rotating); the blades are `PROPS01/02` on child bones (hidden by RUBBLE). `RopeStart/RopeEnd`, `EXIT*`,
+  `EXHAUST01/02`, `SMOKE01/02`, `WEAPONA01/03` are bones only. `_D`: REALLYDAMAGED and RUBBLE; `_D1`: the hulk. The
+  sling load (`AVChinook_A`, skinned net `AVChinook_A1*` with EA's supply crates) is not the helicopter and stays EA's.
+* S = 2.12 (was 2.5). The hub bones are 14.06 m apart at this scale (real 11.94): the constant cabin is stretched
+  1.29x, so the fuselage is 18.5 m (39 units; EA's 41) instead of 15.9 m, and the pylons stand 1.37 / 1.27 times
+  taller with 1.2 m masts. Rotors 18.3 m (38.8 units; EA's 41); 68.6 units with rotors (curve 63.8, +7.5 %).
+* Combat Chinook: EA's skeleton is the Chinook's x 1.2, so ours is the same model at 2.54 (+20 %), with a bolted
+  armour fighting compartment with firing ports instead of EA's tan bunker (`BUNKER01`).
+
+### What the A-10 is made of (A-10C Thunderbolt II)
+
+* `AVWarthog` (`AmericaJetA10Thunderbolt`, `AirF_`, `Lazr_`, `SupW_`): gun flash `MUZZLEFX01` / `MUZZLE01`, smoke
+  trails `ENGINE01/02`, contrails `WINGTIP01/02`, `SMOKE01/02`, six missiles `MISSILE01-06` on their bones with
+  team-colour tails `HOUSECOLOR02-07`, launch points `WEAPONA01-06`, `HOUSECOLOR01`. No animation. `_D`: REALLYDAMAGED
+  and RUBBLE; `_D1`: hulk; `_D2`/`_D3`: a wing and an engine that rip off. The Maverick `avwarthog_m` stays.
+* S = 2.5 (curve 2.63, -5 %): the GAU-8's muzzle on `MUZZLE01`, the wingtips on the contrail bones, the TF34
+  exhausts on the `EXHAUST` bones (just where the pods sit on the real jet), the Mavericks on the `MISSILE` bones.
+  The bones need the wing about 0.4 m higher than the real low wing and 5 degrees of dihedral on the outer panels
+  (real 7). Six AGM-65 on LAU-117 rails, two GBU-12 inboard.
+
+### What the Spectre gunship is made of (AC-130J Ghostrider)
+
+* `AVSGunship` (`AmericaJetSpectreGunship`, `AirF_` 1-3, `Boss_`, `Lazr_`, `SupW_`), the hulk `SpectreHulk` (`_D1`)
+  and the 30 mm gun `AVSGunship_Gun` (its own object, drawn in gunship model space; `TURRETEL01` pitches, the barrels
+  point out of the left side). EA's file carries a 31-frame animation that swings the fantasy jet's wings on the
+  transit/orbit change. The C-130 has fixed wings, so our animation of the same name turns nothing: it only carries
+  the effect bones every frame to where our airframe has them (`WINGTIP01/02` to the real wingtips, `SMOKE01` to the
+  left outboard nacelle, `ENGINE01/02` to the tail cone). `_GHow`, `_A`, `_D2`-`_D6` are not used and not replaced.
+* S = 1.89 (was 2.4): 56 units long (EA's 87), span 76 (EA's 51 to 79). EA's gun bones lie outside our skin at this
+  scale: the GAU-23 30 mm sits on a faired blister with its barrel lengthened to 4.1 m to reach the `MUZZLEFX`
+  bones; the M102 105 mm barrel ends 3.9 m out from the skin, its flash reaches over EA's two muzzle bones, and the
+  shells still leave from EA's bones, 4 units beyond our muzzle. The flashes keep their game size.
+* Names: the general's power labels read "AC-130J Ghostrider"; the power's picture `SASpGunship` stays EA's.
+
+### What the Cargo plane is made of (C-17A Globemaster III)
+
+* `AVCargoPln` (`AmericaJetCargoPlane`, `AirF_`, `Lazr_`, `SupW_`, `CINE_U04_`: paradrops, supply drops and the other
+  drop powers) with a loop animation in the file (EA's propellers spin, nav lights blink), `_D` / `_D1` (MANUAL), and
+  `AVCargoPln_A2`, a separate model holding only the ramp (`DOOR01`) with its own door animation. Ours: the four
+  `PROPELLER` bones turn our turbofans' fan discs, and the effect bones are carried every frame to our airframe
+  (engine trails from inside the nacelles, contrails from the winglet tips, wing fires on the swept wing). The ramp
+  model is rebuilt with our ramp swinging 45 degrees down about its hinge. `_D2`-`_D6` are not used.
+* S = 1.69 (was 2.0): the ramp hinge at its real station on `DOOR01`, nose at x 27.8 (EA's 35.9): 82 units long
+  (EA's 91), 90 over the winglets (EA's 112). Shapes a little chunkier than real for the Generals look.
+* No real name or cameo: `OBJECT:CargoPlane` is the China and GLA cargo planes' too, and it has no cameo.
+
+### What the Spy drone is made of (RQ-4 Global Hawk)
+
+* `AVSpyDrone` (`AmericaVehicleSpyDrone` and the generals' copies; no damaged model). A 91-frame loop in the file
+  flies `CHASSIS` round a circle (radius 7.4 units) about the object, turning and banking, and spins `PROPELLER`.
+  Ours keeps the turn and bank values, widens the circle 3 times (radius 22.9) so the much bigger airframe still
+  flies round the object instead of pivoting on its wing, writes the translation for every frame (no jump in the
+  loop), and spins the engine's fan in the intake on `PROPELLER`.
+* S = 1.89 (was 0.62): 27 units long and the full real span, 75 units (EA's Predator-like drone 10 x 13): the Global
+  Hawk really is as big as the AC-130. The effect bones stay EA's, now on the bigger airframe.
+* Renamed, pictures kept (`KeepImages`): its cameo is shared with other buttons.
