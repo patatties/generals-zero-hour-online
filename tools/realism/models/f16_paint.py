@@ -55,7 +55,7 @@ def _star(u, v, R):
     ox, oy = R, 0.0
     ix, iy = ri * math.cos(sec / 2), ri * math.sin(sec / 2)
     cross = (ix - ox) * (py - oy) - (iy - oy) * (px - ox)
-    return (cross <= 0) | (r < ri * 0.95)
+    return (cross >= 0) | (r < ri * 0.95)
 
 
 def insignia(c, u, v, R, where):
