@@ -212,3 +212,43 @@ def fix(verts, normals, uvs, tris, ndirs=24):
     # 4. really open: draw both sides
     rep["open"] = sc.open_edges(P, faces)
     return P, N, U, faces, rep["open"] > 0, rep
+
+
+# a moving mesh's volume goes through the engine's shared dynamic buffer (4096 vertices / 8192 indices) and is not
+# drawn at all when bigger; keep a margin, since the check samples a finite set of light directions
+SPLIT_INDICES = 6800
+
+
+def worst_volume(P, faces, ndirs=48):
+    """Largest shadow volume (vertices, indices) constructVolume() builds for this mesh over ndirs light directions."""
+    sm = sc.ShadowMesh(P, faces)
+    wv = wi = 0
+    for d in sc.directions(ndirs):
+        v, i = sc.volume_size(sm.silhouette((-d[0] * 1e5, -d[1] * 1e5, -d[2] * 1e5)))
+        wv, wi = max(wv, v), max(wi, i)
+    return wv, wi
+
+
+def split(P, N, U, faces, limit=SPLIT_INDICES):
+    """Cuts a (fixed) mesh into parts whose shadow volumes fit the engine's dynamic buffer, across its longest axis
+    at the median, recursively. Returns [(P, N, U, faces)] (one part when it already fits)."""
+    wv, wi = worst_volume(P, faces)
+    if wi <= limit and wv <= limit // 2 or len(faces) < 64:
+        return [(P, N, U, faces)]
+    cen = [tuple(sum(P[c][k] for c in f) / 3 for k in range(3)) for f in faces]
+    ext = [max(c[k] for c in cen) - min(c[k] for c in cen) for k in range(3)]
+    ax = ext.index(max(ext))
+    order = sorted(range(len(faces)), key=lambda i: cen[i][ax])
+    out = []
+    for half in (order[:len(order) // 2], order[len(order) // 2:]):
+        remap, p2, n2, u2, f2 = {}, [], [], [], []
+        for i in half:
+            nf = []
+            for c in faces[i]:
+                if c not in remap:
+                    remap[c] = len(p2)
+                    p2.append(P[c]); n2.append(N[c]); u2.append(U[c])
+                nf.append(remap[c])
+            f2.append(tuple(nf))
+        out += split(p2, n2, u2, f2, limit)
+    return out

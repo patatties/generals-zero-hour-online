@@ -97,13 +97,9 @@ def _mesh(container, m, bone):
         nrm.append((r[0] / l, r[1] / l, r[2] / l))
     tris, uvs = m["tris"], m["uvs"]
     attr = m.get("attr", 0)
-    sh = kind[7]
-    if sh[3] == 0 and sh[7] == 1 and sh[12] == 0 and m.get("shadow", True):
-        # opaque meshes (no blending, no alpha test) cast stencil shadow volumes: make them clean for the engine (shadowfix.py)
-        loc, nrm, uvs, tris, two_sided, rep = shadowfix.fix(loc, nrm, uvs, tris)
-        if two_sided:
-            attr |= 0x2000      # W3D_MESH_FLAG_TWO_SIDED: the back of an open part closes the volume
-        LAST_REPORT.append((container + "." + m["name"], rep, two_sided))
+    if m.get("_fixed"):
+        loc, nrm, uvs, tris = m["_fixed"]
+        attr |= m.get("_attr", 0)
     nv, nt = len(loc), len(tris)
     lo = [min(v[i] for v in loc) for i in range(3)]
     hi = [max(v[i] for v in loc) for i in range(3)]
@@ -139,6 +135,44 @@ def _mesh(container, m, bone):
     return _chunk(0x0000, out, True), nt
 
 
+def casts_shadow(m):
+    """Opaque meshes (no blending, no alpha test) cast stencil shadow volumes."""
+    sh = KINDS[m["kind"]][7]
+    return sh[3] == 0 and sh[7] == 1 and sh[12] == 0 and m.get("shadow", True)
+
+
+def shadow_parts(container, m, bone, allow_split=True):
+    """The mesh dicts to write for m: made clean for the engine's shadow volumes (shadowfix.py) and, when its shadow
+    volume would not fit the engine's dynamic buffer, cut into parts on the same bone (m's name, then <name>_2 ...)."""
+    if not casts_shadow(m):
+        return [m]
+    kind = KINDS[m["kind"]]
+    inv = (-bone["wq"][0], -bone["wq"][1], -bone["wq"][2], bone["wq"][3])
+    if m.get("local"):
+        loc = [tuple(v) for v in m["verts"]]
+    else:
+        loc = [_qrot(inv, tuple(v[i] - bone["wt"][i] for i in range(3))) for v in m["verts"]]
+    nrm = []
+    for n in m["normals"]:
+        r = tuple(n) if m.get("local") else _qrot(inv, n)
+        l = math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) or 1.0
+        nrm.append((r[0] / l, r[1] / l, r[2] / l))
+    loc, nrm, uvs, tris, two_sided, rep = shadowfix.fix(loc, nrm, m["uvs"], m["tris"])
+    parts = shadowfix.split(loc, nrm, uvs, tris) if allow_split else [(loc, nrm, uvs, tris)]
+    out = []
+    for k, (p, n, u, t) in enumerate(parts):
+        name = m["name"] if k == 0 else (m["name"][:12] + "_%d" % (k + 1))
+        # a cut part is open along the cut (covered by its neighbour part): both sides drawn, as for an open mesh
+        two = two_sided or len(parts) > 1
+        out.append(dict(m, name=name, _fixed=(p, n, u, t), _attr=0x2000 if two else 0))
+    rep["parts"] = len(parts)
+    LAST_REPORT.append((container + "." + m["name"], rep, two_sided))
+    if len(parts) > 1:
+        print(f"w3dwrite: {container}.{m['name']} cut into {len(parts)} meshes for its shadow volume "
+              f"({', '.join(o['name'] for o in out)})", flush=True)
+    return out
+
+
 def write(path, name, pivots, meshes):
     """name: the model/hierarchy name (upper case, as the original). meshes: list of dicts with 'bone' (pivot
     name) besides the _mesh fields. Every mesh is written as <name>.<mesh name> in one HLOD LOD.
@@ -148,6 +182,7 @@ def write(path, name, pivots, meshes):
         if len(meshes) != 1:
             raise ValueError(f"{name}: a model without bones holds exactly one mesh")
         m = dict(meshes[0], name=name)
+        m = shadow_parts("", m, dict(wt=(0.0, 0.0, 0.0), wq=(0.0, 0.0, 0.0, 1.0)), allow_split=False)[0]
         with open(path, "wb") as f:
             data, nt = _mesh("", m, dict(wt=(0.0, 0.0, 0.0), wq=(0.0, 0.0, 0.0, 1.0)))
             f.write(data)
@@ -157,13 +192,16 @@ def write(path, name, pivots, meshes):
     data = _hierarchy(name, pivots)
     subs = b""
     tri_counts = []
-    for m in meshes:
-        bi = index[m["bone"].upper()]
-        md, nt = _mesh(name, m, pivots[bi])
-        data += md
-        tri_counts.append(nt)
-        subs += _chunk(0x704, struct.pack("<I", bi) + _name(name + "." + m["name"], 32))
-    lod = _chunk(0x703, struct.pack("<If", len(meshes), 3.4028234663852886e38)) + subs
+    nsub = 0
+    for m0 in meshes:
+        bi = index[m0["bone"].upper()]
+        for m in shadow_parts(name, m0, pivots[bi]):
+            md, nt = _mesh(name, m, pivots[bi])
+            data += md
+            tri_counts.append(nt)
+            subs += _chunk(0x704, struct.pack("<I", bi) + _name(name + "." + m["name"], 32))
+            nsub += 1
+    lod = _chunk(0x703, struct.pack("<If", nsub, 3.4028234663852886e38)) + subs
     hlod = _chunk(0x701, struct.pack("<II", 0x10000, 1) + _name(name, 16) + _name(name, 16)) + _chunk(0x702, lod, True)
     data += _chunk(0x700, hlod, True)
     with open(path, "wb") as f:

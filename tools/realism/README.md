@@ -245,9 +245,12 @@ paints from saved bakes, for tuning without baking again.
   `w3dwrite.write` (directly or through `rmlib.export_w3d`): the writer repairs each opaque mesh itself (blended and
   alpha-tested kinds such as `fx` cast no shadow and are left alone; `shadow=False` in a mesh dict skips the repair (the check still applies),
   only for meshes the INI never shows). A script that writes mesh chunks some other way must run `shadowfix.fix` on
-  them. The check can still fail on size: one moving mesh (a rotor, a turret, or any mesh of an aircraft, which banks
-  and turns) whose worst silhouette needs more than 4096 vertices / 8192 indices (`dynbuf`) gets no shadow at all;
-  split such a mesh into two meshes on the same bone (keep the INI's sub-object names). Run
+  them. Size: one moving mesh (a rotor, a turret, or any mesh of a unit that turns, banks or pitches) is drawn
+  through the engine's shared dynamic shadow buffer (4096 vertices / 8192 indices) and gets no shadow at all when its
+  volume is bigger (`dynbuf`; the first Leopard 2 chassis was). `w3dwrite` therefore cuts a mesh whose worst volume
+  is over 6800 indices into parts on the same bone, `<name>`, `<name>_2`, ... (the build log says so; both sides
+  drawn). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
+  (`HideSubObject`, `ShowSubObject`, upgrade parts) must stay small enough not to be cut: check the log line. Run
   `python shadowcheck.py <out>\Art\W3D` to see the silhouette sizes (`sil`, `vol`) per mesh.
 * **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
   rendering the original through the plugin.
