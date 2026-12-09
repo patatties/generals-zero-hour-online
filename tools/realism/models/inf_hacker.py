@@ -13,9 +13,9 @@ from inf_common import *  # noqa: E402,F401,F403
 
 
 def build(sk, rig):
-    body = so.Body(rig, bulk=1.02)
+    body = so.Body(rig, bulk=0.94)
     info = so.build_body(sk, body, sleeves="full", gloves=False)
-    kit.cap(sk, info, mat=MAT_UNIFORM, band=MAT_TEAM2, style="patrol")
+    kit.cap(sk, info, mat=MAT_BLACK, band=MAT_TEAM2, style="ball")
     kit.eyepro(sk, info)
     kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=2, radio=False, kind="vest")
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR, ifak=False)
@@ -28,7 +28,7 @@ def build(sk, rig):
 
 
 SPEC = dict(unit="hacker", texture="ZHCA_RM_Hacker.tga", attack=None, build=build,
-            palette=pla_palette(skin=(0.82, 0.64, 0.48), MAT_GEAR=dict(col=(0.30, 0.33, 0.24), tint=0.1),
+            palette=pla_palette(skin=(0.82, 0.64, 0.48), uniform=(0.20, 0.22, 0.25), MAT_GEAR=dict(col=(0.30, 0.33, 0.24), tint=0.1),
                                 MAT_GLASS=dict(col=(0.25, 0.32, 0.36), gloss=0.9)),
             models=[dict(skn="NIHCKR_SKN", skl="NIHCKR_SKL", mesh="HCKR_SKIN")])
 

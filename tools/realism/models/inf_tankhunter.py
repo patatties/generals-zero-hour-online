@@ -13,12 +13,12 @@ from inf_common import *  # noqa: E402,F401,F403
 
 
 def build(sk, rig):
-    body = so.Body(rig, bulk=1.06)
+    body = so.Body(rig, bulk=0.97)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
-    kit.helmet(sk, info, "qgf", mat=MAT_HELMET, band=MAT_TEAM2, nvg=False)
+    kit.cap(sk, info, mat=MAT_UNIFORM, band=MAT_TEAM2, style="patrol")
     kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=2, radio=False, kind="vest")
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR, ifak=False)
-    kit.assault_pack(sk, body, info, mat=MAT_GEAR, size=1.0)
+    kit.assault_pack(sk, body, info, mat=MAT_GEAR, size=1.3)
     kit.knee_pads(sk, body, rig, mat=MAT_PAD)
     info["gun"] = kit.launcher_pf98(sk, rig)
     return info

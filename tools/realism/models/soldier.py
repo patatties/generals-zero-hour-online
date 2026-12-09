@@ -63,7 +63,11 @@ class Rig:
         self.has = {k: self._real(k) for k in ("pelvis", "spine", "neck", "clav_l", "fore_l", "calf_l", "toe_l")}
         P = lambda k: Vector(self.bind[self.b[k]][0])
         self.hip_z = P("thigh_l").z
-        self.S = self.hip_z / 0.93           # a 1.80 m soldier's hip joints are about 0.93 m up
+        # metres -> game units from the shoulders (1.47 m on a 1.80 m man). EA's skeletons have long legs and a short
+        # torso (hips at 0.93 m would put the shoulders at 1.37 m): scaled from the hips, a real torso's widths on that
+        # short torso made the soldiers squat and boxy
+        sh_z = (P("upper_l").z + P("upper_r").z) / 2
+        self.S = sh_z / 1.47
         j = {}
         j["hip_l"], j["hip_r"] = P("thigh_l"), P("thigh_r")
         j["pelvis"] = (j["hip_l"] + j["hip_r"]) / 2
@@ -312,9 +316,9 @@ def nearest_bone(p, chain):
 
 # ------------------------------------------------------------------------------------------- the body
 class Body:
-    """Proportions in metres (a fit soldier), times 'bulk' (the Generals look: a bit chunkier than real)."""
+    """Proportions in metres (a fit soldier of 1.80 m), times 'bulk' (1 = real; more for a heavy build)."""
 
-    def __init__(self, rig, bulk=1.12, head=1.12, hands=1.2, boots=1.15, uniform_loose=1.0):
+    def __init__(self, rig, bulk=1.0, head=1.0, hands=1.0, boots=1.0, uniform_loose=1.0):
         self.rig, self.S = rig, rig.S
         self.bulk, self.headk, self.handk, self.bootk, self.loose = bulk, head, hands, boots, uniform_loose
 
@@ -369,8 +373,9 @@ def build_body(sk, body, mat_shirt=MAT_UNIFORM, mat_pants=MAT_UNIFORM, sleeves="
         (ch.z - m(0.02), m(0.165), m(0.112), 0.15, mat_shirt),
         (ch.z + m(0.12), m(0.182), m(0.118), 0.20, mat_shirt),
         (sh_z - m(0.02), m(0.190), m(0.110), 0.12, mat_shirt),
-        (sh_z + m(0.045), m(0.150), m(0.090), 0.05, mat_shirt),
-        (nk.z + m(0.015), m(0.090), m(0.075), 0.0, mat_shirt),
+        (sh_z + m(0.045), m(0.155), m(0.092), 0.05, mat_shirt),
+        (sh_z + m(0.075), m(0.105), m(0.080), 0.02, mat_shirt),      # trapezius: the shoulders slope up to the neck
+        (max(nk.z + m(0.015), sh_z + m(0.09)), m(0.075), m(0.068), 0.0, mat_shirt),
     ]
 
     def cx(z):          # the torso's centre x at height z (the bones lean a little)
@@ -435,16 +440,24 @@ def build_body(sk, body, mat_shirt=MAT_UNIFORM, mat_pants=MAT_UNIFORM, sleeves="
             sk.group = MAT_SKIN
             sk.sweep(pts[3:], [(r[0] * 0.86, r[1] * 0.86) for r in rad[3:]], seg=8, up=Vector((0, 0, 1)), caps=(False, True))
         else:
-            sk.sweep(pts, rad, seg=9, up=Vector((0, 0, 1)), caps=(False, True))
+            sk.sweep(pts, rad, seg=12, up=Vector((0, 0, 1)), caps=(False, True))
+        # joint fillers: a rigid skin bends at the joint, a ball there keeps the sleeve closed (deltoid, elbow)
+        sk.group = mat_shirt if sleeves != "rolled" else MAT_SKIN
+        sk.ellipsoid(el, m(0.050), m(0.050), m(0.050), seg=10, rings=6)
+        sk.group = mat_shirt
+        sk.ellipsoid(sh + d * m(0.02) + Vector((0, 0, m(0.01))), m(0.072), m(0.075), m(0.070), seg=10, rings=6)
         # hand / glove: a mitten (palm down in the T-pose) with a thumb
         sk.group = MAT_GLOVE if gloves else MAT_SKIN
         hk = S * body.handk
         hc = wr + d * 0.085 * hk
-        sk.sweep([wr - d * 0.01 * hk, wr + d * 0.03 * hk, wr + d * 0.10 * hk, wr + d * 0.17 * hk],
-                 [(0.040 * hk, 0.030 * hk), (0.046 * hk, 0.026 * hk), (0.048 * hk, 0.022 * hk), (0.036 * hk, 0.016 * hk)],
-                 seg=8, up=Vector((0, 0, 1)), caps=(True, True))
-        sk.sweep([hc + Vector((0.035 * hk, 0, -0.008 * hk)), hc + Vector((0.075 * hk, d.y * 0.03 * hk, -0.02 * hk))],
-                 [0.014 * hk, 0.011 * hk], seg=6, caps=(True, True))
+        # a hand: the palm and the (half closed) fingers as rounded bodies, the thumb along the side
+        sk.sweep([wr - d * 0.01 * hk, wr + d * 0.03 * hk], [(0.036 * hk, 0.026 * hk), (0.042 * hk, 0.024 * hk)],
+                 seg=10, up=Vector((0, 0, 1)), caps=(True, False))
+        sk.ellipsoid(wr + d * 0.075 * hk, 0.046 * hk, abs(d.y) * 0.060 * hk + 0.012 * hk, 0.026 * hk, seg=10, rings=6)
+        sk.ellipsoid(wr + d * 0.150 * hk - Vector((0, 0, 0.012 * hk)), 0.044 * hk, abs(d.y) * 0.038 * hk + 0.008 * hk,
+                     0.030 * hk, seg=10, rings=6)
+        sk.sweep([hc + Vector((0.035 * hk, 0, -0.008 * hk)), hc + Vector((0.068 * hk, d.y * 0.035 * hk, -0.018 * hk))],
+                 [0.015 * hk, 0.012 * hk], seg=6, caps=(True, True))
 
     # ---- legs: trouser tube hip -> ankle, boot
     for s, sg in (("l", 1), ("r", -1)):
@@ -455,10 +468,12 @@ def build_body(sk, body, mat_shirt=MAT_UNIFORM, mat_pants=MAT_UNIFORM, sleeves="
         boot_top = an.z + boot_h * S * body.bootk - 0.04 * S
         pts = [top, hp.lerp(kn, 0.35), hp.lerp(kn, 0.75), kn + Vector((m(0.01), 0, 0)), kn.lerp(an, 0.35),
                kn.lerp(an, 0.7), Vector((an.x, an.y, boot_top))]
-        rad = [(m(0.092), m(0.095)), (m(0.085), m(0.088)), (m(0.070), m(0.074)), (m(0.064), m(0.068)),
-               (m(0.064), m(0.066)), (m(0.055), m(0.056)), (m(0.054), m(0.054))]
+        # trousers over a thigh that tapers to the knee and a calf with its bulge (half widths: y, x)
+        rad = [(m(0.096), m(0.100)), (m(0.090), m(0.095)), (m(0.076), m(0.082)), (m(0.066), m(0.070)),
+               (m(0.068), m(0.074)), (m(0.057), m(0.060)), (m(0.054), m(0.055))]
         rad = [(a * body.loose, b_ * body.loose) for a, b_ in rad]
-        sk.sweep(pts, rad, seg=10, up=Vector((1, 0, 0)), caps=(False, True))
+        sk.sweep(pts, rad, seg=12, up=Vector((1, 0, 0)), caps=(False, True))
+        sk.ellipsoid(kn + Vector((m(0.012), 0, 0)), m(0.066), m(0.066), m(0.060), seg=10, rings=6)   # knee filler
         # boot: shaft, foot, sole
         bk = S * body.bootk
         sk.group = MAT_BOOT
@@ -467,14 +482,24 @@ def build_body(sk, body, mat_shirt=MAT_UNIFORM, mat_pants=MAT_UNIFORM, sleeves="
         sk.sweep([Vector((an.x, an.y, boot_top + 0.02 * S)), Vector((an.x, an.y, an.z))],
                  [(0.058 * bk, 0.060 * bk), (0.055 * bk, 0.062 * bk)], seg=10, up=Vector((1, 0, 0)), caps=(True, False))
         sole_z = 0.03 * bk
-        prof = [(heel_x, 0.0), (heel_x + foot_len, 0.0), (heel_x + foot_len + 0.01 * bk, sole_z + 0.03 * bk),
-                (heel_x + foot_len - 0.04 * bk, sole_z + 0.075 * bk), (an.x + 0.04 * bk, an.z + 0.02 * bk),
-                (heel_x + 0.01 * bk, an.z + 0.03 * bk), (heel_x - 0.01 * bk, sole_z + 0.03 * bk)]
         sk.on(chain=("segs", (("foot_" + s, (heel_x, an.y, 0.0), tuple(an)),
                               ("toe_" + s, (an.x + 0.06 * bk, an.y, 0.0), (heel_x + foot_len, an.y, 0.0)))))
-        sk.prism_y(prof, an.y - foot_w / 2, an.y + foot_w / 2)
+        # the foot: rounded rings from heel to toe (x, half width, top height)
+        prof = [(0.00, 0.040, an.z + 0.02 * bk), (0.08, 0.046, an.z + 0.03 * bk), (0.30, 0.050, an.z - 0.005 * bk),
+                (0.55, 0.052, sole_z + 0.075 * bk), (0.80, 0.048, sole_z + 0.060 * bk), (0.95, 0.036, sole_z + 0.042 * bk)]
+        rings = []
+        for t, hw, zt in prof:
+            x = heel_x + t * foot_len
+            zc, hz = (sole_z + zt) / 2, (zt - sole_z) / 2
+            r_ = []
+            for i in range(12):
+                ph = 2 * math.pi * i / 12
+                c_, s2 = math.cos(ph), math.sin(ph)
+                r_.append(Vector((x, an.y + hw * bk * math.copysign(abs(c_) ** 0.7, c_), zc + hz * math.copysign(abs(s2) ** 0.7, s2))))
+            rings.append(r_)
+        sk.loft(rings, cap_start=True, cap_end=True)
         sk.group = MAT_SOLE
-        sk.box(Vector((heel_x + foot_len / 2, an.y, sole_z / 2)), (foot_len + 0.01 * bk, foot_w + 0.008 * bk, sole_z))
+        sk.rbox(Vector((heel_x + foot_len * 0.49, an.y, sole_z / 2)), (foot_len * 1.0, foot_w * 1.02, sole_z), r=0.35)
     return out
 
 

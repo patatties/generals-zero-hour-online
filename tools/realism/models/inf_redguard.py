@@ -23,7 +23,7 @@ SKIN_TONE = (0.80, 0.62, 0.46)
 
 
 def build(sk, rig):
-    body = so.Body(rig, bulk=1.06)
+    body = so.Body(rig, bulk=0.97)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.helmet(sk, info, "qgf", mat=MAT_HELMET, band=MAT_TEAM2, nvg=False)
     kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=4, radio=False, kind="vest")

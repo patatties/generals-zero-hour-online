@@ -22,7 +22,7 @@ SKIN_TONE = (0.70, 0.52, 0.40)
 
 
 def build(sk, rig):
-    body = so.Body(rig, bulk=1.12)
+    body = so.Body(rig, bulk=1.0)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.helmet(sk, info, "ach", mat=MAT_HELMET)
     kit.headset(sk, info)

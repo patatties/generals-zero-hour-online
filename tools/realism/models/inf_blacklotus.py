@@ -13,7 +13,7 @@ from inf_common import *  # noqa: E402,F401,F403
 
 
 def build(sk, rig):
-    body = so.Body(rig, bulk=0.95, head=1.06, hands=1.1, boots=1.05)
+    body = so.Body(rig, bulk=0.90)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.hair(sk, info, "ponytail")
     kit.headset(sk, info)

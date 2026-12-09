@@ -13,7 +13,7 @@ from inf_common import *  # noqa: E402,F401,F403
 
 
 def build(sk, rig):
-    body = so.Body(rig, bulk=1.06)
+    body = so.Body(rig, bulk=0.97)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
     kit.flight_helmet(sk, info, mat=MAT_HELMET, visor=MAT_TEAM2)
     kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_GEAR, front_mags=2, radio=False, kind="vest")
