@@ -114,6 +114,7 @@ this is loaded (it all lives in the realism pak).
 | `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
 | `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
 | `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
+| `scale.md` | the realism scale curve (S per real size, compressed for big vehicles) and every unit's S, real and game size |
 | `models\style.py` | the shared Generals-style paint ("style 2", numpy) of the batch A units: the originals' value blocks (light tops, dark olive sides), black outlines, decals (star-in-shield emblem, stencils, chevrons, hazard stripes, tactical signs), team colour in big solid `HOUSECOLOR*` areas, damage; built on `abrams_paint`'s canvas |
 | `models\hmmwv.py`, `hmmwv_paint.py` | HMMWV M1151 on the Humvee (`avhummer*`) |
 | `models\m997.py`, `m997_paint.py` | M997 ambulance on the Ambulance (`avambulance*`) |
@@ -278,8 +279,8 @@ paints from saved bakes, for tuning without baking again.
 ## Batch A: the USA ground units (style 2)
 
 Seven units, one script each (`models\<unit>.py` builds, bakes and exports; `<unit>_paint.py` paints with
-`style.py`). All are built in metres from the original's fixed bones (the scale S comes from the bones that matter:
-wheels, muzzle, launcher hinge), keep the original's bone table byte for byte (`bonecheck.py`: identical for all 40
+`style.py`). All are built in metres from the original's fixed bones (the scale S follows the realism scale curve in
+`scale.md`, within +-10 %, as far as the bones that matter allow: wheels, muzzle, launcher hinge), keep the original's bone table byte for byte (`bonecheck.py`: identical for all 40
 files), and are painted in the Zero Hour originals' stylised look: light tops, dark olive sides, black outlines, a
 few big decals and team colour in big solid `HOUSECOLOR*` areas. The cameos (all but the dozer's) are rendered from
 the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
@@ -288,7 +289,7 @@ the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -U
 |---|---|---|---|---|
 | `hmmwv` | AmericaVehicleHumvee (`AVHummer`) | HMMWV M1151 | 357 / 37 | 5572, 5412, 1480, 412 + 64 |
 | `m997` | AmericaVehicleMedic (`AVAmbulance`) | M997 Ambulance | 266 / 29 | 3384, 3312, 2724, 380 + 68 |
-| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5116, 5040, 2788, 140 + 288 + 1548 |
+| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5296, 5220, 2816, 128 + 380 + 1620 |
 | `mshorad` | AmericaTankAvenger (`AVAvnger`, turret `AVAvnger_G`) | M-SHORAD Stryker | 365 / 26 (turret 219 / 9) | 5832, 5716, 4720; turret 1556, 1352 |
 | `leonidas` | AmericaTankMicrowave (`AVThundrblt`) | Stryker Leonidas HPM | 345 / 18 | 5592, 5544, 2568, 216 + 48 + 404 |
 | `ugv` | AmericaVehicleSentryDrone (`AVSentry`) | Robotic Combat Vehicle | 473 / 19 | 4860, 4764, 3452, 132 + 292 + 312 |
@@ -328,12 +329,17 @@ change too (`realunits-report.txt` lists them).
   `TurretPitch`: up to 70 degrees about its rear end) and a radar box (`RADAR`); the missile on the rail is the
   sub-object `MISSILE` (hidden after the shot until reloaded; its fins `HOUSECOLOR03` hang on a child bone), the shot
   leaves at `WEAPONA01`. `_D2`-`_D4`: debris of `OCL_AmericaVehicleTomahawkDie`. The projectile `avtomahawk_m` stays.
-* An FMTV 6x6 with the armoured cab, S = 3.5 (the truck as long as the Tomahawk, 24.5 units, the launcher module's
-  hinge on the `TURRETEL` pivot); a bit chunkier than real for the Generals look (2.64 m wide, 1.24 m tyres).
-  `TURRET` = turntable and base frame, `TURRETEL` = the launcher-loader module cradle, `CRANE` = the reload booms,
-  `MISSILE` = the six-cell pod (it disappears after the salvo and comes back when reloaded: the HIMARS reloads by
-  pods); team colour on the pod bands and cell caps. The turret bone is 0.35 m off the truck's centre line (invisible
-  at RTS distance). Hulk: the burnt truck, the launcher flies off as `_D3`/`_D4`.
+* An FMTV 6x6 with the armoured cab, S = 4.57 (the ground curve's value for 7.0 m, `scale.md`: 32 units long, as
+  long as the 7 m Stryker; EA's Tomahawk is 26), the launcher module's hinge on the `TURRETEL` pivot, so the extra
+  length goes forward (the truck runs x = -9.9 to 22.1, EA's -12.3 to 13.9); a bit chunkier than real for the
+  Generals look (2.64 m wide, 1.20 m tyres, pod 1.32 x 1.00 m). Cab and launcher are separate pieces: a gap behind
+  the cab, the module 0.4 m higher than the cab roof, the module an open frame on a turntable in a dark deck recess,
+  the pod on its own rails, olive drab against the tan truck, with yellow ammunition bands and white stencils.
+  `TURRET` = turntable, base frame and a bin, `TURRETEL` = the launcher-loader module frame, `CRANE` = the reload
+  booms, `MISSILE` = the six-cell pod (it disappears after the salvo and comes back when reloaded: the HIMARS reloads
+  by pods); team colour on the pod bands and cell caps. The pod's lower row and right column sit on `WEAPONA01`
+  (0.13 m off the cell's axis), which puts module and pod 0.30 m right of the centre line; the turret bone's axis is
+  0.27 m left of it (EA's rail is 1.2 m off it). Hulk: the burnt truck, the launcher flies off as `_D3`/`_D4`.
 
 ### What the Avenger is made of (M-SHORAD Stryker)
 
