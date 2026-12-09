@@ -398,13 +398,11 @@ $allUnits = [ordered]@{
 
     # ---- infantry (skinned on EA's own skeletons: every EA animation stays; names and descriptions stay EA's,
     # so no RealName; Infantry = skin models: bonecheck checks the skeleton). Cameos: EA's infantry portraits and
-    # buttons are photographs of real soldiers, not paintings of the game model, so match mode has no silhouette to
-    # replace and a close-up of the game model would be far below the photo: they stay EA's. To make them anyway,
-    # uncomment the Cameo line (cameo.py reads skins and poses them with Anim).
+    # buttons are photographs of real soldiers: they stay EA's (the owner's choice), upscaled by the HD textures like
+    # every other EA texture (mod/hdtex). No Cameo here.
     ranger = @{        # US Army rifleman, XM7
         Script  = 'models\inf_ranger.py'
         Infantry = $true
-        # Cameo = @{ Name = 'Ranger'; Kind = 'ground'; Anim = 'AIRNGR_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\airngr')
         Models  = @('airngr_skn', 'airngr_f_skn')
         Renders = [ordered]@{}
@@ -412,7 +410,6 @@ $allUnits = [ordered]@{
     missiledefender = @{        # US Army Javelin gunner
         Script  = 'models\inf_missiledefender.py'
         Infantry = $true
-        # Cameo = @{ Name = 'MissileDef'; Kind = 'ground'; Anim = 'NITHNT_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\nithnt')
         Models  = @('nithnt_skn')
         Renders = [ordered]@{}
@@ -420,7 +417,6 @@ $allUnits = [ordered]@{
     pathfinder = @{        # US Army sniper, Mk22 MRAD
         Script  = 'models\inf_pathfinder.py'
         Infantry = $true
-        # Cameo = @{ Name = 'Pathfinder'; Kind = 'ground'; Anim = 'AIPFDR_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\aipfdr')
         Models  = @('aipfdr_skn')
         Renders = [ordered]@{}
@@ -428,7 +424,6 @@ $allUnits = [ordered]@{
     pilot = @{        # USAF aircrew after ejection
         Script  = 'models\inf_pilot.py'
         Infantry = $true
-        # Cameo = @{ Name = 'Pilot'; Kind = 'ground'; Anim = 'AIRPLT_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\airplt')
         Models  = @('airplt_skn')
         Renders = [ordered]@{}
@@ -436,7 +431,6 @@ $allUnits = [ordered]@{
     burton = @{        # US Army Special Forces operator
         Script  = 'models\inf_burton.py'
         Infantry = $true
-        # Cameo = @{ Name = 'Burton'; Kind = 'ground'; Anim = 'AIHERO_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\aihero')
         Models  = @('aihero_skn')
         Renders = [ordered]@{}
@@ -444,7 +438,6 @@ $allUnits = [ordered]@{
     redguard = @{        # PLA rifleman, QBZ-191 with bayonet
         Script  = 'models\inf_redguard.py'
         Infantry = $true
-        # Cameo = @{ Name = 'RedGuard'; Kind = 'ground'; Anim = 'NICNSC_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\nicnsc')
         Models  = @('nicnsc_skn', 'nicnsc_f_skn')
         Renders = [ordered]@{}
@@ -452,7 +445,6 @@ $allUnits = [ordered]@{
     tankhunter = @{        # PLA anti-tank gunner, PF-98
         Script  = 'models\inf_tankhunter.py'
         Infantry = $true
-        # Cameo = @{ Name = 'TankHunter'; Kind = 'ground'; Anim = 'NIMSST_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\nimsst')
         Models  = @('nimsst_skn')
         Renders = [ordered]@{}
@@ -460,7 +452,6 @@ $allUnits = [ordered]@{
     hacker = @{        # PLA cyber operator, field terminal and satcom
         Script  = 'models\inf_hacker.py'
         Infantry = $true
-        # Cameo = @{ Name = 'Hacker'; Kind = 'ground'; Anim = 'NIHCKR_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\nihckr')
         Models  = @('nihckr_skn')
         Renders = [ordered]@{}
@@ -468,7 +459,6 @@ $allUnits = [ordered]@{
     blacklotus = @{        # PLA special operations officer
         Script  = 'models\inf_blacklotus.py'
         Infantry = $true
-        # Cameo = @{ Name = 'BlackLotus'; Kind = 'ground'; Anim = 'NIHERO_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\nihero')
         Models  = @('nihero_skn')
         Renders = [ordered]@{}
@@ -476,7 +466,6 @@ $allUnits = [ordered]@{
     minigunner = @{        # PLA heavy gunner, microgun (Infantry general)
         Script  = 'models\inf_minigunner.py'
         Infantry = $true
-        # Cameo = @{ Name = 'MiniGunner'; Kind = 'ground'; Anim = 'NICNSC_IDA:0' }   # off: EA's infantry pictures are photographs
         Extract = @('art\w3d\nicnsc')
         Models  = @('nicnsci_skn')
         Renders = [ordered]@{}
