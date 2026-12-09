@@ -51,6 +51,8 @@
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
+#include "Win32Device/Common/ZhoPak.h"
+#include <vector>
 
 #include "Common/file.h"
 #include "Utility/stringex.h"
@@ -1081,6 +1083,18 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 		InputStream *pStr = &theStream;
 		Int numTiles = WorldHeightMap::countTiles(pStr);
 		theFile->seek(0, File::START);
+		Int srcExtent = TILE_PIXEL_EXTENT;
+		if (TILE_PIXEL_EXTENT != TILE_PIXEL_EXTENT_SD && numTiles < texClass->numTiles) {
+			// HD terrain on, but this texture is EA's size (not in the HD set): read it at EA's tile size and
+			// upscale it, so it still covers its tiles.
+			Int sdTiles = WorldHeightMap::countTiles(pStr, nullptr, TILE_PIXEL_EXTENT_SD);
+			theFile->seek(0, File::START);
+			if (sdTiles >= texClass->numTiles) {
+				numTiles = sdTiles;
+				srcExtent = TILE_PIXEL_EXTENT_SD;
+				ZhoPak::log("HD terrain: %s is not in the HD set, upscaled", texClass->name.str());
+			}
+		}
 		if (numTiles >= texClass->numTiles) {
 			numTiles = texClass->numTiles;
 			Int width;
@@ -1090,7 +1104,7 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 					break;
 				}
 			}
-			WorldHeightMap::readTiles(pStr, tileData+texClass->firstTile, width);
+			WorldHeightMap::readTiles(pStr, tileData+texClass->firstTile, width, srcExtent, TILE_PIXEL_EXTENT);
 		}
 		theFile->close();
 	}
@@ -1414,16 +1428,17 @@ typedef struct {
 
 
 /// Count how many tiles come in from a targa file.
-Int WorldHeightMap::countTiles(InputStream *pStr, Bool *halfTile)
+Int WorldHeightMap::countTiles(InputStream *pStr, Bool *halfTile, Int srcExtent)
 {
 	TTargaHeader hdr;
 	if (halfTile) {
 		*halfTile = false;
 	}
+	if (srcExtent <= 0) srcExtent = TILE_PIXEL_EXTENT;
 	Int len = pStr->read(&hdr,sizeof(hdr));
 	if (len!=sizeof(hdr)) return(0);
-	Int tileWidth = hdr.imageWidth/TILE_PIXEL_EXTENT;
-	Int tileHeight = hdr.imageHeight/TILE_PIXEL_EXTENT;
+	Int tileWidth = hdr.imageWidth/srcExtent;
+	Int tileHeight = hdr.imageHeight/srcExtent;
 
 	if (hdr.colorMapType != 0) {
 		return(0); // we don't do indexed at this time. jba.
@@ -1449,28 +1464,65 @@ Int WorldHeightMap::countTiles(InputStream *pStr, Bool *halfTile)
 	if (tileWidth>=3 && tileHeight >=3) return(9);
 	if (tileWidth>=2 && tileHeight >=2) return(4);
 	if (tileWidth>=1 && tileHeight >=1) return(1);
-	if (halfTile && hdr.imageHeight==TILE_PIXEL_EXTENT/2 && hdr.imageWidth==TILE_PIXEL_EXTENT/2) {
+	if (halfTile && hdr.imageHeight==srcExtent/2 && hdr.imageWidth==srcExtent/2) {
 		*halfTile = true;
 		return 1;
 	}
 	return(0);
 }
-/*Break down a .tga file into a collection of tiles.  numRows * numRows total tiles.*/
-Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows)
+/** Doubles a bgra image (w x h) with bilinear filtering. The terrain tiles are seamless, so the samples
+	wrap around at the edges. */
+static void upscaleImage2x(const UnsignedByte *src, Int w, Int h, UnsignedByte *dst)
 {
+	const Int dw = 2*w;
+	Int y, x, c;
+	for (y = 0; y < 2*h; y++) {
+		// destination texel centre y+0.5 is at source (y+0.5)/2-0.5: 3/4 of the near row, 1/4 of the next one.
+		Int y0 = y/2;
+		Int y1 = (y&1) ? y0+1 : y0-1;
+		if (y1 < 0) y1 += h;
+		if (y1 >= h) y1 -= h;
+		const UnsignedByte *r0 = src + y0*w*TILE_BYTES_PER_PIXEL;
+		const UnsignedByte *r1 = src + y1*w*TILE_BYTES_PER_PIXEL;
+		UnsignedByte *out = dst + y*dw*TILE_BYTES_PER_PIXEL;
+		for (x = 0; x < dw; x++) {
+			Int x0 = x/2;
+			Int x1 = (x&1) ? x0+1 : x0-1;
+			if (x1 < 0) x1 += w;
+			if (x1 >= w) x1 -= w;
+			for (c = 0; c < TILE_BYTES_PER_PIXEL; c++) {
+				Int v = 9*r0[x0*TILE_BYTES_PER_PIXEL+c] + 3*r0[x1*TILE_BYTES_PER_PIXEL+c] +
+					3*r1[x0*TILE_BYTES_PER_PIXEL+c] + r1[x1*TILE_BYTES_PER_PIXEL+c];
+				*out++ = (UnsignedByte)((v+8)/16);
+			}
+		}
+	}
+}
+
+/*Break down a .tga file into a collection of tiles.  numRows * numRows total tiles.
+	srcExtent is the tile size in the file, dstExtent the size of the tiles made; when dstExtent is twice
+	srcExtent (HD terrain on, EA's texture) the image is upscaled first. */
+Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows, Int srcExtent, Int dstExtent)
+{
+	if (dstExtent <= 0) dstExtent = TILE_PIXEL_EXTENT;
+	if (srcExtent <= 0) srcExtent = dstExtent;
+	if (srcExtent != dstExtent && srcExtent*2 != dstExtent) return(false);
 	TTargaHeader hdr;
 	pStr->read(&hdr, sizeof(hdr));
-	Int tileWidth = hdr.imageWidth/TILE_PIXEL_EXTENT;
-	Int tileHeight = hdr.imageHeight/TILE_PIXEL_EXTENT;
+	Int tileWidth = hdr.imageWidth/srcExtent;
+	Int tileHeight = hdr.imageHeight/srcExtent;
 
-	if (hdr.imageHeight==TILE_PIXEL_EXTENT/2) {
+	if (hdr.imageHeight==srcExtent/2) {
 		tileHeight = 1;
 	}
-	if (hdr.imageWidth==TILE_PIXEL_EXTENT/2) {
+	if (hdr.imageWidth==srcExtent/2) {
 		tileWidth = 1;
 	}
 
 	if (tileWidth<numRows && tileHeight<numRows) {
+		return(false);
+	}
+	if (hdr.imageWidth <= 0 || hdr.imageHeight <= 0) {
 		return(false);
 	}
 	Bool compressed = false;
@@ -1484,56 +1536,70 @@ Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows)
 	if (bytesPerPixel > 4) return(false);
 	int i;
 	for (i=0; i<numRows*numRows; i++) {
+		if (tiles[i] != nullptr && tiles[i]->getExtent() != dstExtent) {
+			REF_PTR_RELEASE(tiles[i]);
+		}
 		if (tiles[i] == nullptr)
-			tiles[i] = MSGNEW("WorldHeightMap_readTiles") TileData;
+			tiles[i] = MSGNEW("WorldHeightMap_readTiles") TileData(dstExtent);
 	}
+
+	// The image as bgra, rows in file order (the tiles keep the targa's bottom up order, as they always did).
+	// Only the rows the tiles use are read.
+	Int imageWidth = hdr.imageWidth;
+	Int imageHeight = hdr.imageHeight;
+	if (imageHeight > numRows*srcExtent) imageHeight = numRows*srcExtent;
+	std::vector<UnsignedByte> image(imageWidth*imageHeight*TILE_BYTES_PER_PIXEL);
 	UnsignedByte buf[4];
 	int repeatCount = 0;
-//	Bool read = false;
 	Bool running = false;
-	for (row = 0; row < numRows*TILE_PIXEL_EXTENT; row++) {
-		for (column=0; column<hdr.imageWidth; column++) {
-			UnsignedByte r, g, b, a;
-			if (row < hdr.imageHeight) {
-				if (compressed && repeatCount==0) {
-					UnsignedByte flag;
-					pStr->read(&flag, 1);
-					repeatCount = flag&0x7f;
-					repeatCount++;
-					if (flag&0x80) {
-						running = true;
-						pStr->read(buf, bytesPerPixel);
-					} else {
-						running = false;
-					}
-				}
-				if (compressed) repeatCount--;
-				if (!running) {
+	for (row = 0; row < imageHeight; row++) {
+		UnsignedByte *pixel = &image[row*imageWidth*TILE_BYTES_PER_PIXEL];
+		for (column=0; column<imageWidth; column++) {
+			if (compressed && repeatCount==0) {
+				UnsignedByte flag;
+				pStr->read(&flag, 1);
+				repeatCount = flag&0x7f;
+				repeatCount++;
+				if (flag&0x80) {
+					running = true;
 					pStr->read(buf, bytesPerPixel);
-				}
-				r = buf[2]; g = buf[1]; b = buf[0];
-				if (bytesPerPixel==4) {
-					a = buf[3];
 				} else {
-					a = 255;// solid alpha.
+					running = false;
 				}
-			} else {
-				r = g = b = a = 0;
 			}
-			if (column >= (numRows*TILE_PIXEL_EXTENT)) continue;
-			int tileNdx = (column/TILE_PIXEL_EXTENT) + numRows*(row/TILE_PIXEL_EXTENT);
-			int pixelNdx = (column%TILE_PIXEL_EXTENT) + TILE_PIXEL_EXTENT*(row%TILE_PIXEL_EXTENT);
-
-			UnsignedByte *pixel = tiles[tileNdx]->getDataPtr();
-
-			pixel += pixelNdx*TILE_BYTES_PER_PIXEL;
-			*pixel++ = b;
-			*pixel++ = g;
-			*pixel++ = r;
-			*pixel = a;
-
+			if (compressed) repeatCount--;
+			if (!running) {
+				pStr->read(buf, bytesPerPixel);
+			}
+			*pixel++ = buf[0]; // b
+			*pixel++ = buf[1]; // g
+			*pixel++ = buf[2]; // r
+			*pixel++ = (bytesPerPixel==4) ? buf[3] : 255; // a, solid without alpha
 		}
 		DEBUG_ASSERTCRASH(repeatCount==0, ("Invalid tga."));
+	}
+
+	if (dstExtent != srcExtent) {
+		std::vector<UnsignedByte> big(4*image.size());
+		upscaleImage2x(&image[0], imageWidth, imageHeight, &big[0]);
+		image.swap(big);
+		imageWidth *= 2;
+		imageHeight *= 2;
+	}
+
+	// cut it into tiles; what the image does not cover is black.
+	for (row = 0; row < numRows*dstExtent; row++) {
+		for (column=0; column<numRows*dstExtent; column++) {
+			int tileNdx = (column/dstExtent) + numRows*(row/dstExtent);
+			int pixelNdx = (column%dstExtent) + dstExtent*(row%dstExtent);
+			UnsignedByte *pixel = tiles[tileNdx]->getDataPtr();
+			pixel += pixelNdx*TILE_BYTES_PER_PIXEL;
+			if (row < imageHeight && column < imageWidth) {
+				memcpy(pixel, &image[(row*imageWidth+column)*TILE_BYTES_PER_PIXEL], TILE_BYTES_PER_PIXEL);
+			} else if (row >= imageHeight) {
+				memset(pixel, 0, TILE_BYTES_PER_PIXEL);
+			}
+		}
 	}
 	for (i=0; i<numRows*numRows; i++) {
 		tiles[i]->updateMips();
@@ -1549,9 +1615,12 @@ Int WorldHeightMap::updateTileTexturePositions(Int *edgeHeight)
 {
 	Int i, j;
 	Int maxHeight = 0;
-	const Int tilesPerRow = TEXTURE_WIDTH/(TILE_PIXEL_EXTENT+TILE_OFFSET);
+	// 28 for both tile sizes: the atlas is 32 tiles wide and the gaps (TILE_OFFSET) scale with the tiles
+	enum { MAX_TILES_PER_ROW = 32 };
+	Int tilesPerRow = TEXTURE_WIDTH/(TILE_PIXEL_EXTENT+TILE_OFFSET);
+	if (tilesPerRow > MAX_TILES_PER_ROW) tilesPerRow = MAX_TILES_PER_ROW;
 
-	Bool availableGrid[tilesPerRow][tilesPerRow];
+	Bool availableGrid[MAX_TILES_PER_ROW][MAX_TILES_PER_ROW];
 	Int row, column;
 	for (row=0; row<tilesPerRow; row++) {
 		for (column=0; column<tilesPerRow; column++) {
