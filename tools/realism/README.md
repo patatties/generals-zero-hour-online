@@ -933,3 +933,9 @@ sinking its bone thousands of units underground, which hides ours too.
   model is far below the photo. cameo.py can read skins (a skin path posed by the `Anim` key, ZHC team colour; rigid
   models still go through the importer unchanged): uncomment a unit's `Cameo` line in `build.ps1` to try it.
 * Sizes: ~2000-2900 triangles per soldier against EA's 150-250 (a screen of 100 soldiers is ~250k triangles).
+* **New infantry cameos (proof, not in the build yet):** `portrait.py` renders a soldier close up in an EA pose with
+  soft studio light; `portrait_comp.py` puts it into EA's picture (EA's backdrop with the photographed soldier filled
+  away, EA's crop, graded and grained), with an optional low-strength tile-ControlNet "photo" pass (the SD 1.5 models
+  of `mod/hdtex`). Waiting for the owner's choice before it goes into `build.ps1`.
+* **Sync check:** `synccheck.ps1` records an all-AI skirmish with Real-units on and with it off (the stress test
+  spawns the ten infantry units), then plays each replay back headless both ways; all four must exit 0.
