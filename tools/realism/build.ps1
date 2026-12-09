@@ -80,7 +80,7 @@ $allUnits = [ordered]@{
         Script  = 'models\f16.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'F-16C Fighting Falcon'
-        Cameo   = @{ Name = 'F16'; Kind = 'air'; Yaw = -40; Pitch = 45; Bank = 0; Climb = -10; X = -0.03; Y = -0.04; Fill = 0.85 }   # keys of EA's Stealth fighter picture (match mode)
+        Cameo   = @{ Name = 'F16'; Kind = 'air'; Yaw = -40; Pitch = 45; Bank = 0; Climb = -10; X = -0.03; Y = -0.04; Fill = 0.85; Erase = '0.08,-0.35,0.35,0.25;-0.25,0.2,-0.05,0.45' }   # keys of EA's Stealth fighter picture (match mode)
         Extract = @('art\w3d\avstealth')
         Models  = @('avstealth', 'avstealth_d', 'avstealth_d1')   # _d2-_d4 are used by nothing; _m is the missile (stays EA's)
         Renders = [ordered]@{ f16 = @('avstealth'); f16_damaged = @('avstealth_d', 'avstealth_d1') }
@@ -158,7 +158,7 @@ $allUnits = [ordered]@{
         Script  = 'models\f35.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'F-35A Lightning II'
-        Cameo   = @{ Name = 'F35'; Kind = 'air'; Yaw = 39; Pitch = 18; Bank = 26; Climb = -10; X = 0.06; Y = -0.01; Fill = 0.62; Erase = '-0.45,-0.45,0.05,0.12'; Views = @{ avaurorasw = @{ Yaw = 102; Pitch = 21; Bank = 20; Climb = 6; X = 0.02; Y = 0.14; Fill = 0.49; Erase = '-0.3,-0.2,0.35,0.3' } } }   # keys of EA's Aurora picture; avaurorasw: the Alpha Aurora's (RM_Cameo_F35SW)
+        Cameo   = @{ Name = 'F35'; Kind = 'air'; Yaw = 39; Pitch = 18; Bank = 26; Climb = -10; X = 0.06; Y = -0.01; Fill = 0.62; Erase = '-0.45,-0.45,0.05,0.12;0.0,0.05,0.5,0.45;-0.35,0.05,0.05,0.3'; Views = @{ avaurorasw = @{ Yaw = 102; Pitch = 21; Bank = 20; Climb = 6; X = 0.02; Y = 0.14; Fill = 0.49; Erase = '-0.3,-0.2,0.35,0.3;0.05,0.2,0.4,0.5' } } }   # keys of EA's Aurora picture; avaurorasw: the Alpha Aurora's (RM_Cameo_F35SW)
         Extract = @('art\w3d\avaurora')
         Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')   # AG and _d2-_d4 are used by nothing
         Renders = [ordered]@{ f35 = @('avaurora', 'avaurorasw'); f35_damaged = @('avaurora_d', 'avaurora_d1', 'avaurorasw_d') }
