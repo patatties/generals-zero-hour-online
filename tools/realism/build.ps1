@@ -232,15 +232,15 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{ rq4 = @('avspydrone') }
     }
     # ---- batch C: China ground vehicles (PLA) ----
-    battlemaster = @{   # ZTZ-96B, on the Battlemaster (NVBtMstrNG: the Nuke general's Battlemaster)
-        Script  = 'models\battlemaster.py'
-        RealName = 'Type 96B'
+    t62a = @{   # T-62A (owner's pick, "classic"; was the Type 96B, models\battlemaster.py), on the Battlemaster (NVBtMstrNG: the Nuke general's Battlemaster)
+        Script  = 'models\t62a.py'
+        RealName = 'T-62A'
         Images  = @('SNBattlemaster')   # the Tank general's Battlemaster Training and paradrop buttons show it too
         Templates = @('CINE_ChinaTankBattleMaster')   # the cinematic Battlemaster (CINE_BttlMstr model) shares the name and images
-        Cameo   = @{ Name = 'Type96B'; Kind = 'ground'; Yaw = 42; Pitch = 30; Fill = 0.95 }   # gun to the left, seen from high, as EA's Battlemaster; NVBtMstrNG gets RM_Cameo_Type96BNG
+        Cameo   = @{ Name = 'T62A'; Kind = 'ground'; Yaw = 42; Pitch = 30; Fill = 0.95 }   # gun to the left, seen from high, as EA's Battlemaster; NVBtMstrNG gets RM_Cameo_T62ANG
         Extract = @('art\w3d\nvbtmstr')
         Models  = @('nvbtmstr', 'nvbtmstr_d', 'nvbtmstr_d1', 'nvbtmstr_d2', 'nvbtmstr_d3', 'nvbtmstrng', 'nvbtmstrng_d')
-        Renders = [ordered]@{ battlemaster = @('nvbtmstr', 'nvbtmstrng'); battlemaster_damaged = @('nvbtmstr_d', 'nvbtmstr_d1', 'nvbtmstrng_d') }
+        Renders = [ordered]@{ t62a = @('nvbtmstr', 'nvbtmstrng'); t62a_damaged = @('nvbtmstr_d', 'nvbtmstr_d1', 'nvbtmstrng_d') }
     }
     overlord = @{       # ZTZ-99A, on the Overlord, with its three add-ons (gattling, propaganda tower, bunker on FIREPOINT01)
         Script  = 'models\overlord.py'
