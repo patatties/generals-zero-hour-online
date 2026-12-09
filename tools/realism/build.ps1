@@ -81,6 +81,7 @@ $allUnits = [ordered]@{
     hmmwv = @{   # HMMWV M1151 (with the TOW upgrade parts), on the Humvee
         Script  = 'models\hmmwv.py'
         RealName = 'HMMWV M1151'
+        Templates = @('CINE_Humvee')   # the cinematic Humvee (CVHUMVEE model) shares the name label
         Cameo   = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avhummer')
         Models  = @('avhummer', 'avhummer_d', 'avhummer_d1', 'avhummer_d2', 'avhummer_d3')
