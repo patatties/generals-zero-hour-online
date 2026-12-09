@@ -17,6 +17,7 @@ param(
     [string]$HdTexDir = '',
     [switch]$NoHdTextures,
     [string]$RealismDir = '',
+    [string]$TerrainDir = '',
     [switch]$NoRealism,
     [switch]$ExtractAll,
     [switch]$NoSteam
@@ -189,6 +190,21 @@ if (-not $NoRealism -and -not $ExtractAll -and (Test-Path $rmSrc)) {
     if (Test-Path $rmPak) { Remove-Item -LiteralPath $rmPak }   # not an old one next to a new exe
 }
 
+# HD terrain (mod/hdtex/terrain-hd.py + terrain-pack.py, outside the repo): EA's terrain tiles recreated at 2x, as
+# HDTerrain\Art\Terrain\x.tga.zl, in zh-content-realism-terrain.pak. Peter wants it under Real-units: the name starts
+# with zh-content-realism, so the game mounts it only while Real-units is on (ZhoRealUnits.h); the engine then draws
+# the terrain at 128 texels a cell (TileData.cpp; also off with the HD switch, ZHO_HDTEX=0).
+if (-not $TerrainDir) { $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out' }
+$trPak = Join-Path $Out 'zh-content-realism-terrain.pak'
+$trLines = New-Object System.Collections.Generic.List[string]
+if (-not $NoRealism -and -not $ExtractAll -and (Test-Path (Join-Path $TerrainDir 'HDTerrain'))) {
+    $trFirst = $lines.Count
+    Add-Tree 0 (Join-Path $TerrainDir 'HDTerrain') 'HDTerrain\'
+    $trLines.AddRange($lines.GetRange($trFirst, $lines.Count - $trFirst))
+    $lines.RemoveRange($trFirst, $lines.Count - $trFirst)
+    "HD terrain: $($trLines.Count) from $TerrainDir -> $trPak"
+} elseif (Test-Path $trPak) { Remove-Item -LiteralPath $trPak }
+
 # Windows does not start an exe file of 4 GB or more ("not a valid application for this OS platform")
 $limit = 4294967295 - 64MB   # room for the launcher stub and the pak's tables
 $total = (Get-Item $launcher).Length
@@ -225,5 +241,11 @@ if ($hdLines.Count) {
     # uploads the pak and players download it only when the textures changed (the launcher ignores this version)
     & $zhopack pack $hdPak $hlist --version content
     if ($LASTEXITCODE) { throw 'zhopack failed (HD textures content pak)' }
+}
+if ($trLines.Count) {
+    $tlist = Join-Path $Out 'hdterrain.list'
+    [IO.File]::WriteAllLines($tlist, $trLines)
+    & $zhopack pack $trPak $tlist --version content
+    if ($LASTEXITCODE) { throw 'zhopack failed (HD terrain content pak)' }
 }
 "built $full and $upd (version $version)$(if ($hdLines.Count) { " and $hdPak" })"

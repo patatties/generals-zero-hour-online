@@ -1,4 +1,4 @@
-# HD terrain tiles: sharper and with real material detail (asphalt grain, gravel, grass blades), still seamless.
+﻿# HD terrain tiles: sharper and with real material detail (asphalt grain, gravel, grass blades), still seamless.
 #   1. Real-ESRGAN x4 on a 3x3 mosaic of the tile, keep the centre: no seam where the tile repeats.
 #   2. Down to --scale (2 = 128 px per 64 px terrain cell), then a light Stable Diffusion 1.5 + tile ControlNet
 #      pass with circular padding in every convolution, so the redrawn tile still wraps around seamlessly.
@@ -25,6 +25,10 @@ ap.add_argument("--proof", default="")
 ap.add_argument("--up", choices=["esrgan", "lanczos", "grain"], default="esrgan",
                 help="esrgan for structured ground (grass, sand, rock); grain for fine noise (asphalt, concrete)")
 ap.add_argument("--grain", type=float, default=1.0)
+ap.add_argument("--base", choices=["sd15", "sdxl"], default="sd15")
+ap.add_argument("--cfg", type=float, default=7.0)
+ap.add_argument("--keep", type=float, default=0.03,
+                help="keep EA's colours and shapes above this size (fraction of the tile); 0 = off")
 a = ap.parse_args()
 os.environ.setdefault("HF_HOME", os.path.join(os.environ["USERPROFILE"], "GeneralsBuild", "tools", "hf"))
 
@@ -33,13 +37,13 @@ def local(repo):
     return os.path.join(root, sorted(os.listdir(root))[-1])
 
 # terrain names: t<x|m|l|g|r><material><nn><variant>, e.g. txasph01a, tmgras02a, tlcliff03b
-MATERIAL = [("asph", "asphalt road surface, tar, fine gravel aggregate, small cracks"),
-            ("asflt", "asphalt road surface, tar, fine gravel aggregate, small cracks"),
+MATERIAL = [("asph", "smooth worn asphalt road surface, dark tar with fine gravel aggregate, even surface"),
+            ("asflt", "smooth worn asphalt road surface, dark tar with fine gravel aggregate, even surface"),
             ("conc", "concrete slabs, pores, fine cracks, weathered cement"),
             ("pklt", "parking lot asphalt, painted lines, tar, gravel aggregate"),
             ("cobb", "cobblestone pavement, worn stones, mortar"), ("grctile", "stone tiles, grass in joints"),
             ("gras", "grass field, individual grass blades, soil patches"), ("sand", "desert sand, fine grains, small pebbles"),
-            ("dirt", "dirt ground, soil, small stones, pebbles"), ("cliff", "rock cliff face, layered stone, cracks"),
+            ("dirt", "dirt ground, soil, small stones, pebbles"), ("cliff", "rock cliff face, layered stone, cracks, patches of moss"),
             ("rock", "rough rock surface, stone, cracks, lichen"), ("snow", "snow, ice crystals, footprints"),
             ("wood", "wooden planks, wood grain"), ("crops", "farm field, crop rows, soil"),
             ("sandstone", "sandstone rock, layers")]
@@ -48,7 +52,8 @@ def prompt_for(name):
     mat = next((m for k, m in MATERIAL if k in name), "ground surface")
     return f"seamless top-down ground texture, {mat}, photographic, high detail, sharp focus, natural lighting"
 
-NEG = "objects, buildings, cars, people, text, logo, watermark, blurry, smooth, painting, cartoon, plastic, seams"
+NEG = ("objects, buildings, cars, people, text, logo, watermark, blurry, painting, cartoon, plastic, seams, "
+       "ferns, pine needles, branches, leaves, potholes, tire tracks")
 
 def esrgan_seamless(img):
     """Real-ESRGAN x4 of a tile without seams: run it on a 3x3 mosaic and keep the centre"""
@@ -98,9 +103,44 @@ def grain_detail(img, size):
     grain = np.tile(hp, (sy, sx, 1))                  # the same grain, sx x sy times as fine
     return Image.fromarray(np.clip(base + grain * a.grain, 0, 255).astype(np.uint8))
 
+def keep_layout(new, ref, radius):
+    """The new fine detail on EA's colours and large shapes: new - blur(new) + blur(ref), blurred with wrap-around.
+    The map keeps its look (tile colours match their neighbours and the blends), only the detail is new."""
+    import numpy as np
+    from PIL import ImageFilter
+    def wrap_blur(im):
+        W, H = im.size
+        m = Image.new("RGB", (3 * W, 3 * H))
+        for i in range(3):
+            for j in range(3):
+                m.paste(im, (i * W, j * H))
+        return np.asarray(m.filter(ImageFilter.GaussianBlur(radius)).crop((W, H, 2 * W, 2 * H)), dtype=np.float32)
+    n = np.asarray(new, dtype=np.float32)
+    out = n - wrap_blur(new) + wrap_blur(ref)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
 pipe = None
 def regen(img, name):
     global pipe
+    if pipe is None and a.base == "sdxl":
+        # SDXL img2img without a ControlNet: the strength alone keeps the layout; SDXL knows materials far better
+        from diffusers import AutoencoderKL, StableDiffusionXLImg2ImgPipeline
+        vae = AutoencoderKL.from_pretrained(local("madebyollin/sdxl-vae-fp16-fix"), torch_dtype=torch.float16)
+        pipe = StableDiffusionXLImg2ImgPipeline.from_pretrained(
+            local("stabilityai/stable-diffusion-xl-base-1.0"), vae=vae, torch_dtype=torch.float16, variant="fp16")
+        pipe.enable_model_cpu_offload()
+        pipe.set_progress_bar_config(disable=True)
+        for model in (pipe.unet, pipe.vae):
+            for m in model.modules():
+                if isinstance(m, torch.nn.Conv2d):
+                    m.padding_mode = "circular"
+    if a.base == "sdxl":
+        w, h = img.size
+        src = img.resize((1024, 1024), Image.LANCZOS) if max(w, h) < 1024 else img   # SDXL is made for ~1024
+        g = torch.Generator("cpu").manual_seed(a.seed)
+        res = pipe(prompt=prompt_for(name), negative_prompt=NEG, image=src, strength=a.strength,
+                   guidance_scale=a.cfg, num_inference_steps=a.steps, generator=g).images[0]
+        return res.resize((w, h), Image.LANCZOS) if res.size != (w, h) else res
     if pipe is None:
         from diffusers import ControlNetModel, StableDiffusionControlNetImg2ImgPipeline
         dtype = torch.float16 if a.device == "cuda" else torch.float32
@@ -116,7 +156,7 @@ def regen(img, name):
     w, h = img.size
     g = torch.Generator("cpu").manual_seed(a.seed)
     return pipe(prompt=prompt_for(name), negative_prompt=NEG, image=img, control_image=img, strength=a.strength,
-                controlnet_conditioning_scale=a.control, guidance_scale=7.0, num_inference_steps=a.steps,
+                controlnet_conditioning_scale=a.control, guidance_scale=a.cfg, num_inference_steps=a.steps,
                 width=w, height=h, generator=g).images[0]
 
 names = [n.strip().lower() for n in a.names.split(",") if n.strip()] or sorted(
@@ -134,6 +174,8 @@ for n in names:
     else:
         up = grain_detail(orig, size)
     new = regen(up, n) if a.strength > 0 else up
+    if a.strength > 0 and a.keep > 0:
+        new = keep_layout(new, up, a.keep * size[0])
     new.save(os.path.join(a.out, n + ".png"))
     rows.append((orig.resize(size, Image.NEAREST), up, new))
     print(f"{n} ({time.time() - t0:.0f} s)", flush=True)
