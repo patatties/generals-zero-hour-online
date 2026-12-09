@@ -80,42 +80,56 @@ $allUnits = [ordered]@{
     }
     hmmwv = @{   # HMMWV M1151 (with the TOW upgrade parts), on the Humvee
         Script  = 'models\hmmwv.py'
+        RealName = 'HMMWV M1151'
+        Cameo   = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avhummer')
         Models  = @('avhummer', 'avhummer_d', 'avhummer_d1', 'avhummer_d2', 'avhummer_d3')
         Renders = [ordered]@{ hmmwv = @('avhummer'); hmmwv_damaged = @('avhummer_d', 'avhummer_d1') }
     }
     m997 = @{    # M997 HMMWV ambulance, on the Ambulance
         Script  = 'models\m997.py'
+        RealName = 'M997 Ambulance'
+        Cameo   = @{ Name = 'M997'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avambulance')
         Models  = @('avambulance', 'avambulance_d', 'avambulance_d1', 'avambulance_d2', 'avambulance_d3')
         Renders = [ordered]@{ m997 = @('avambulance'); m997_damaged = @('avambulance_d', 'avambulance_d1') }
     }
     himars = @{  # M142 HIMARS, on the Tomahawk launcher
         Script  = 'models\himars.py'
+        RealName = 'M142 HIMARS'
+        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avtomahawk')
         Models  = @('avtomahawk', 'avtomahawk_d', 'avtomahawk_d1', 'avtomahawk_d2', 'avtomahawk_d3', 'avtomahawk_d4')
         Renders = [ordered]@{ himars = @('avtomahawk'); himars_damaged = @('avtomahawk_d', 'avtomahawk_d1') }
     }
     mshorad = @{ # M-SHORAD Stryker, on the Avenger
         Script  = 'models\mshorad.py'
+        RealName = 'M-SHORAD Stryker'
+        Cameo   = @{ Name = 'Mshorad'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avavnger')
         Models  = @('avavnger', 'avavnger_d', 'avavnger_d1', 'avavnger_g', 'avavnger_gd')
         Renders = [ordered]@{ mshorad = @('avavnger', 'avavnger_g'); mshorad_damaged = @('avavnger_d', 'avavnger_d1') }
     }
     leonidas = @{ # Stryker with the Leonidas HPM, on the Microwave tank
         Script  = 'models\leonidas.py'
+        RealName = 'Stryker Leonidas HPM'
+        Cameo   = @{ Name = 'Leonidas'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avthundrblt')
         Models  = @('avthundrblt', 'avthundrblt_d', 'avthundrblt_d1', 'avthundrblt_d2', 'avthundrblt_d3', 'avthundrblt_d4')
         Renders = [ordered]@{ leonidas = @('avthundrblt'); leonidas_damaged = @('avthundrblt_d', 'avthundrblt_d1') }
     }
     ugv = @{     # small tracked UGV, on the Sentry drone
         Script  = 'models\ugv.py'
+        RealName = 'Robotic Combat Vehicle'
+        Cameo   = @{ Name = 'Ugv'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avsentry')
         Models  = @('avsentry', 'avsentry_d', 'avsentry_d1', 'avsentry_d2', 'avsentry_d3', 'avsentry_d4')
         Renders = [ordered]@{ ugv = @('avsentry'); ugv_damaged = @('avsentry_d', 'avsentry_d1') }
     }
     dozer = @{   # armoured D9-style dozer, on the USA Dozer
         Script  = 'models\dozer.py'
+        RealName = 'Armored Dozer'
+        Cameo   = @{ Name = 'Dozer'; Kind = 'ground'; Yaw = -42 }
         Extract = @('art\w3d\avconstdoz')
         Models  = @('avconstdoz_a', 'avconstdoz_ad', 'avconstdoz_d1', 'avconstdoz_d2', 'avconstdoz_d3', 'avconstdoz_d4', 'avconstdoz_d5')
         Renders = [ordered]@{ dozer = @('avconstdoz_a'); dozer_damaged = @('avconstdoz_ad', 'avconstdoz_d1') }
