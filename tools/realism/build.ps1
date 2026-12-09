@@ -134,6 +134,117 @@ $allUnits = [ordered]@{
         Models  = @('avconstdoz_a', 'avconstdoz_ad', 'avconstdoz_d1', 'avconstdoz_d2', 'avconstdoz_d3', 'avconstdoz_d4', 'avconstdoz_d5')
         Renders = [ordered]@{ dozer = @('avconstdoz_a'); dozer_damaged = @('avconstdoz_ad', 'avconstdoz_d1') }
     }
+    # ---- batch C: China ground vehicles (PLA) ----
+    battlemaster = @{   # ZTZ-96B, on the Battlemaster (NVBtMstrNG: the Nuke general's Battlemaster)
+        Script  = 'models\battlemaster.py'
+        RealName = 'Type 96B'
+        Templates = @('CINE_ChinaTankBattleMaster')   # the cinematic Battlemaster (CINE_BttlMstr model) shares the name and images
+        Cameo   = @{ Name = 'Type96B'; Kind = 'ground'; Yaw = 42 }   # gun to the left, as EA's Battlemaster; NVBtMstrNG gets RM_Cameo_Type96BNG
+        Extract = @('art\w3d\nvbtmstr')
+        Models  = @('nvbtmstr', 'nvbtmstr_d', 'nvbtmstr_d1', 'nvbtmstr_d2', 'nvbtmstr_d3', 'nvbtmstrng', 'nvbtmstrng_d')
+        Renders = [ordered]@{ battlemaster = @('nvbtmstr', 'nvbtmstrng'); battlemaster_damaged = @('nvbtmstr_d', 'nvbtmstr_d1') }
+    }
+    overlord = @{       # ZTZ-99A, on the Overlord, with its three add-ons (gattling, propaganda tower, bunker on FIREPOINT01)
+        Script  = 'models\overlord.py'
+        RealName = 'Type 99A'
+        Labels  = @{ 'OBJECT:Overlord' = 'Type 99A' }   # EA's Dragon hulk (ChinaTankDragonDeadHull) carries the Overlord's name too
+        Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -42 }  # guns to the right, as EA's Overlord (no add-on)
+        Extract = @('art\w3d\nvovrlrd')
+        # nvovrlrd_d1 (hulk) and _d2-_d4 (debris) are also what the Emperor leaves (OCL_ChinaTankOverlordDebris); _d5 is unused
+        Models  = @('nvovrlrd', 'nvovrlrd_d', 'nvovrlrd_d1', 'nvovrlrd_d2', 'nvovrlrd_d3', 'nvovrlrd_d4',
+                    'nvovrlrd_g', 'nvovrlrd_gd', 'nvovrlrd_s', 'nvovrlrd_sd', 'nvovrlrd_b', 'nvovrlrd_bd')
+        Renders = [ordered]@{ overlord = @('nvovrlrd'); overlord_addons = @('nvovrlrd_g', 'nvovrlrd_s', 'nvovrlrd_b')
+                              overlord_damaged = @('nvovrlrd_d', 'nvovrlrd_d1', 'nvovrlrd_gd', 'nvovrlrd_sd', 'nvovrlrd_bd') }
+    }
+    emperor = @{        # ZTZ-99A command tank, on the Tank general's Emperor (built-in speaker; it wears the Overlord's gattling add-on)
+        Script  = 'models\emperor.py'
+        RealName = 'Type 99A Command'
+        Cameo   = @{ Name = 'Type99ACmd'; Kind = 'ground'; Yaw = 42 }   # guns to the left, as EA's Emperor
+        Extract = @('art\w3d\nvovrlrdt')
+        Models  = @('nvovrlrdt', 'nvovrlrdt_d', 'nvovrlrdt_d1')
+        Renders = [ordered]@{ emperor = @('nvovrlrdt'); emperor_damaged = @('nvovrlrdt_d', 'nvovrlrdt_d1') }
+    }
+    gattlingtank = @{   # PGZ-09 SPAAG, on the Gattling tank (_d4 is unused)
+        Script  = 'models\gattlingtank.py'
+        RealName = 'PGZ-09 SPAAG'
+        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -42 }    # front to the right, as EA's Gattling tank
+        Extract = @('art\w3d\nvgatttank')
+        Models  = @('nvgatttank', 'nvgatttank_d', 'nvgatttank_d1', 'nvgatttank_d2', 'nvgatttank_d3')
+        Renders = [ordered]@{ gattlingtank = @('nvgatttank'); gattlingtank_damaged = @('nvgatttank_d', 'nvgatttank_d1') }
+    }
+    dragon = @{         # ZBD-04A with a flame projector turret, on the Dragon tank
+        Script  = 'models\dragon.py'
+        RealName = 'ZBD-04A Flamethrower'
+        Labels  = @{ 'OBJECT:Overlord' = $null }        # the Dragon hulk's copy-pasted label belongs to the Overlord entry
+        Cameo   = @{ Name = 'Zbd04Flame'; Kind = 'ground'; Yaw = -42 }   # front to the right, as EA's Dragon
+        Extract = @('art\w3d\nvdragon')
+        Models  = @('nvdragon', 'nvdragon_d', 'nvdragon_d1', 'nvdragon_d2', 'nvdragon_d3')
+        Renders = [ordered]@{ dragon = @('nvdragon'); dragon_damaged = @('nvdragon_d', 'nvdragon_d1') }
+    }
+    inferno = @{        # PLZ-05 155 mm SPH, on the Inferno cannon
+        Script  = 'models\inferno.py'
+        RealName = 'PLZ-05'
+        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 42 }     # gun to the left, as EA's Inferno cannon
+        Extract = @('art\w3d\nvinferno')
+        Models  = @('nvinferno', 'nvinferno_d', 'nvinferno_d1', 'nvinferno_d2', 'nvinferno_d3')
+        Renders = [ordered]@{ inferno = @('nvinferno'); inferno_damaged = @('nvinferno_d', 'nvinferno_d1') }
+    }
+    nukecannon = @{     # 2S7 Pion-style 203 mm gun in PLA paint, on the Nuke cannon (the PLA has no 203 mm SP gun)
+        Script  = 'models\nukecannon.py'
+        RealName = '2S7 Pion'
+        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = 42; Hide = 'TURRET01' }  # travel look (the INI default hides TURRET01)
+        Extract = @('art\w3d\nvnukecn')
+        # the NG files (Nuke general) are unused; nvnukecn_b is the Strategy Center's artillery shell (stays EA's)
+        Models  = @('nvnukecn', 'nvnukecn_d', 'nvnukecn_d1', 'nvnukecn_d2', 'nvnukecn_d3', 'nvnukecn_d4')
+        Renders = [ordered]@{ nukecannon = @('nvnukecn'); nukecannon_damaged = @('nvnukecn_d', 'nvnukecn_d1') }
+    }
+    troopcrawler = @{   # ZBL-08 8x8, on the Troop crawler; NVTClrI = the Infantry general's Assault troop crawler
+        Script  = 'models\troopcrawler.py'
+        RealName = 'ZBL-08'
+        Labels  = @{ 'OBJECT:AssaultTroopTransport' = 'ZBL-08 Assault'; 'CONTROLBAR:Infa_ConstructChinaVehicleTroopCrawler' = 'ZBL-08 Assault' }   # the Infantry general's Assault troop crawler
+        Cameo   = @{ Name = 'Zbl08'; Kind = 'ground'; Yaw = 42; Models = @{ nvtclri = 'Zbl08Assault' } }   # front to the left, as EA's
+        Extract = @('art\w3d\nvtcrawler', 'art\w3d\nvtclri')
+        # _d2-_d5 (tyres) are also the Listening outpost's debris
+        Models  = @('nvtcrawler', 'nvtcrawler_d', 'nvtcrawler_d1', 'nvtcrawler_d2', 'nvtcrawler_d3', 'nvtcrawler_d4', 'nvtcrawler_d5',
+                    'nvtclri', 'nvtclri_d', 'nvtclri_d1')
+        Renders = [ordered]@{ troopcrawler = @('nvtcrawler', 'nvtclri'); troopcrawler_damaged = @('nvtcrawler_d', 'nvtcrawler_d1', 'nvtclri_d', 'nvtclri_d1') }
+    }
+    listeningoutpost = @{   # ZBL-08 recon variant, on the Listening outpost (truck NVLOutpost + the mast module _A/_B/_C, own W3DModelDraw)
+        Script  = 'models\listeningoutpost.py'
+        RealName = 'ZBL-08 Recon'
+        Cameo   = @{ Name = 'Zbl08Recon'; Kind = 'ground'; Yaw = -42 }  # front to the right, as EA's
+        Extract = @('art\w3d\nvloutpost')
+        Models  = @('nvloutpost', 'nvloutpost_d', 'nvloutpost_d1', 'nvloutpost_a', 'nvloutpost_ad', 'nvloutpost_b', 'nvloutpost_bd',
+                    'nvloutpost_c', 'nvloutpost_cd', 'nvloutpost_d2', 'nvloutpost_d3', 'nvloutpost_d4', 'nvloutpost_d5')
+        Renders = [ordered]@{ listeningoutpost = @('nvloutpost', 'nvloutpost_b'); listeningoutpost_moving = @('nvloutpost', 'nvloutpost_a')
+                              listeningoutpost_damaged = @('nvloutpost_d', 'nvloutpost_bd', 'nvloutpost_d1', 'nvloutpost_d3') }
+    }
+    ecm = @{            # ZBD-04 electronic warfare variant, on the ECM tank
+        Script  = 'models\ecm.py'
+        RealName = 'ZBD-04 EW'
+        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = -30 }  # front towards the viewer, a bit to the right, as EA's
+        Extract = @('art\w3d\nvbanshee')
+        Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
+        Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1') }
+    }
+    supplytruck = @{    # Shaanxi SX2190-style 6x6 truck, on the China supply truck (NVSSupplyTk_B and NVSupplyTk* are unused)
+        Script  = 'models\supplytruck.py'
+        RealName = 'Shaanxi SX2190'
+        # the name stays 'Supply Truck' everywhere (OBJECT:SupplyTruck is shared with the GLA supply trucks, like the dozers'
+        # label); its own cameo SNSupplyTruck is replaced
+        Labels  = @{ 'OBJECT:SupplyTruck' = $null; 'CONTROLBAR:ConstructChinaVehicleSupplyTruck' = $null }
+        Cameo   = @{ Name = 'Sx2190'; Kind = 'ground'; Yaw = 42 }    # cab to the left, with cargo, as EA's
+        Extract = @('art\w3d\nvssupplytk')
+        Models  = @('nvssupplytk', 'nvssupplytk_d', 'nvssupplytk_d1', 'nvssupplytk_d2', 'nvssupplytk_d3', 'nvssupplytk_d4', 'nvssupplytk_d5')
+        Renders = [ordered]@{ supplytruck = @('nvssupplytk'); supplytruck_damaged = @('nvssupplytk_d', 'nvssupplytk_d1') }
+    }
+    chinadozer = @{     # GCZ-110-style armoured engineering vehicle, on the China Dozer (nvconstdoz and nvconstdoz_d are unused)
+        Script  = 'models\chinadozer.py'
+        # no RealName/Cameo: the name label OBJECT:Dozer and the cameo SNDozer are shared with the USA and GLA dozers
+        Extract = @('art\w3d\nvconstdoz')
+        Models  = @('nvconstdoz_a', 'nvconstdoz_ad', 'nvconstdoz_d1', 'nvconstdoz_d2', 'nvconstdoz_d3', 'nvconstdoz_d4')
+        Renders = [ordered]@{ chinadozer = @('nvconstdoz_a'); chinadozer_damaged = @('nvconstdoz_ad', 'nvconstdoz_d1') }
+    }
 }
 if (-not $Units) { $Units = @($allUnits.Keys) }
 $Units = @($Units | ForEach-Object { $_.Split(',') } | Where-Object { $_ })
