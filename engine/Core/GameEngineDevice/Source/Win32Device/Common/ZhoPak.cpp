@@ -203,6 +203,54 @@ namespace
 	/// pre-launcher's "HD textures" switch), each is also found under its normal name, so the game loads it in
 	/// place of EA's: a loose Art\Textures\x.dds wins over the one in the .big, and over x.tga (the texture loader
 	/// tries .dds first). A loose file that is already there (a bundled map's own art) is left as it is.
+	/// Aliases every key under prefix (lower case, ends with '\') to the same key without it, unless enabled is
+	/// false or a file of that name is already there. packed: how many keys carry the prefix. Returns the aliases.
+	Int aliasPrefix(const char *prefix, Bool enabled, Int *packed)
+	{
+		const size_t prefixLen = strlen(prefix);
+		std::vector<std::pair<std::string, Entry> > aliases;
+		*packed = 0;
+		for (std::unordered_map<std::string, Entry>::const_iterator it = s_entries.begin(); it != s_entries.end(); ++it)
+		{
+			if (it->first.compare(0, prefixLen, prefix) != 0)
+				continue;
+			++*packed;
+			std::string key = it->first.substr(prefixLen);
+			Entry e = it->second;
+			e.name = e.name.substr(prefixLen);
+			// may be packed compressed like the HD textures (<name>.zl)
+			if (key.size() > 3 && key.compare(key.size() - 3, 3, ".zl") == 0)
+			{
+				key.erase(key.size() - 3);
+				e.name.erase(e.name.size() - 3);
+				e.compressed = TRUE;
+			}
+			if (!enabled || key.empty() || s_entries.find(key) != s_entries.end())
+				continue;
+			aliases.push_back(std::make_pair(key, e));
+		}
+		for (size_t i = 0; i < aliases.size(); ++i)
+			s_entries[aliases[i].first] = aliases[i].second;
+		return (Int)aliases.size();
+	}
+
+	Int s_hdTerrainAliases = 0;
+
+	/// HD terrain tiles (Art\Terrain\x.tga at twice EA's size) are packed as HDTerrain\Art\Terrain\x.tga. Like the
+	/// HD textures, unless ZHO_HDTEX is "0" each is also found under its normal name, in place of EA's (a loose
+	/// file that is already there is left as it is). The terrain renderer (W3DDevice TileData) then lays its tiles
+	/// out at 128 texels per cell instead of 64 when at least one is in use (ZhoPak::hdTerrainCount).
+	void useHdTerrain()
+	{
+		char env[16] = "";
+		GetEnvironmentVariableA("ZHO_HDTEX", env, sizeof(env));
+		Bool enabled = !(env[0] == '0' && env[1] == 0);
+		Int packed = 0;
+		s_hdTerrainAliases = aliasPrefix("hdterrain\\", enabled, &packed);
+		if (packed)
+			ZhoPak::log("HD terrain: %s, %d packed, %d in use (ZHO_HDTEX=%s)", enabled ? "on" : "off", packed, s_hdTerrainAliases, env[0] ? env : "unset");
+	}
+
 	void useHdTextures()
 	{
 		static const char prefix[] = "hdtextures\\";
@@ -600,12 +648,18 @@ void ZhoPak::init()
 		}
 	}
 	useHdTextures();
+	useHdTerrain();
 	log("Real-units: %s", zhoRealUnits() ? "on" : "off");
 }
 
 Bool ZhoPak::isActive()
 {
 	return !s_entries.empty();
+}
+
+Int ZhoPak::hdTerrainCount()
+{
+	return s_hdTerrainAliases;
 }
 
 File *ZhoPak::openFile(const Char *filename)
