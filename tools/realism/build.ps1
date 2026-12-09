@@ -185,6 +185,8 @@ $allUnits = [ordered]@{
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'A-10C Thunderbolt II'
         Images  = @('SAWarthog')   # the A-10 strike level 3 science buttons (normal and AirF_) show it too
+        # the A-10 objects are IGNORED_IN_GUI (never selectable), so they are listed here: their pictures are the strike's
+        Templates = @('AmericaJetA10Thunderbolt', 'AirF_AmericaJetA10Thunderbolt', 'Lazr_AmericaJetA10Thunderbolt', 'SupW_AmericaJetA10Thunderbolt')
         Cameo   = @{ Name = 'A10'; Kind = 'air'; Pitch = 9; Bank = 40 }
         Extract = @('art\w3d\avwarthog')
         Models  = @('avwarthog', 'avwarthog_d', 'avwarthog_d1', 'avwarthog_d2', 'avwarthog_d3')
