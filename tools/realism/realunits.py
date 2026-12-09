@@ -179,7 +179,7 @@ def main(units_json, ini_big, out_dir):
 
     names, images, jobs, report, errors = {}, {}, [], [], []
     for u in units:
-        key, real = u["key"], u["realName"]
+        key, real = u["key"], u.get("realName")     # none: the names stay EA's (infantry), only the cameos change
         models = [m.lower() for m in u["models"]]
         cam = dict(u.get("cameo") or {})
         temps = sorted(t for t, o in objs.items() if (o.get("model") or "").lower() in models and (o.get("display") or o.get("button"))
@@ -220,6 +220,8 @@ def main(units_json, ini_big, out_dir):
                         mine = mine | {"science " + sname}
             if d.get("ButtonImage"):
                 imgs.setdefault(d["ButtonImage"], ("button", model))
+        if not real:
+            labels = {}
         if u.get("keepImages"):   # renamed only: its pictures are shared with another unit and stay EA's
             imgs = {}
         for lab, text in (u.get("labels") or {}).items():
@@ -259,7 +261,7 @@ def main(units_json, ini_big, out_dir):
                          "camera": camera_for(cam, m)})
         for img, (kind, m) in imgs.items():
             images[img] = (tex_of[m], kind)
-        report.append(f"[{key}] {real}")
+        report.append(f"[{key}] {real or '(names kept)'}")
         report.append("  templates: " + ", ".join(temps))
         report.append("  labels:    " + ", ".join(f"{lab} ({why})" for lab, why in labels.items()))
         report.append("  images:    " + ", ".join(f"{i} ({k}, {tex_of[m]})" for i, (k, m) in imgs.items()))

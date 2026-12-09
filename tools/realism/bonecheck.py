@@ -13,8 +13,46 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import w3d  # noqa: E402
 
 
+def check_skin(a_path, b_path):
+    """A skinned model (infantry): no bones of its own, its HLOD names EA's skeleton (<hier>.w3d beside the original).
+    Same skeleton as the original's, every vertex influence and every sub-object on an existing bone of it, and the
+    original's sub-objects the INI can name (MUZZLEFX*) kept."""
+    import w3dskin
+    ma, ha = w3dskin.read_meshes(a_path)
+    mb, hb = w3dskin.read_meshes(b_path)
+    errs = []
+    if not ha or not hb:
+        return ["no HLOD"], ""
+    if ha["hier"].upper() != hb["hier"].upper():
+        errs.append(f"skeleton {hb['hier']} != the original's {ha['hier']}")
+    skl = None
+    for f in os.listdir(os.path.dirname(a_path)):
+        if f.upper() == ha["hier"].upper() + ".W3D":
+            skl = os.path.join(os.path.dirname(a_path), f)
+    if not skl:
+        return errs + [f"skeleton {ha['hier']}.w3d not beside {a_path}"], ""
+    hier, piv = w3dskin.read_skeleton(skl)
+    n = len(piv)
+    for m in mb:
+        bad = sorted({b for b in (m["inf"] or []) if b >= n})
+        if bad:
+            errs.append(f"{m['name']}: influences on missing bones {bad}")
+    for b, name in hb["subs"]:
+        if b >= n:
+            errs.append(f"HLOD {name} on missing bone {b}")
+    keep = {name.split(".", 1)[-1].upper() for _, name in ha["subs"] if "MUZZLEFX" in name.upper()}
+    have = {name.split(".", 1)[-1].upper() for _, name in hb["subs"]}
+    for k in sorted(keep - have):
+        errs.append(f"the original's sub-object {k} is missing")
+    used = sorted({piv[b]["name"] for m in mb for b in (m["inf"] or [])} | {piv[b]["name"] for b, _ in hb["subs"] if b < n})
+    tris = sum(len(m["tris"]) for m in mb)
+    return errs, f"skin on {hier} ({n} bones, {len(used)} used); {tris} triangles; meshes {', '.join(m['name'] for m in mb)}"
+
+
 def check(a_path, b_path, tol):
     a, b = w3d.W3D(a_path), w3d.W3D(b_path)
+    if not a.pivots and not b.pivots and not a.hierarchy and not b.hierarchy:
+        return check_skin(a_path, b_path)
     errs = []
     if (a.hierarchy or "").upper() != (b.hierarchy or "").upper():
         errs.append(f"hierarchy name {a.hierarchy} != {b.hierarchy}")
