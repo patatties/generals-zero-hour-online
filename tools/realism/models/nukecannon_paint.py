@@ -15,6 +15,7 @@ Input: the baked maps and GEO from nukecannon.py. Output: HxWx3 float images, to
 import math
 import numpy as np
 
+import china_style
 import style
 import weather  # noqa: E402
 WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
@@ -25,7 +26,7 @@ BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 (OBJ_CHASSIS, OBJ_WHEELS_L, OBJ_WHEELS_R, OBJ_CARRIAGE, OBJ_CRADLE, OBJ_BARREL, OBJ_LOCK, OBJ_SPADE,
  OBJ_HC05, OBJ_HCLOCK, OBJ_HCSPADE, OBJ_HCGUN, OBJ_HCCRADLE) = range(13)
 GROUND = 0.0
-CAMO = [0.25, 0.10]            # shares of pla_sand and pla_brown blotches
+BLOTCH = 0.22                  # share of darker green blotches (china_style; EA's China units have no sand/brown)
 NUMBER = "731"
 CODE = "4-02"
 G_SHELL_L, G_SHELL_R, G_CREWBOX = 2, 3, 1
@@ -160,6 +161,7 @@ def detail(c: Canvas):
         best = np.where(sel, d, best); rad = np.where(sel, wr, rad)
         ux = np.where(sel, x - wx_, ux); uz = np.where(sel, z - wz_, uz)
     disc = wo & (best < rad - 0.04) & (c.paint == BODY)
+    china_style.wheels(c, disc, best, rad)
     c.seam(best - (rad - 0.075), disc, w=0.012, k=0.7)
     ang = np.arctan2(uz, ux)
     rb = rad * 0.42
@@ -175,8 +177,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    wg, ws, wb = style.camo_weights(c, CAMO)
-    return style.compose(c, variant, layers=[("pla_green", wg), ("pla_sand", ws), ("pla_brown", wb)], weather=WEATHER)
+    return china_style.compose(c, variant, blotch=BLOTCH, weather=WEATHER)
 
 
 if __name__ == "__main__":

@@ -487,7 +487,7 @@ def damage(c, col, s, variant):
 
 
 def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TARP), visible=None, extra=None,
-            other=None, strap_rgb=OLIVE, ink_rgb=BLACK_INK, inkw_rgb=WHITE, weather=None):
+            other=None, strap_rgb=OLIVE, ink_rgb=BLACK_INK, inkw_rgb=WHITE, weather=None, shade_fn=None, dust_rgb=None):
     """The standard paint of a unit from its canvas (after the unit's detail()). Returns (HxWx3 image, canvas).
 
     layers: [(scheme name or Scheme, weight array or None)], the body paint (camouflage = several weighted layers).
@@ -496,9 +496,11 @@ def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TAR
     other: overrides for OTHER (paint class -> rgb). The canvas' old 'ink' / 'inkw' / 'strap' layers still work.
     weather: a weather.Weather (e.g. weather.STANDARD): the weathering pass (depth, edges, mottle, dirt, streaks)
              after the decals, in place of this style's light DUST / CHIPS, and weather.damage() for the damaged
-             variants. None (the default) paints exactly as before."""
+             variants. None (the default) paints exactly as before.
+    shade_fn(c) -> s: replaces shade(c) (a faction's own light: china_style.shade); dust_rgb: the light dust's colour
+    (without weather). Both default to the style 2 behaviour, so units that don't pass them paint exactly as before."""
     cov = c.cov
-    s = shade(c)
+    s = shade(c) if shade_fn is None else shade_fn(c)
     body = cov & np.isin(c.paint, list(body_paints))
     if visible is None:
         visible = body & (c.nz > -0.3) & (c.hz > 0.25)
@@ -543,7 +545,7 @@ def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TAR
         import weather as _weather
         col = _weather.apply(c, col, variant, weather, s)
     if DUST > 0 and weather is None:
-        dust_col = np.array((0.70, 0.64, 0.52), np.float32)
+        dust_col = np.array((0.70, 0.64, 0.52) if dust_rgb is None else dust_rgb, np.float32)
         low = np.clip(1 - c.hz / 0.8, 0, 1) ** 1.6
         d = np.clip(0.55 * DUST * low, 0, 0.5)
         d = np.where(np.isin(c.paint, [GLASS, LIGHT]), d * 0.2, d)
