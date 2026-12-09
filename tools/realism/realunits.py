@@ -6,7 +6,8 @@
 "realName": "M1A2 Abrams", "templates": [...] (optional, added to the derived ones), "labels": {...} (optional,
 extra label -> text), "images": [...] (optional, images to replace although other buttons use them too, e.g. a
 general's science button that shows this unit), "keepImages": true (optional: rename only, EA's pictures stay),
-"cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional)},
+"cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional), "views": {"avaurorasw":
+{...camera...}} (optional: the camera keys of that model's own cameo, which shows another EA picture)},
 "templateNames": true (optional: every template of the unit shows the real name itself, also where its DisplayName
 label is shared with units that keep theirs; list that label as null in labels)}.
 
@@ -28,7 +29,9 @@ Writes into <out dir>:
                                                      ThingFactory.cpp: set after the INI is loaded, client-side)
   Data\\INI\\MappedImages\\HandCreated\\RM_Cameos.ini   the images again, now on RM_Cameo_<name>.tga (loaded after
                                                      EA's TextureSize_512 files, so they replace them)
-  cameo-jobs.json                                    what cameo.py renders: one texture per (unit, model)
+  cameo-jobs.json                                    what cameo.py renders: one texture per (unit, model), with EA's
+                                                     pictures it replaces (texture and coordinates, from EA's MappedImage
+                                                     INI) for cameo.py's match mode
   realunits-report.txt                               which templates, labels and images, for the build log
 
 Cameo texture layout (cameo.py draws it): 512 x 256 pixels, declared as 256 x 128 in the INI so the coordinates are
@@ -94,6 +97,31 @@ def parse_objects(texts):
     return objs
 
 
+def parse_mapped(texts):
+    """{image (lower case): {"texture": file, "coords": [l, t, r, b], "size": [w, h]}} from EA's MappedImage INI"""
+    out = {}
+    for txt in texts.values():
+        cur = None
+        for raw in txt.splitlines():
+            s = strip(raw)
+            m = re.match(r"^MappedImage\s+(\S+)", s, re.I)
+            if m:
+                cur = out[m.group(1).lower()] = {}
+                continue
+            if cur is None:
+                continue
+            m = re.match(r"Texture\s*=\s*(\S+)", s, re.I)
+            if m:
+                cur["texture"] = m.group(1)
+            m = re.match(r"Texture(Width|Height)\s*=\s*(\d+)", s, re.I)
+            if m:
+                cur.setdefault("size", [512, 512])[0 if m.group(1).lower() == "width" else 1] = int(m.group(2))
+            m = re.match(r"Coords\s*=\s*Left:\s*(\d+)\s*Top:\s*(\d+)\s*Right:\s*(\d+)\s*Bottom:\s*(\d+)", s, re.I)
+            if m:
+                cur["coords"] = [int(v) for v in m.groups()]
+    return {k: v for k, v in out.items() if "texture" in v and "coords" in v}
+
+
 def parse_blocks(txt, kind):
     """{name: {field: value}} for top-level '<kind> <name> ... End' blocks (CommandButton, Science)"""
     out, cur = {}, None
@@ -116,11 +144,22 @@ def parse_blocks(txt, kind):
     return out
 
 
+def camera_for(cam, model):
+    """The camera keys of one model's cameo: the unit's, with views[model] (that model's own EA picture) on top."""
+    out = {k: v for k, v in cam.items() if k not in ("name", "models", "views")}
+    for m, keys in (cam.get("views") or {}).items():
+        if m.lower() == model:
+            out.update({k[:1].lower() + k[1:]: v for k, v in keys.items()})
+    return out
+
+
 def main(units_json, ini_big, out_dir):
     units = json.load(open(units_json, encoding="utf-8-sig"))
     if isinstance(units, dict):
         units = [units]
-    texts = read_big_texts(ini_big, ["data\\ini\\object\\", "data\\ini\\commandbutton.ini", "data\\ini\\science.ini"])
+    texts = read_big_texts(ini_big, ["data\\ini\\object\\", "data\\ini\\commandbutton.ini", "data\\ini\\science.ini",
+                                     "data\\ini\\mappedimages\\"])
+    mapped = parse_mapped({k: v for k, v in texts.items() if k.lower().startswith("data\\ini\\mappedimages\\")})
     objs = parse_objects({k: v for k, v in texts.items() if k.lower().startswith("data\\ini\\object\\")})
     buttons = parse_blocks(next(v for k, v in texts.items() if k.lower() == "data\\ini\\commandbutton.ini"), "CommandButton")
     sciences = parse_blocks(next(v for k, v in texts.items() if k.lower() == "data\\ini\\science.ini"), "Science")
@@ -215,7 +254,14 @@ def main(units_json, ini_big, out_dir):
             suffix = m[len(models[0]):].upper() if m.startswith(models[0]) else m.upper()
             tex = "RM_Cameo_" + (per_model.get(m) or (base + suffix))
             tex_of[m] = tex
-            jobs.append({"unit": key, "model": m, "texture": tex, "camera": {k: v for k, v in cam.items() if k not in ("name", "models")}})
+            # EA's pictures this texture replaces (the first portrait and button of that model): cameo.py takes their
+            # composition and background (read from the player's own install at build time, never committed)
+            orig = {}
+            for img, (kind, mm) in imgs.items():
+                if mm == m and kind not in orig and img.lower() in mapped:
+                    orig[kind] = dict(mapped[img.lower()], image=img)
+            jobs.append({"unit": key, "model": m, "texture": tex, "orig": orig,
+                         "camera": camera_for(cam, m)})
         for img, (kind, m) in imgs.items():
             images[img] = (tex_of[m], kind)
         if u.get("templateNames"):
