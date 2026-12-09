@@ -1,7 +1,7 @@
 # Real-units on/off sync check: the realism pak may change only what is drawn, never the simulation. Records an
 # all-AI skirmish with Real-units on and one with it off (the stress test spawns -Units for every side one second
 # in), then plays each replay back with Real-units on and with it off. A playback ends with exit code 1 on any CRC
-# mismatch (ReplaySimulation.cpp), so all four must exit 0. Every run is a -background test run (mod\test\zh.ps1: no
+# mismatch (ReplaySimulation.cpp; -headless, so it quits at the end), so all four must exit 0. Every run is a -background test run (mod\test\zh.ps1: no
 # focus, mouse, keyboard or sound), one game at a time on this PC: it waits while any other generals process runs.
 #
 #   tools\realism\synccheck.ps1 -Pak <zh-content-realism.pak> -Out <dir> [-Exe <generals.exe>]
@@ -81,7 +81,7 @@ foreach ($rec in @(@{ n = 'on'; r = $true }, @{ n = 'off'; r = $false })) {
 $bad = 0
 foreach ($r in 'on', 'off') {
     foreach ($p in @(@{ n = 'on'; r = $true }, @{ n = 'off'; r = $false })) {
-        $code = Invoke-Game "play-$r-$($p.n)" $p.r "-replay `"$($reps[$r])`""
+        $code = Invoke-Game "play-$r-$($p.n)" $p.r "-headless -replay `"$($reps[$r])`""
         $ok = $code -eq 0
         if (-not $ok) { $bad++ }
         "{0} replay recorded with Real-units {1}, played with Real-units {2}: exit {3}" -f $(if ($ok) { 'OK  ' } else { 'FAIL' }), $r, $p.n, $code
