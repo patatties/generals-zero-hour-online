@@ -89,10 +89,11 @@ this is loaded (it all lives in the realism pak).
   cameo are shared with the China and GLA dozers.
 * **Adding a unit** is one entry in `build.ps1`'s `$allUnits` (with its model script): `RealName = 'HMMWV'` and
   `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -50 }`. Camera keys (cameo.py): `Kind` ground|air, `Yaw`
-  (0 = its front, 90 = its left side), `Pitch`, `Lens`, `Fill` (unit width over frame width, > 1 crops, e.g. a long
+  (0 = its front, 90 = its left side), `Pitch`, `Lens`, `Fit` (height|width: what `Fill` measures; height by default on the ground), `Fill` (the unit's height or width over the frame's, > 1 crops, e.g. a long
   gun), `ButtonFill`, `X`/`Y` (where the unit's middle goes), `Bank`/`Climb` (aircraft), `Sun`, `SunHeight`, `Team`,
-  `Hide` (mesh names not drawn, e.g. the HMMWV's upgrade turret: `'TURRETUP01,HOUSECOLOR03'`; muzzle flashes,
-  afterburners and headlight beams are never drawn). Match the side EA's cameo shows: `Yaw = 42` puts the front to
+  `Hide` (mesh names not drawn, e.g. the HMMWV's upgrade turret: `'TURRETUP01,HOUSECOLOR03'`; as in the game, the
+  meshes on the hidden mesh's bone's descendant bones go too; muzzle flashes, afterburners and headlight beams are
+  never drawn), `Extra` (more models drawn at the same origin, e.g. `@('nvloutpost_b')`). Match the side EA's cameo shows: `Yaw = 42` puts the front to
   the left (Crusader, Humvee, Ambulance, Avenger, Microwave tank), `-42` to the right (Paladin, Tomahawk, Sentry Drone).
   Optional `Templates` (more templates) and `Labels` (`@{ 'OBJECT:X' = 'text' }`, `$null` keeps one). Entry keys
   added with the aircraft: `Images = @('SACRaptor')` (images this unit may take over although other buttons show them
@@ -101,7 +102,7 @@ this is loaded (it all lives in the realism pak).
   `Invoke-Blender` also fails when the Blender log holds a Python `Traceback` (Blender itself exits 0 then). A model other
   than the first that has its own image (the Superweapon Aurora's `AVAuroraSW`) gets its own texture
   (`RM_Cameo_F16SW`).
-* **In-game check**: `cameoshots.ps1 -Pak <pak> -Out <dir> -Exe <generals.exe> [-Building AmericaAirfield]
+* **In-game check**: `cameoshots.ps1 -Pak <pak> -Out <dir> -Exe <generals.exe> [-Building AmericaAirfield] [-Player FactionChina]
   [-Hover 494,638] [-RealUnits 0]` plays a background skirmish where the local player is a USA side that sits still
   (engine test switch `ZHO_AUTOSKIRMISH_PLAYER`, `-background` only), the stress spawn puts the building in front of
   each command centre, and the scene hook selects the local one (`WM_APP + 0x5A1`, cmd 6). At 1280 x 720 the first
@@ -542,3 +543,242 @@ Notes common to the batch:
 * S = 1.89 (was 0.62): 27 units long and the full real span, 75 units (EA's Predator-like drone 10 x 13): the Global
   Hawk really is as big as the AC-130. The effect bones stay EA's, now on the bigger airframe.
 * Renamed, pictures kept (`KeepImages`): its cameo is shared with other buttons.
+
+## Batch C: the China ground vehicles (style 2)
+
+Twelve units, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch A way: in metres around the
+original's fixed bones (`bonecheck.py`: identical for every file), at the ground scale curve (`scale.md`), painted with
+`style.py` in the PLA olive scheme `pla_green` (EA's China vehicles are plain olive with light tops); only the
+artillery and recon units (Inferno, Nuke cannon, Listening outpost) get soft sand/brown blotches (`pla_sand`,
+`pla_brown`). Decals are generic and our own: red stars with a cream rim, white three-digit numbers, bumper codes, red
+stripes and chevrons (EA's red marks on the China guns), hazard stripes on spades, blades, outriggers and tow points;
+no characters, no unit insignia. Team colour is big `HOUSECOLOR*` meshes where EA's have theirs. In-game shots:
+`stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
+
+| unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
+|---|---|---|---|---|
+| `dragon` | ChinaTankDragon (`NVDragon`) | ZBD-04A Flamethrower | 4.5 | 6932, 6744, 4444, 248 + 1328 |
+| `battlemaster` | ChinaTankBattleMaster (`NVBtMstr`, Nuke general `NVBtMstrNG`) | Type 96B | 4.5 | 6668, 6048, 4076, 1120 + 452; NG 7284, 6664 |
+| `overlord` | ChinaTankOverlord (`NVOvrlrd`, add-ons `NVOvrlrd_G/_S/_B`) | Type 99A | 4.95 | 7016, 6564, 5472, 104 + 290 + 84; gattling 1136, 1136; tower 1668, 1276; bunker 584, 368 |
+| `emperor` | Tank_ChinaTankEmperor (`NVOvrlrdT`) | Type 99A Command | 4.95 | 7530, 6814, (the Overlord's hulk), rubble 5468 |
+| `gattlingtank` | ChinaTankGattling (`NVGattTank`) | PGZ-09 SPAAG | 4.5 | 6512, 6236, 3956, 1064 + 816 |
+| `inferno` | ChinaVehicleInfernoCannon (`NVInferno`) | PLZ-05 | 4.5 | 6880, 6300, 4592, 1368 + 48 |
+| `nukecannon` | ChinaVehicleNukeLauncher (`NVNukeCn`) | 2S7 Pion | 4.05 | 8732 (two gun copies, about 6700 drawn), 8036, 5326, 286 + 76 + 136 |
+| `troopcrawler` | ChinaVehicleTroopCrawler (`NVTCrawler`, Assault `NVTClrI`) | ZBL-08 (Assault: "ZBL-08 Assault") | 4.6 | 5796, 5532, 3760, 328 + 280 + 136 + 192; Assault 6952, 6504, 4384 |
+| `listeningoutpost` | ChinaVehicleListeningOutpost (`NVLOutpost`, mast `NVLOutpost_A/_B/_C`) | ZBL-08 Recon | 4.39 | 3948, 3756, 2864, rubble 5020; mast 1664 (damaged 1468) each; 200 + 204 + 360 |
+| `ecm` | ChinaTankECM (`NVBanshee`) | ZBD-04 EW | 4.5 | 6680, 6104, 4292, 832 |
+| `supplytruck` | ChinaVehicleSupplyTruck (`NVSSupplyTk`) | (keeps "Supply Truck"; new cameo) | 4.4 | 6124, 5876, 2840, 168 + 368 + 48 + 132 |
+| `chinadozer` | ChinaVehicleDozer (`NVConstDoz_A`) | (keeps "Dozer"; no cameo) | 4.57 | 6792, 6380, 5136, 412 + 84 + 56 |
+
+The generals' copies (`Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`) use the same files, so they change too
+(`realunits-report.txt` lists them).
+
+Notes common to the batch:
+
+* **Animations** written by the scripts (same names, frame counts and rate as EA's, channels on EA's pivots, keys
+  computed): the Overlord's sensor head (`NVOVRLRD`, 61 frames), its gattling add-on's barrel spin (`NVOVRLRD_G`,
+  31) and the propaganda tower's beacon blink (`REDLIGHT01`, frames 15-59); the Emperor's beacon blink; the Gattling
+  tank's barrel spin (`NVGATTTANK`, 30); the Nuke cannon's 101-frame deploy; the Listening outpost's mast module
+  (`_A` 41 frames: the sensor head sweeps while moving; `_B` 161: the radar turns and the head sweeps when deployed;
+  `_C` 41: the unfold); the China dozer's 151-frame dig.
+* **Names and pictures**: `Images = @('SNBattlemaster')`, `@('SNOverlord')`, `@('SNGatlingTank')` and
+  `@('SNNukeCannon')`: the generals' science buttons ("Battlemaster Training" etc.) share those pictures and now show
+  the new cameos. EA's Dragon hulk carries `OBJECT:Overlord`, so the Dragon entry keeps that label (`$null`) and the
+  Overlord's renames it. The supply truck's and the dozer's labels are shared with the GLA (and USA) ones, so their
+  names stay; the supply truck's cameo `SNSupplyTruck` is its own and is replaced, the dozer's `SNDozer` is not.
+* **Shared files**: the troop crawler's loose tyres `_D2`-`_D5` are also the Listening outpost's debris; the
+  Overlord's hulk `_D1` and debris `_D2`-`_D4` are also the Emperor's.
+* **Tracks and wheels**: EA's China tread bones are wider than the real vehicles' tracks; the tread meshes hang on
+  EA's `TREADS*` bones but are drawn at the real track centres (they still scroll), so most units are narrower than
+  EA's. Wheels sit on the `TIRE`/`WHEEL` bones, drawn along the axle where the real track puts them.
+* **Side views**: render.py's side view shows the vehicle's LEFT side (+y), front to the image's left; side text
+  reads left to right seen from outside on both sides.
+* **New cameo keys** (cameo.py): `Hide` now also hides the meshes on the hidden mesh's bone's descendant bones, as the
+  game does (`W3DModelDraw::doHideShowBoneSubObjs`), so the Nuke cannon's entry needs only `Hide = 'TURRET01'`;
+  `Extra = @('nvloutpost_b')` draws more models at the same origin (the Listening outpost's radar mast, drawn by a
+  second `W3DModelDraw`); the framing uses the evaluated meshes in world space (through their bones, as rendered). `cameoshots.ps1 -Player FactionChina -Building ChinaWarFactory` shoots a China build panel.
+
+### What the Dragon tank is made of (ZBD-04A Flamethrower)
+
+* `NVDragon` (`W3DTankDraw`; base, `Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`): `TURRET` (yaw), `TURRETEL` (pitch),
+  both weapons (flame stream, fire wall) leave from `WEAPONA01` on `TURRETEL`; `TREADSL01`/`TREADSR01` scroll; no
+  animation, nothing shown or hidden. `_D`: REALLYDAMAGED and RUBBLE; `_D1`: the hulk `ChinaTankDragonDeadHull`;
+  `_D2` (a fuel tank, thrown three times) and `_D3` (the turret): debris of `OCL_DragonDebris`.
+* S = 4.5 (hull 7.25 m, curve 4.52). A ZBD-04A hull (six road wheels, front sprocket, troop compartment at the rear)
+  with a low turret carrying a big flame projector in an armoured cradle, nitrogen bottles on the turret rear and
+  three fuel tanks on the rear deck. The trunnions are on `TURRETEL` (2.95 m up), the nozzle ends exactly on
+  `WEAPONA01`, which leaves it 0.6 m behind the bow (the turret bone is only 0.8 m ahead of the hull's middle).
+* 32.6 units long (EA's 25.2) but 14.9 wide (EA's squat Dragon 21.8): the tread meshes on EA's bones (y +-9.06) are
+  drawn at the ZBD-04's track centres (y +-6.2). Team colour: fender plates, turret ring band, the projector's band.
+
+### What the Battlemaster is made of (Type 96B)
+
+* `NVBtMstr` (`W3DTankDraw`; base, `Tank_`, `CINE_`) and the Nuke general's `NVBtMstrNG`: `TURRET01`, recoil
+  `BARREL01`, `MUZZLE01`/`MUZZLEFX01`, `HOUSECOLOR01` (chassis) / `02` (barrel) / `03` (turret), `SMOKE01-05`,
+  `TREADFX01/02`, `FLAG`. EA's has no tread meshes; ours adds `TREADSL01`/`TREADSR01` on `CHASSIS`. `_D`:
+  REALLYDAMAGED and RUBBLE; `_D1`: hulk; `_D2` (turret) / `_D3` (barrel): debris, single-bone files thrown from the
+  turret and barrel bones' places, so the meshes sit at their own places relative to those bones.
+* S = 4.5 (hull 6.9 m, curve 4.59, -2 %, so the gun axis on the fixed muzzle bone sits at 2.01 m). 31.5 units long
+  (EA's chassis 26.4, ours longer at the rear), 16.7 wide over the skirts (EA's 16.5). The turret centre is 2.75 m
+  behind the nose (T-72 family); the muzzle bone is then only 4.93 m ahead of it, so the 125 mm gun is about 0.6 m
+  short. The `FLAG` bone ends up 0.2 m inside the rear deck.
+* Nuke general's Type 96B (EA's has a bigger, ribbed barrel and a pipe loop): an "isotope" power pack on the turret
+  rear with trefoils and hazard bands, coolant pipes over the turret, a heavier gun with heat-sink fins and a muzzle
+  brake, trefoils instead of the number; own texture and its own cameo `RM_Cameo_Type96BNG`. 7284 triangles (4 % over
+  the 7000 budget).
+* EA's build button label is `CONTROLBAR:ConstructGLATankBattleMaster` (sic); it is renamed with the rest.
+
+### What the Overlord is made of (Type 99A)
+
+* `NVOvrlrd` (`W3DOverlordTankDraw`; base, `Boss_`, `Nuke_`, `CINE_`): two guns (`BARREL01/02`, `MUZZLE01/02`,
+  `MUZZLEFX01/02`), `RADARDISH01` (spun by `NVOVRLRD`, 61 frames, loop), four tread meshes `TREADSL01/02`,
+  `TREADSR01/02`, `HOUSECOLOR01-04`, and `FIREPOINT01` on the turret bustle, where the add-on objects
+  (`W3DDependencyModelDraw`, `IGNORED_IN_GUI`) attach: `_G`/`_GD` gattling (`TURRET01`, `TURRETEL`, `BARREL01/02` spun
+  by `NVOVRLRD_G`, 31 frames), `_S`/`_SD` propaganda tower (`SPEAKER01`, `REDLIGHT01` blinks, `NVOVRLRD_S`), `_B`/`_BD`
+  bunker (`BUNKER01`, `FIREPOINT01-07`). `_D1`: the hulk; `_D2`-`_D4` (sensor head, barrel section, ERA skirt panel):
+  debris, also the Emperor's. `_D5` is unused.
+* S = 4.95 (curve 4.51 for the 7.3 m hull, +9.8 %): EA's gun and add-on bones are high (gun axis 2.54 m, add-on
+  mount 3.03 m). Hull 36 x 17 units; with the guns 53.4 x 19.6 (EA's Overlord 56.0 x 23.6): smaller than EA's.
+* A comic twin-gun 99A: the guns lie on EA's `BARREL` axes, 1.47 m either side of the centre, so the turret is wide,
+  the 99A's arrowhead wedge in the middle and a gun in its own mantlet on each cheek; the barrels reach the `MUZZLE`
+  bones, about 0.6 m longer than a real L/50 from that ring. Turret roof 2.84 m (real 2.37). `RADARDISH01` is a
+  rotating radar paddle with a laser-warning box on a short mast. The bustle carries a riser ring up to
+  `FIREPOINT01`: the add-ons (a twin 30 mm-class rotary station, a loudspeaker mast with banners and the red beacon,
+  an armoured fighting compartment with a port at each firepoint) sit on it. The four tread meshes are the front and
+  rear halves of each track loop.
+
+### What the Emperor is made of (Type 99A Command)
+
+* `NVOvrlrdT` (`W3DOverlordTankDraw`, the Tank general's `Tank_ChinaTankEmperor`): the turret meshes hang on `HANK`
+  (child of `TURRET01`): `SPEAKER01` (built in, always shown), `REDLIGHT01` (blinks, `NVOVRLRDT`, 61 frames, frames
+  15-59), `BARREL01/02` with `HOUSECOLOR05/06`, `MUZZLE`/`MUZZLEFX01/02`, `FIREPOINT01` (where the Overlord's gattling
+  add-on attaches). `_D`: REALLYDAMAGED (same blink); `_D1`: RUBBLE (sunk, turret dropped, a gun broken off, the mast
+  snapped). Hulk and debris are the Overlord's files.
+* The same tank as the Overlord (overlord.py's hull, running gear and tracks, imported), S = 4.95. Its own bones set
+  the rest: `TURRET01` is 1.18 m further back (shorter bustle); the guns lie on the `MUZZLE` axes, wider apart (left
+  +1.73 m, right -1.93 m), in armoured outboard pods along the turret sides, 7.8 m from ring to muzzle.
+* `FIREPOINT01` is on the turret front, 3.20 m up: an armoured weapon-station plinth carries the gattling add-on.
+  `SPEAKER01` is the command module on the bustle: shelter, satcom dish, whips and a telescopic mast with two rings of
+  horn speakers, team-colour banners and the red beacon 6.9 m up (where EA's is, fixed by the bone). 7530 triangles
+  (7 % over budget).
+
+### What the Gattling tank is made of (PGZ-09 SPAAG)
+
+* `NVGattTank` (`W3DTankDraw`; base, `Boss_`, `Infa_`, `Nuke_`, `Tank_`): `TURRET01`, `TURRETEL01` (the guns rest at
+  45 degrees), `BARREL01` (child of `TURRETEL01`) spun by `NVGATTTANK` (30 frames; MANUAL when idle, LOOP at 0.5x-3x
+  when firing), `MUZZLE01`/`MUZZLEFX01`, `HOUSECOLOR01-03`, `TREADSL01`/`TREADSR01`. `_D1`: hulk; `_D2` (turret body) /
+  `_D3` (the gun pair): plain meshes without bones, as EA's. `_D4` is unused.
+* S = 4.5 (hull 7.3 m, curve 4.51). 32.9 units long (EA's chassis 28.2), 14.9 wide (EA's 19 over its tracks). The
+  big boxy turret at the rear with the tracking radar on its front, the folding search radar on the roof, ammunition
+  panniers on the sides; turret roof 3.32 m (real about 3.0).
+* The guns: EA's model has one spinning gun bone on the turret's centre line, so the real cheek-mounted twin 35 mm
+  cannot spin with it (they would orbit the turret). They are a comic "rotary twin": both barrels side by side in one
+  revolver-style breech drum on the spin axis, in an armoured cradle on the roof; drum and barrels turn when it fires.
+  The muzzle brakes end on `MUZZLE01` (barrels 3.4 m from the trunnions, as the real L/90).
+
+### What the Inferno cannon is made of (PLZ-05)
+
+* `NVInferno` (`W3DTankDraw`; base, `Infa_`, `Nuke_`, `CINE_`): `TURRET` (yaw), `TURRETEL` (pitch: up to 45 degrees
+  when firing), recoil `BARREL01`, `MUZZLE01`/`MUZZLEFX01`, `HOUSECOLOR01` (barrel bands, recoils) / `02` (turret rear
+  box), `HEADLIGHT01/02`, `TREADSL01`/`TREADSR01`; no animation. `_D`: REALLYDAMAGED and RUBBLE; `_D1`: the hulk
+  (EA's slumps `CHASSIS` and `TURRET`; ours follows the bones); `_D2` (the gun, no bones) / `_D3` (a stowage bin):
+  debris.
+* S = 4.5 (hull 7.3 m, curve 4.51). The bones fit the real layout: a rear turret flush with the hull rear, the muzzle
+  7.21 m ahead of the trunnions, just the L/52 tube's reach, so the gun is real length (3.7 m over the nose).
+  32.9 units long (EA's chassis 32.3), 15.3 wide (EA's 18.3 over its wide tracks); turret roof 3.15 m.
+* The mantlet clips the turret front at 45 degrees of elevation (the trunnions are fixed by `TURRETEL`). Olive with
+  sand/brown blotches, the artillery's camouflage. The cameo is side-on (`Yaw = 60`, `Fit = 'width'`) for the long gun.
+
+### What the Nuke cannon is made of (2S7 Pion)
+
+* `NVNukeCn` (`W3DTankDraw` with `DeployStyleAIUpdate`; base, `Infa_`, `Nuke_`, `CINE_`). Travel (no animation)
+  hides `TURRET01` and shows `TURRETFRONT`/`TURRETBACK`; UNPACKING / PACKING drive `NVNUKECN` (101 frames) MANUAL,
+  MOVING plays it backwards; DEPLOYED holds the last frame and shows `TURRET01` (`TURRETEL` pitch at its bind 35
+  degrees, recoil `BARREL01`, `MUZZLE01`/`MUZZLEFX01`). Hiding a mesh also hides those on its descendant bones, so the
+  firing gun is `TURRET01` and what hangs on `TURRETEL`/`BARREL01`, the travel gun `TURRETFRONT`, `TURRETBACK` and what
+  hangs on `ELEVATIONBARREL`/`GUNBARREL`/`LIFTERS`. `_D1`: RUBBLE and the hulk; `_D2`-`_D4` (a carriage chunk, a travel
+  lock half, a spade half): debris. `NVNukeCnNG*` are unused; `NVNukeCn_B` (the Strategy Center's shell) stays EA's.
+* The PLA has no 203 mm SP gun, so it is the Soviet 2S7 in PLA paint (olive with sand/brown blotches). S = 4.05 (the
+  curve for the 10.5 m hull): 42.5 units long (EA's chassis 61), 13.7 wide (EA's 20.5): much smaller than EA's.
+* Two gun copies in the file: the firing gun (open mount on a turntable, cradle, the 203 mm tube) and the same meshes
+  lowered to horizontal for travel, so the swap at DEPLOYED does not jump; about 6700 of the 8732 triangles are
+  drawn at once. The trunnions are 0.5 m higher than real (3.29 m); the tube reaches 8.62 m from them, 15 % short of
+  the real L/55 (overhang 1.2 m, real 2.6).
+* Our deploy (101 frames): EA's four outriggers become the 2S7's parts. `ARM02`/`ARM04` = the halves of the rear
+  spade, swung down 130 degrees (frames 0-45); `ARM01`/`ARM03` = the travel lock, folding back onto the deck (22-55);
+  the gun lifts off the lock (12-24) and rises to 35 degrees (55-100). EA's chassis jacks and turret slide are not
+  used; `TOE01-12` and `DUST01-04` carry no meshes. The cameo hides `TURRET01` (travel look).
+
+### What the Troop crawler is made of (ZBL-08)
+
+* `NVTCrawler` (`W3DTruckDraw`; base, `Nuke_`, `Tank_`; the `...Empty` and `CINE_` copies draw it with
+  `W3DTankDraw`) and the Infantry general's Assault troop crawler `NVTClrI`: `WHEEL01-08` spin (front to rear left 01,
+  02, 04, 03, right 08, 07, 06, 05; the front two pairs steer), each wheel its own mesh on its bone; one `HOUSECOLOR`
+  mesh; `EXITSTART/END01-03`, `IRFX01` (the sonar pulse), `FLAG`; `NVTClrI` has the hull bone `GENERALS MOD` (a space
+  in the name) and `FIREPOINT01-11`. `_D1`: hulks (EA's sinks and rolls `BOX01`; ours follows); `_D2`-`_D5`: four
+  loose wheels without bones, also thrown by the Listening outpost.
+* S = 4.6 (curve 4.39 for the 8.0 m hull, +5 %): the wheel bones are fixed, 3.12 units up (1.36 m tyres, chunky) and
+  5.61 m wheelbase (real about 5.3). 36.8 units long (EA's 44.4), 14 wide (EA's 17). EA's wheel bones are not on the
+  tyres' centre line (left bones at the outer faces, right at the inner); the tyres are drawn at the ZBL-08's track
+  on those bones, so they spin true and swing a little off centre when steering (as EA's).
+* The crawler has no weapon: a 12.7 mm remote station on the roof (the APC fit) and a sensor mast at `IRFX01`.
+  Assault ("ZBL-08 Assault", own bake and cameo `RM_Cameo_Zbl08Assault`): bolted add-on armour, parapets with firing
+  slits round the rear roof, bar armour on the nose and a four-horn loudspeaker array (its propaganda aura).
+
+### What the Listening outpost is made of (ZBL-08 Recon)
+
+* Two draw modules on one object: `W3DTruckDraw` draws the vehicle `NVLOutpost` (`TIRE01-04` spin, the front pair
+  steers; `IRFX` the stealth detector's flare; `_D` REALLYDAMAGED, `_D1` RUBBLE with the radar wrecked on it, `_D3` the
+  hulk), and a `W3DModelDraw` draws the mast module on the same origin: `_B`/`_BD` deployed (161 frames: `TURRET01`
+  turns once, `SMALLDISH` sweeps twice), `_A`/`_AD` moving (folded, 41 frames: `SMALLDISH` sweeps), `_C`/`_CD` the
+  transition (41 frames, ONCE / ONCE_BACKWARDS). All six animations are ours. Debris `_D2` (radar panel), `_D4`
+  (an outrigger beam), `_D5` (the pedestal), and the troop crawler's tyres.
+* S = 4.39 (curve for the 8.0 m hull). Four wheel bones: axles 1 and 4 on them, axles 2 and 3 fixed on the chassis
+  (like the M-SHORAD Stryker); the bones' wheelbase is 5.34 m (real about 4.9: stretched 9 %), the tyres 0.17 m
+  outboard of their bones. Hull 8.2 m (38.8 units, EA's 38.4), mission module roof 2.75 m.
+* A ZBL-08 with a raised mission module: a flat phased-array radar on a turntable lies face down for travel and swings
+  up to lean back 45 degrees when deployed (`_C`: outriggers out 0-18, jacks down 14-34, radar up 8-40), an EO/IR
+  head with a small dish on a telescopic mast (`SMALLDISH`), two swing-out stabiliser legs (`ARM05/06`, jacks
+  `HOUSECOLOR04/05`) offset outboard so they clear the wheels; the toe petals `TOE13-18` have no mesh (round feet).
+  Olive with sand/brown blotches. The cameo draws the deployed mast with the vehicle (`Extra = @('nvloutpost_b')`).
+
+### What the ECM tank is made of (ZBD-04 EW)
+
+* `NVBanshee` (`W3DTankDraw`; base, `Infa_`, `Nuke_`, `Tank_`): `TURRET01` (yaw only, idle-scans), the jamming beam
+  from `WEAPONA01` (child of `TURRET01`), `TREADSL01`/`TREADSR02` (EA's numbering), `HEADLIGHT01/02`,
+  `BLINKINGLIGHTS` (not used by the INI), team colour `HOUSECOLOR06`; hull bone `CHASIS` (EA's spelling; `CHASSIS` in
+  the hulk). No animation. `_D1`: RUBBLE and the hulk; `_D2`: the jammer turret (debris).
+* The Dragon's ZBD-04A hull (dragon.py's numbers, copied: the two read as one family), moved 0.30 m back so the
+  turret bone falls on the rear roof, S = 4.5: 32.6 x 14.9 units (EA's 27.5 x 19.0). A low equipment turret with a
+  big tilted jammer array (2.4 x 1.4 m) whose face centre is exactly on `WEAPONA01`, a small dish, a mast with a
+  log-periodic antenna and whips; bicones, a power unit and two beacons (`BLINKINGLIGHTS`) on the hull.
+* EA's OCL places the hulk 6.62 units behind the tank (EA's own hulk jumps back as much); left that way.
+
+### What the China supply truck is made of (Shaanxi SX2190-style)
+
+* `NVSSupplyTk` (`W3DTruckDraw`; base, `Boss_`, `Infa_`, `Nuke_`, `Tank_`): `TIRE01-06` spin (the front pair steers),
+  each tyre its own mesh; `CARGO01` hidden, shown while CARRYING (ours: crates, a tarp-covered pallet, fuel drums);
+  `HOUSECOLOR01` (bed rails) / `02` (boxes under the bed front); `HEADLIGHT01/02`, `EXHAUST01/02`, `FLAG`. `_D`:
+  REALLYDAMAGED and RUBBLE; `_D1`: the hulk; `_D2`-`_D5` (a dropside, a tyre, a crate, an exhaust stack): plain
+  meshes. `NVSSupplyTk_B` and `NVSupplyTk*` are unused.
+* S = 4.4 (curve 4.42 for the 7.8 m truck), and EA's tyre bones fit it (wheelbase 3.71 + 1.38 m, 1.20 m tyres). The
+  bones' track (2.74 m) is wider than the truck: the tyres are drawn 0.27 m inboard along the axle. 34.2 units long
+  (EA's 34.5), 11.6 wide (EA's 15.9).
+* A forward-control 6x6 with a square tilt cab, a spare wheel behind it and a dropside bed with stake posts and a top
+  rail (EA's red rails, team colour). Two exhaust stacks for EA's two `EXHAUST` bones (the real truck has one).
+  No brand. The name stays "Supply Truck" (`OBJECT:SupplyTruck` is shared with the GLA trucks); the cameo is new.
+
+### What the China dozer is made of (GCZ-110-style engineering vehicle)
+
+* `NVConstDoz_A` (`W3DTankDraw`, no turret; base, `Infa_`, `Nuke_`, `Tank_`): `TREADSL01`/`TREADSR01`, `EXHAUST01`
+  (smoke), `ARMS` and `BUCKET` turned by `NVCONSTDOZ_A` (151 frames, played once when it builds or repairs; `_AD` the
+  same), `DIRTFX01/02` (children of `BUCKET`), `HEADLIGHT01`, `HOUSECOLOR01`. `_AD`: REALLYDAMAGED and RUBBLE; `_D1`:
+  the hulk; `_D2`-`_D4` (the blade, a push arm, a skirt section): debris. `nvconstdoz` and `_d` are unused.
+* S = 4.57 (curve 4.59 for the 6.9 m hull). A Type 96-family chassis with a semi-U blade (3.74 m) on push arms
+  (`BUCKET` = the blade, `ARMS` = the push arms) and an excavator arm stowed on the right of the deck (static), the
+  armoured cab on the left. The tread bones are the Type 96's track centres; `DIRTFX01/02` the blade's corners.
+* Our dig (151 frames, rotation + translation channels on `ARMS`/`BUCKET`): EA's pivots are a loader's, so the
+  channels turn the parts about the GCZ-110's own trunnions and blade pins: the blade goes 0.3 m into the ground,
+  pushes, lifts rolled back and returns. The exhaust stack beside the cab is 1.7 m tall (where `EXHAUST01` is); `FLAG`
+  carries nothing. The stowed excavator arm covers part of the right-side star and number.
+* No real name or cameo: `OBJECT:Dozer` and `SNDozer` are shared with the USA and GLA dozers.
