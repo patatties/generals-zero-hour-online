@@ -235,17 +235,17 @@ $allUnits = [ordered]@{
         # OBJECT:MIG is also the DisplayName of ChinaJetMIGNapalmStriker (the same MiG, model NVMig) and of a few
         # CINE_U06 cinematic props whose names never show: rename it anyway
         Labels  = @{ 'OBJECT:MIG' = 'J-10C Vigorous Dragon' }
-        Cameo   = @{ Name = 'J10C'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Cameo   = @{ Name = 'J10C'; Kind = 'air'; Pitch = 9; Bank = 40; Fill = 0.9 }   # 0.9: the long nose stays in the frame
         Extract = @('art\w3d\nvmig')     # NVMig* and NVMigN*
         # _d: REALLYDAMAGED / RUBBLE; _d1: hulk ChinaJetMIGHulk; _d2-_d4: debris (OCL_MIGDeathInitial / HitGround);
         # nvmign(_d): Nuke_ChinaJetMIG (same bones, its own paint). NVMig_D1B is commented out in the INI
         Models  = @('nvmig', 'nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4', 'nvmign', 'nvmign_d')
         Renders = [ordered]@{ mig = @('nvmig', 'nvmign'); mig_damaged = @('nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4') }
     }
-    helix = @{   # Z-8L, on the Helix and its add-ons (gattling, propaganda speaker, battle bunker)
+    helix = @{   # Z-8, on the Helix and its add-ons (gattling, propaganda speaker, battle bunker)
         Script  = 'models\helix.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
-        RealName = 'Z-8L'
+        RealName = 'Z-8'
         # OBJECT:Comanche is the name of the rotor debris (HelixBlades, model NVHelix_Prop; the Apache entry renames
         # it); OBJECT:ComancheHull is shared with the Comanche's and Chinook's hulks: keep both here
         Labels  = @{ 'OBJECT:Comanche' = $null; 'OBJECT:ComancheHull' = $null }
