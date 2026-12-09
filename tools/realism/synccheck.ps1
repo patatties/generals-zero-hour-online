@@ -60,7 +60,7 @@ function Invoke-Game([string]$label, [bool]$real, [string]$gameArgs) {
         if (-not $game.WaitForExit($TimeoutSeconds * 1000)) { throw "${label}: still running after $TimeoutSeconds s" }
         return $game.ExitCode
     } finally {
-        & $zh stop -Exe $Exe -Saves $saves -Run $launcher 2>$null | Out-Null
+        try { & $zh stop -Exe $Exe -Saves $saves -Run $launcher 2>$null | Out-Null } catch { }   # gone already after a normal exit
         Remove-Item Env:ZHO_CONTENT_DIR, Env:ZHO_REALISM, Env:ZHO_STRESS_UNITS -ErrorAction SilentlyContinue
     }
 }
