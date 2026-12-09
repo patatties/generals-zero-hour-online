@@ -196,7 +196,8 @@ sc.camera = co
 
 
 def pts_of(objs):
-    return [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
+    # EA hides a prop by sinking its bone thousands of units underground: leave those out of the framing
+    return [p for p in (o.matrix_world @ v.co for o in objs for v in o.data.vertices) if p.z > -60 and p.length < 200]
 
 
 def place(pts, az, el, margin=0.10):
