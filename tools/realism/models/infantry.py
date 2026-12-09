@@ -149,6 +149,8 @@ def run(spec):
     np.savez_compressed(os.path.join(prev, "bake.npz"), **maps)
     geo = dict(S=rig.S, head_c=tuple(info["head_c"]), H=info["H"], stubble=spec.get("stubble", 0.9))
     rgba = ip.paint(maps, spec["palette"], geo)
+    # the paint at bake resolution, for close-up portraits (cameos) only; never packed
+    ip.write_tga(os.path.join(prev, "portrait_" + spec["texture"].lower()), rgba)
     rgba = ip.downsample(rgba, bake // TEX_SIZE)
     tex = spec["texture"]
     ip.write_tga(os.path.join(tex_dir, tex.lower()), rgba)

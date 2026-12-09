@@ -70,8 +70,8 @@ foreach ($rec in @(@{ n = 'on'; r = $true }, @{ n = 'off'; r = $false })) {
     $label = "rec-$($rec.n)"
     $code = Invoke-Game $label $rec.r ("-xres 800 -yres 600 -autoSkirmish `"$Map`" -autoSkirmishAI 2 -autoSkirmishMinutes $Minutes " +
         "-autoSkirmishSeed $Seed -autoSkirmishStress $Stress")
-    $rep = Get-ChildItem (Join-Path $Out "saves-$label") -Recurse -Filter 'LastReplay.rep' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if (-not $rep) { throw "${label}: no LastReplay.rep (exit $code)" }
+    $rep = Get-ChildItem (Join-Path $Out "saves-$label") -Recurse -Filter '*.rep' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $rep) { throw "${label}: no replay recorded (exit $code)" }
     $dst = Join-Path $Out "realunits-$($rec.n).rep"
     Copy-Item $rep.FullName $dst -Force
     $reps[$rec.n] = $dst
