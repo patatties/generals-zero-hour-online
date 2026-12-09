@@ -137,15 +137,17 @@ $allUnits = [ordered]@{
     f22 = @{     # F-22A Raptor, on the Raptor and the Airforce general's King Raptor
         Script  = 'models\f22.py'
         RealName = 'F-22A Raptor'
+        Templates = @('AmericaJetAircraftCarrierRaptor')   # the carrier's Raptor (model PSCarRapt) shares name and images
+        Labels  = @{ 'OBJECT:Raptor' = 'F-22A Raptor' }      # also the DisplayName of AvalancheSound (an invisible sound object)
         Cameo   = @{ Name = 'F22'; Kind = 'air'; Pitch = 9; Bank = 40 }
         Extract = @('art\w3d\avraptor')
         Models  = @('avraptor', 'avraptor_d', 'avraptor_d1', 'avraptor_d1b', 'avraptor_d2', 'avraptor_d3', 'avraptor_d4', 'avraptorag', 'avraptorag_d')
-        Renders = [ordered]@{ f22 = @('avraptor', 'avraptorag'); f22_damaged = @('avraptor_d', 'avraptor_d1') }
+        Renders = [ordered]@{ f22 = @('avraptor', 'avraptorag'); f22_damaged = @('avraptor_d', 'avraptor_d1b', 'avraptor_d1') }
     }
     f35 = @{     # F-35A Lightning II, on the Stealth fighter
         Script  = 'models\f35.py'
         RealName = 'F-35A Lightning II'
-        Cameo   = @{ Name = 'F35'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Cameo   = @{ Name = 'F35'; Kind = 'air'; Pitch = 20; Bank = 35; Fill = 0.78 }
         Extract = @('art\w3d\avstealth')
         Models  = @('avstealth', 'avstealth_d', 'avstealth_d1')
         Renders = [ordered]@{ f35 = @('avstealth'); f35_damaged = @('avstealth_d', 'avstealth_d1') }
@@ -153,6 +155,9 @@ $allUnits = [ordered]@{
     apache = @{  # AH-64E Apache, on the Comanche
         Script  = 'models\apache.py'
         RealName = 'AH-64E Apache'
+        # OBJECT:Comanche is also the name of the rotor debris objects (ComancheBlades, HelixBlades: never shown);
+        # OBJECT:ComancheHull is shared with the Chinook's and Helix's hulls: keep it
+        Labels  = @{ 'OBJECT:Comanche' = 'AH-64E Apache'; 'OBJECT:ComancheHull' = $null }
         Cameo   = @{ Name = 'Apache'; Kind = 'air'; Pitch = 9; Bank = 40 }
         Extract = @('art\w3d\avcomanche')
         Models  = @('avcomanche', 'avcomanche_d', 'avcomanche_d1', 'avcomanche_d2', 'avcomanche_d5', 'avcomancheag', 'avcomancheag_d')
@@ -161,7 +166,8 @@ $allUnits = [ordered]@{
     ch47 = @{    # CH-47F Chinook, on the Chinook and the Combat Chinook
         Script  = 'models\ch47.py'
         RealName = 'CH-47F Chinook'
-        Cameo   = @{ Name = 'CH47'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Cameo   = @{ Name = 'CH47'; Kind = 'air'; Yaw = -35; Pitch = 14; Bank = 8; Climb = -4; Fill = 1.1 }
+        Labels  = @{ 'OBJECT:ComancheHull' = $null }   # the hulk's name is shared with the Comanche and Helix hulks
         Extract = @('art\w3d\avchinook')
         Models  = @('avchinook', 'avchinook_d', 'avchinook_d1', 'avchinookag', 'avchinookag_d')
         Renders = [ordered]@{ ch47 = @('avchinook', 'avchinookag'); ch47_damaged = @('avchinook_d', 'avchinook_d1') }
@@ -179,23 +185,26 @@ $allUnits = [ordered]@{
         RealName = 'AC-130J Ghostrider'
         Cameo   = @{ Name = 'AC130'; Kind = 'air'; Pitch = 9; Bank = 40 }
         Extract = @('art\w3d\avsgunship')
-        Models  = @('avsgunship', 'avsgunship_d', 'avsgunship_d1')
-        Renders = [ordered]@{ ac130 = @('avsgunship'); ac130_damaged = @('avsgunship_d', 'avsgunship_d1') }
+        Models  = @('avsgunship', 'avsgunship_d', 'avsgunship_d1', 'avsgunship_gun')   # _gun: the 30 mm (SpectreGunshipGattlingCannon); _ghow, _a, _d2-_d6 are used by nothing
+        Renders = [ordered]@{ ac130 = @('avsgunship', 'avsgunship_gun'); ac130_damaged = @('avsgunship_d', 'avsgunship_d1') }
     }
-    c17 = @{     # C-17 Globemaster III, on the cargo plane
+    c17 = @{     # C-17 Globemaster III, on the cargo plane (no RealName / Cameo: no build button or portrait, and its
+                 # label OBJECT:CargoPlane is shared with the China and GLA cargo planes, so realunits renames nothing)
         Script  = 'models\c17.py'
-        RealName = 'C-17 Globemaster III'
-        Cameo   = @{ Name = 'C17'; Kind = 'air'; Pitch = 9; Bank = 40 }
         Extract = @('art\w3d\avcargopln')
-        Models  = @('avcargopln', 'avcargopln_d', 'avcargopln_d1')
-        Renders = [ordered]@{ c17 = @('avcargopln'); c17_damaged = @('avcargopln_d', 'avcargopln_d1') }
+        Models  = @('avcargopln', 'avcargopln_d', 'avcargopln_d1', 'avcargopln_a2')   # _a2: the ramp (its own model and door animation); _d2-_d6 are used by nothing
+        Renders = [ordered]@{ c17 = @('avcargopln', 'avcargopln_a2'); c17_damaged = @('avcargopln_d', 'avcargopln_d1') }
     }
     rq4 = @{     # RQ-4 Global Hawk, on the Spy drone
         Script  = 'models\rq4.py'
         RealName = 'RQ-4 Global Hawk'
-        Cameo   = @{ Name = 'RQ4'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        # the model's CHASSIS bone is turned ~144 degrees and banked 15 (the orbit animation's base pose), so Yaw is
+        # in the model's frame: 84 shows the drone's front left from above; Fill > 1 with a bigger ButtonFill loses it
+        Cameo   = @{ Name = 'RQ4'; Kind = 'air'; Yaw = 84; Pitch = 25; Bank = 0; Climb = 0; Fill = 1.12; ButtonFill = 1.0 }
+        # OBJECT:SpyDrone is also the special power's shortcut button (Command_SpyDroneFromShortcut): the same unit
+        Labels  = @{ 'OBJECT:SpyDrone' = 'RQ-4 Global Hawk' }
         Extract = @('art\w3d\avspydrone')
-        Models  = @('avspydrone')
+        Models  = @('avspydrone')   # the only file: AVSpyDrone_d is commented out in the INI and not in the archives
         Renders = [ordered]@{ rq4 = @('avspydrone') }
     }
 }
