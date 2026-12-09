@@ -13,7 +13,7 @@ from PIL import Image
 ap = argparse.ArgumentParser()
 ap.add_argument("src"); ap.add_argument("out")
 ap.add_argument("--names", default="")
-ap.add_argument("--strength", type=float, default=0.3)
+ap.add_argument("--strength", type=float, default=0.5)
 ap.add_argument("--control", type=float, default=1.0)
 ap.add_argument("--steps", type=int, default=30)
 ap.add_argument("--scale", type=int, default=2)
@@ -22,11 +22,11 @@ ap.add_argument("--device", default="cuda")
 ap.add_argument("--esrgan", default=os.path.join(os.environ["USERPROFILE"], "GeneralsBuild", "tools", "realesrgan",
                                                "realesrgan-ncnn-vulkan.exe"))
 ap.add_argument("--proof", default="")
-ap.add_argument("--up", choices=["esrgan", "lanczos", "grain"], default="esrgan",
+ap.add_argument("--up", choices=["esrgan", "lanczos", "grain"], default="grain",
                 help="esrgan for structured ground (grass, sand, rock); grain for fine noise (asphalt, concrete)")
 ap.add_argument("--grain", type=float, default=1.0)
-ap.add_argument("--base", choices=["sd15", "sdxl"], default="sd15")
-ap.add_argument("--cfg", type=float, default=7.0)
+ap.add_argument("--base", choices=["sd15", "sdxl"], default="sdxl")
+ap.add_argument("--cfg", type=float, default=6.0)
 ap.add_argument("--keep", type=float, default=0.03,
                 help="keep EA's colours and shapes above this size (fraction of the tile); 0 = off")
 a = ap.parse_args()
