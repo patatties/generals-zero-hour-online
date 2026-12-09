@@ -227,6 +227,55 @@ $allUnits = [ordered]@{
         Models  = @('avspydrone')   # the only file: AVSpyDrone_d is commented out in the INI and not in the archives
         Renders = [ordered]@{ rq4 = @('avspydrone') }
     }
+    # ---- batch D: China air (keep this block together at the end of the table)
+    mig = @{     # J-10C, on the MiG (and the Nuke general's MiG, NVMigN)
+        Script  = 'models\mig.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
+        RealName = 'J-10C Vigorous Dragon'
+        # OBJECT:MIG is also the DisplayName of ChinaJetMIGNapalmStriker (the same MiG, model NVMig) and of a few
+        # CINE_U06 cinematic props whose names never show: rename it anyway
+        Labels  = @{ 'OBJECT:MIG' = 'J-10C Vigorous Dragon' }
+        Cameo   = @{ Name = 'J10C'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Extract = @('art\w3d\nvmig')     # NVMig* and NVMigN*
+        # _d: REALLYDAMAGED / RUBBLE; _d1: hulk ChinaJetMIGHulk; _d2-_d4: debris (OCL_MIGDeathInitial / HitGround);
+        # nvmign(_d): Nuke_ChinaJetMIG (same bones, its own paint). NVMig_D1B is commented out in the INI
+        Models  = @('nvmig', 'nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4', 'nvmign', 'nvmign_d')
+        Renders = [ordered]@{ mig = @('nvmig', 'nvmign'); mig_damaged = @('nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4') }
+    }
+    helix = @{   # Z-8L, on the Helix and its add-ons (gattling, propaganda speaker, battle bunker)
+        Script  = 'models\helix.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
+        RealName = 'Z-8L'
+        # OBJECT:Comanche is the name of the rotor debris (HelixBlades, model NVHelix_Prop; the Apache entry renames
+        # it); OBJECT:ComancheHull is shared with the Comanche's and Chinook's hulks: keep both here
+        Labels  = @{ 'OBJECT:Comanche' = $null; 'OBJECT:ComancheHull' = $null }
+        Cameo   = @{ Name = 'Z8'; Kind = 'air'; Pitch = 14; Bank = 8; Climb = -4; Hide = 'BOMBWING' }   # BOMBWING: napalm upgrade only
+        Extract = @('art\w3d\nvhelix')   # also NVHelixNG(_D) and NVHelix_D1, which no INI uses
+        # _d: REALLYDAMAGED / RUBBLE; _d2: the crashed hull HelixRubbleHull; _prop: the flying rotor (HelixBlades);
+        # _g/_gd gattling, _s/_sd propaganda speaker, _b/_bd battle bunker: separate objects on CHASSISBONE
+        Models  = @('nvhelix', 'nvhelix_d', 'nvhelix_d2', 'nvhelix_prop', 'nvhelix_g', 'nvhelix_gd', 'nvhelix_s', 'nvhelix_sd', 'nvhelix_b', 'nvhelix_bd')
+        Renders = [ordered]@{ helix = @('nvhelix', 'nvhelix_g', 'nvhelix_s', 'nvhelix_b'); helix_damaged = @('nvhelix_d', 'nvhelix_d2', 'nvhelix_prop', 'nvhelix_gd') }
+    }
+    h6k = @{     # H-6K, on the China carpet bomber (no RealName / Cameo: IGNORED_IN_GUI, no button or portrait, and its
+                 # label OBJECT:CargoPlane is shared with every cargo plane)
+        Script  = 'models\h6k.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
+        Extract = @('art\w3d\nvcbomber', 'art\w3d\nvcargopln_a2')   # _a2: EA's bay door, to check the overlay (y20 builds it)
+        # _d: DAMAGED / REALLYDAMAGED; _d1: RUBBLE. NVCBomber_D2-_D4 are used by nothing. The bomber also draws
+        # NVCargoPln_A2 (the cargo plane's ramp) as its bomb-bay door: that file is the y20 entry's
+        Models  = @('nvcbomber', 'nvcbomber_d', 'nvcbomber_d1')
+        Renders = [ordered]@{ h6k = @('nvcbomber'); h6k_damaged = @('nvcbomber_d', 'nvcbomber_d1') }
+    }
+    y20 = @{     # Y-20A Kunpeng, on the China cargo plane (no RealName / Cameo: no button or portrait, and its label
+                 # OBJECT:CargoPlane is shared with the USA and GLA cargo planes)
+        Script  = 'models\y20.py'
+        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
+        Extract = @('art\w3d\nvcargopln')
+        # _d: DAMAGED / REALLYDAMAGED; _d1: RUBBLE; _a2: the ramp (its own model and door animation; also drawn by
+        # the carpet bomber as its bomb-bay door). _d2-_d6 are used by nothing
+        Models  = @('nvcargopln', 'nvcargopln_d', 'nvcargopln_d1', 'nvcargopln_a2')
+        Renders = [ordered]@{ y20 = @('nvcargopln', 'nvcargopln_a2'); y20_damaged = @('nvcargopln_d', 'nvcargopln_d1') }
+    }
 }
 if (-not $Units) { $Units = @($allUnits.Keys) }
 $Units = @($Units | ForEach-Object { $_.Split(',') } | Where-Object { $_ })
