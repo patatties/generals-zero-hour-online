@@ -348,7 +348,7 @@ $allUnits = [ordered]@{
         TemplateNames = $true
         Labels  = @{ 'OBJECT:Dozer' = $null; 'CONTROLBAR:ConstructChinaDozer' = 'Lishi CPCD-70' }
         Images  = @('SNDozer', 'SNDozer_L')
-        Cameo   = @{ Name = 'Forklift'; Kind = 'ground'; Yaw = -38; Pitch = 34; Fit = 'width'; Fill = 0.98; X = 0.02; Team = '0.80,0.13,0.08' }   # front to the right, seen from high, red team colour, as EA's
+        Cameo   = @{ Name = 'Forklift'; Kind = 'ground'; Yaw = -50; Pitch = 24; X = -0.02; Y = 0.00; Fill = 0.90; Fit = 'width'; Erase = '0.12,0.24,0.50,-0.50;-0.44,0.47,-0.18,0.18'; Grain = 1.0; Team = '0.80,0.13,0.08' }   # fitted to EA's SNDozer_L (cameo-fit 0.84): front to the right, red team colour; the old blade and its painted shadow, which the forklift does not cover, erased (Grain keeps the gravel)
         Extract = @('art\w3d\nvconstdoz')
         Models  = @('nvconstdoz_a', 'nvconstdoz_ad', 'nvconstdoz_d1', 'nvconstdoz_d2', 'nvconstdoz_d3', 'nvconstdoz_d4')
         Renders = [ordered]@{ forklift = @('nvconstdoz_a'); forklift_damaged = @('nvconstdoz_ad', 'nvconstdoz_d1') }
