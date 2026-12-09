@@ -336,12 +336,19 @@ $allUnits = [ordered]@{
         Models  = @('nvssupplytk', 'nvssupplytk_d', 'nvssupplytk_d1', 'nvssupplytk_d2', 'nvssupplytk_d3', 'nvssupplytk_d4', 'nvssupplytk_d5')
         Renders = [ordered]@{ supplytruck = @('nvssupplytk'); supplytruck_damaged = @('nvssupplytk_d', 'nvssupplytk_d1') }
     }
-    chinadozer = @{     # GCZ-110-style armoured engineering vehicle, on the China Dozer (nvconstdoz and nvconstdoz_d are unused)
-        Script  = 'models\chinadozer.py'
-        # no RealName/Cameo: the name label OBJECT:Dozer and the cameo SNDozer are shared with the USA and GLA dozers
+    forklift = @{       # rough-terrain forklift, on the China Dozer (nvconstdoz and nvconstdoz_d are unused; was the GCZ-110)
+        Script  = 'models\forklift.py'
+        RealName = 'Lishi CPCD-70'
+        # OBJECT:Dozer is shared with the USA and GLA dozers, so the label keeps its text and the China dozer templates
+        # get the name themselves (TemplateNames: engine ThingFactory.cpp); the build button's label is China-only.
+        # SNDozer / SNDozer_L: also on the Boss general's build button and the unused GLAVehicleDozer (both show this one)
+        TemplateNames = $true
+        Labels  = @{ 'OBJECT:Dozer' = $null; 'CONTROLBAR:ConstructChinaDozer' = 'Lishi CPCD-70' }
+        Images  = @('SNDozer', 'SNDozer_L')
+        Cameo   = @{ Name = 'Forklift'; Kind = 'ground'; Yaw = -38; Pitch = 34; Fit = 'width'; Fill = 0.98; X = 0.02; Team = '0.80,0.13,0.08' }   # front to the right, seen from high, red team colour, as EA's
         Extract = @('art\w3d\nvconstdoz')
         Models  = @('nvconstdoz_a', 'nvconstdoz_ad', 'nvconstdoz_d1', 'nvconstdoz_d2', 'nvconstdoz_d3', 'nvconstdoz_d4')
-        Renders = [ordered]@{ chinadozer = @('nvconstdoz_a'); chinadozer_damaged = @('nvconstdoz_ad', 'nvconstdoz_d1') }
+        Renders = [ordered]@{ forklift = @('nvconstdoz_a'); forklift_damaged = @('nvconstdoz_ad', 'nvconstdoz_d1') }
     }
     # ---- batch D: China air (keep this block together at the end of the table)
     mig = @{     # J-10C, on the MiG (and the Nuke general's MiG, NVMigN)
@@ -463,7 +470,7 @@ $table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
     $cam = [ordered]@{}
     if ($e.Cameo) { foreach ($k in $e.Cameo.Keys) { $cam[$k.Substring(0, 1).ToLowerInvariant() + $k.Substring(1)] = $e.Cameo[$k] } }
     [ordered]@{ key = $_; models = @($e.Models); realName = $e.RealName; templates = @($e.Templates | Where-Object { $_ })
-        labels = $(if ($e.Labels) { $e.Labels } else { @{} }); images = @($e.Images | Where-Object { $_ }); keepImages = [bool]$e.KeepImages; cameo = $cam }
+        labels = $(if ($e.Labels) { $e.Labels } else { @{} }); images = @($e.Images | Where-Object { $_ }); keepImages = [bool]$e.KeepImages; templateNames = [bool]$e.TemplateNames; cameo = $cam }
 })
 [IO.File]::WriteAllText($unitJson, (ConvertTo-Json -InputObject $table -Depth 6), (New-Object Text.UTF8Encoding $false))
 & $python -I (Join-Path $here 'realunits.py') $unitJson (Join-Path $SteamDir 'INIZH.big') $ru

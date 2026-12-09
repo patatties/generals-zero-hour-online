@@ -414,6 +414,8 @@ public:
 
 	/// set the display name
 	const UnicodeString& getDisplayName() const { return m_displayName; }  ///< return display name
+	/// ZHO Real-units: a display name for this one template (ThingFactory.cpp, Data\ZHO\RealUnitTemplateNames.txt), client-side only
+	void zhoSetDisplayName( const UnicodeString& name ) { m_displayName = name; }
 
 	RadarPriorityType getDefaultRadarPriority() const { return (RadarPriorityType)m_radarPriority; }  ///< return radar priority from INI
 

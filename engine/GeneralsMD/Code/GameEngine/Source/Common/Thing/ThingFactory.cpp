@@ -47,6 +47,9 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/Drawable.h"
 #include "Common/INI.h"
+#include "Common/file.h"
+#include "Common/ZhoRealUnits.h"
+#include "Lib/ZhoLog.h"
 
 
 enum { TEMPLATE_HASH_SIZE = 12288 };
@@ -552,4 +555,79 @@ void ThingFactory::postProcessLoad()
 	dumpMissingStringNames();
 	exit(0);
 #endif
+
+	if ( zhoRealUnits() )
+		applyRealUnitTemplateNames();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** ZHO Real-units (Common/ZhoRealUnits.h): display names for single object templates. The realism content pak
+	* can carry Data\ZHO\RealUnitTemplateNames.txt, written by tools/realism/realunits.py: UTF-8 lines
+	* "TemplateName = text" (# comments). Each named template shows that text as its name (selected unit, tooltips
+	* that name the object), whatever its INI DisplayName label says. This is for a unit whose label is shared with
+	* units that keep their name: EA's China, USA and GLA dozers all show OBJECT:Dozer, and renaming that label
+	* (GameText.cpp, RealUnitNames.txt) would rename all three.
+	*
+	* Client-side only: the INI text (and so the INI CRC) is unchanged, the name is set after the INI is loaded, the
+	* game logic never compares display names and they are in no CRC or save state. Off, this is never called (the
+	* pak is not even mounted). A template that does not exist is counted and skipped. */
+//-------------------------------------------------------------------------------------------------
+void ThingFactory::applyRealUnitTemplateNames()
+{
+	static const Char *namesFile = "Data\\ZHO\\RealUnitTemplateNames.txt";
+	if ( TheFileSystem == nullptr || !TheFileSystem->doesFileExist(namesFile) )
+		return;
+	File *file = TheFileSystem->openFile(namesFile, File::READ | File::BINARY);
+	if ( file == nullptr )
+		return;
+	const Int size = file->size();
+	char *data = NEW char[size + 1];
+	const Int got = file->read(data, size);
+	file->close();
+	data[got > 0 ? got : 0] = 0;
+
+	Int applied = 0, unknown = 0;
+	char *line = data;
+	if ( (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF )
+		line += 3;	// UTF-8 byte order mark
+	while ( line && *line )
+	{
+		char *next = strchr(line, '\n');
+		if ( next )
+			*next++ = 0;
+		while ( *line == ' ' || *line == '\t' )
+			++line;
+		char *eq = strchr(line, '=');
+		if ( *line == '#' || eq == nullptr )
+		{
+			line = next;
+			continue;
+		}
+		char *end = eq;
+		while ( end > line && (end[-1] == ' ' || end[-1] == '\t') )
+			--end;
+		*end = 0;
+		char *text = eq + 1;
+		while ( *text == ' ' || *text == '\t' )
+			++text;
+		end = text + strlen(text);
+		while ( end > text && (end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t') )
+			--end;
+		*end = 0;
+
+		ThingTemplate *tmpl = findTemplateInternal( AsciiString(line), FALSE );
+		WideChar wide[256];
+		const int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, 250);
+		if ( tmpl == nullptr || n <= 1 )
+		{
+			++unknown;
+			line = next;
+			continue;
+		}
+		tmpl->zhoSetDisplayName( UnicodeString(wide) );
+		++applied;
+		line = next;
+	}
+	delete [] data;
+	ZHO_LOG(ZHO_LOG_NORMAL, ("real units: %d template names from %s (%d templates unknown)", applied, namesFile, unknown));
 }
