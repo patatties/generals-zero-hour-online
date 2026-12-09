@@ -135,6 +135,8 @@ this is loaded (it all lives in the realism pak).
 | `dds.py` | DXT1 encoder with a full mip chain (numpy) |
 | `bigtool.py` | BIG archive list, extract and pack |
 | `bonecheck.py` | compares bones of original and new files (name, parent, position, rotation; tolerance 0.001) |
+| `shadowfix.py` | makes every shadow-casting mesh clean for the engine's stencil shadow volumes (run by `w3dwrite.py`; see Shadows) |
+| `shadowcheck.py` | repeats the engine's shadow-volume code on a W3D file and reports meshes that would streak or lose shadow pieces (`build.ps1` step 3b; `python shadowcheck.py <file or dir>`) |
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
@@ -223,6 +225,30 @@ paints from saved bakes, for tuning without baking again.
   the bone table (names, order, parents, transforms) is copied byte for byte from the original and the
   vertex-material/shader flags for team colour and scrolling treads are exactly what the engine expects.
   The OpenSAGE plugin is only used to **import** for the renders.
+* **Shadows**: units with `Shadow = SHADOW_VOLUME` get stencil shadow volumes, built per mesh at run time
+  (engine `W3DVolumetricShadow.cpp`): vertices are welded only when their positions are bit-for-bit equal,
+  triangles are neighbours when they share an edge in opposite directions (at most 3 each), and the silhouette
+  between lit and unlit neighbours (plus the free edges of lit triangles) is extruded away from the sun, for aircraft
+  all the way down to the lowest point of the map. The volume is drawn z-pass without caps, so it is only right when
+  (1) the silhouette is a closed loop and (2) the mesh itself closes the volume from every side the camera can see.
+  Our first models broke both: primitives welded along an edge (3+ triangles on one edge), touching parts with
+  opposite winding and zero-area triangles gave loose extruded quads (the black bar from an aircraft down to its
+  shadow, and missing pieces in the shadow where a quad subtracted), and one-sided or open parts let the camera look
+  into the volume. `shadowfix.py` (called by `w3dwrite.py` for every opaque mesh) drops degenerate triangles, splits the
+  mesh along every edge the engine cannot link cleanly (the split points move 0.0002 units, far below a pixel), checks
+  the result with the engine's own rules for many light directions, and flags a mesh that is really open as two-sided
+  (`W3D_MESH_FLAG_TWO_SIDED`), so its back closes the volume. `shadowcheck.py` runs on every built file (build step
+  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a moving mesh's volume is drawn
+  through a shared buffer of 4096 vertices / 8192 indices and is skipped when bigger). The INI is unchanged. EA's own
+  models have open edges too, but none of the unbalanced silhouettes.
+  **What a new unit must do to pass step 3b**: nothing special, as long as every mesh is written with
+  `w3dwrite.write` (directly or through `rmlib.export_w3d`): the writer repairs each opaque mesh itself (blended and
+  alpha-tested kinds such as `fx` cast no shadow and are left alone; `shadow=False` in a mesh dict skips the repair (the check still applies),
+  only for meshes the INI never shows). A script that writes mesh chunks some other way must run `shadowfix.fix` on
+  them. The check can still fail on size: one moving mesh (a rotor, a turret, or any mesh of an aircraft, which banks
+  and turns) whose worst silhouette needs more than 4096 vertices / 8192 indices (`dynbuf`) gets no shadow at all;
+  split such a mesh into two meshes on the same bone (keep the INI's sub-object names). Run
+  `python shadowcheck.py <out>\Art\W3D` to see the silhouette sizes (`sil`, `vol`) per mesh.
 * **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
   rendering the original through the plugin.
 * **Damage**: `_D` loses two skirt panels and gets a scorched texture; the hulk `_D1` loses more panels,
@@ -404,7 +430,7 @@ change too (`realunits-report.txt` lists them).
 Eight aircraft, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch A way: in metres, fitted to
 the original's fixed bones (`bonecheck.py`: identical for every file), painted with `style.py`. All are at the common
 aircraft scale (`scale.md`: S = 2.80 * (D / 15) ** -0.4, D = the larger of length and span / rotor diameter), so the
-C-17 is now the biggest aircraft and the Spy drone a large one. In-game shots: `stillshots.ps1 -StressUnits
+C-17 is now the biggest aircraft (the Spy drone is the exception: a quarter of its curve, see `scale.md`). In-game shots: `stillshots.ps1 -StressUnits
 <template> -Unit <template> -Label <unit>`; `build.ps1` passes `--ground auto` to `render.py` for `Kind = 'air'`
 entries, so the renders show the bellies.
 
@@ -417,7 +443,7 @@ entries, so the renders show the bellies.
 | `a10` | AmericaJetA10Thunderbolt (`AVWarthog`) | A-10C Thunderbolt II | 2.5 | 6888, 6448, 2172, 496 + 544 |
 | `ac130` | AmericaJetSpectreGunship (`AVSGunship`, gun `AVSGunship_Gun`) | AC-130J Ghostrider | 1.89 | 6924, 6230, 3500; gun 364 |
 | `c17` | AmericaJetCargoPlane (`AVCargoPln`, ramp `AVCargoPln_A2`) | C-17A Globemaster III (no name/cameo) | 1.69 | 6650, 6496, 4238; ramp 160 |
-| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 1.89 | 3796 |
+| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 0.4725 (a quarter of the curve, owner decision) | 3796 |
 
 Notes common to the batch:
 
@@ -537,11 +563,12 @@ Notes common to the batch:
 
 * `AVSpyDrone` (`AmericaVehicleSpyDrone` and the generals' copies; no damaged model). A 91-frame loop in the file
   flies `CHASSIS` round a circle (radius 7.4 units) about the object, turning and banking, and spins `PROPELLER`.
-  Ours keeps the turn and bank values, widens the circle 3 times (radius 22.9) so the much bigger airframe still
-  flies round the object instead of pivoting on its wing, writes the translation for every frame (no jump in the
-  loop), and spins the engine's fan in the intake on `PROPELLER`.
-* S = 1.89 (was 0.62): 27 units long and the full real span, 75 units (EA's Predator-like drone 10 x 13): the Global
-  Hawk really is as big as the AC-130. The effect bones stay EA's, now on the bigger airframe.
+  Ours keeps the turn and bank values, widens the circle 1.5 times (radius 11.1) so the airframe flies round the
+  object instead of pivoting on its wing, writes the translation for every frame (no jump in the loop), and spins the
+  engine's fan in the intake on `PROPELLER`.
+* S = 0.4725, a quarter of the aircraft curve (owner decision, `scale.md`): at the curve's 1.89 it was as big as the
+  AC-130 and looked ridiculous at the drone's low flight height. Now 6.9 units long with an 18.9 unit span (EA's
+  Predator-like drone 10 x 13). The effect bones stay EA's.
 * Renamed, pictures kept (`KeepImages`): its cameo is shared with other buttons.
 
 ## Batch C: the China ground vehicles (style 2)
