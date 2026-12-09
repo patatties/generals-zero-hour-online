@@ -49,8 +49,9 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
             unit's), drawn behind the main one
   buttonView  match: 'x,y,s' EA's button in the portrait's frame: its centre and its size (1 = the same framing);
             default: found automatically
-  grade     match: 0..1, how far the new unit's brightness, contrast and saturation go towards EA's unit (default 0.6)
-  pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 3)
+  grade     match: 0..1, how far the new unit's brightness, contrast and saturation go towards EA's unit (default 0.8)
+  sunEnergy match: the sun's strength (default 6.5; the sky light is 0.45)
+  pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 5)
   erase     match: more of EA's picture to cut out and fill: 'x0,y0,x1,y1[;...]' rectangles in the portrait's frame
             fractions (+y up), for parts of the old unit its model does not cover (a raised gun, a painted shadow)
   buttonFill  v1: the same for the build button, which is smaller and wants the unit bigger (default fill * 1.08)
@@ -79,8 +80,9 @@ samples = int(opts.get("samples", "64"))
 only = opts.get("only")
 orig_dir = opts.get("orig")
 ea_dir = opts.get("ea")
-fit_all = opts.get("fit", "0") in ("1", "only")
-fit_only = opts.get("fit") == "only"      # the fit and its outline pictures only, no renders
+fit_all = opts.get("fit", "0") in ("1", "only", "keys")
+fit_only = opts.get("fit") in ("only", "keys")    # the fit and its outline pictures only, no renders
+fit_none = opts.get("fit") == "keys"              # no search: the outline of the keys as given (and the points, for tools)
 bigs = [b for b in opts.get("bigs", "").split(";") if b]    # EA's texture archives, for the original model's colours
 jobs = json.load(open(jobs_path, encoding="utf-8-sig"))
 
@@ -186,7 +188,7 @@ def import_model(path, team, hide=(), textures=True):
         if o.type != "MESH":
             continue
         name = o.name.upper()
-        if is_fx(name) or o in gone:
+        if is_fx(name) or o in gone or o.display_type in ("WIRE", "BOUNDS") or o.hide_get():   # boxes, hidden meshes
             o.hide_render = True
             continue
         drawn.append(o)
@@ -796,6 +798,7 @@ def outline_png(ea, cams_colors, path, k=4):
         x, y = cam.project(P)
         S = erode(dilate(splat(x, y, w * k, h * k), 2), 2)
         edge = S & ~erode(S, 1)
+        big[S] = big[S] * 0.6 + np.array(col, np.float32) * 0.4
         big[edge] = col
     save_rgb(big, path, "PNG")
 
@@ -951,12 +954,16 @@ def do_match(job, c, kind, P_ea, B_ea):
     if fit_all or "fill" not in c:
         pose(0, 0)
         P0, C0 = surface_points(old_drawn, colours=True)
-        fitted, score = fit_unit(P0, C0, P_ea, base, kind, wide="fill" not in c or fit_only)
+        if fit_none:
+            np.savez_compressed(os.path.join(prev_out, job["texture"] + "_orig_points.npz"), P=P0, C=C0)
+            fitted, score = dict(base), 0.0
+        else:
+            fitted, score = fit_unit(P0, C0, P_ea, base, kind, wide="fill" not in c or fit_only)
         print(f"cameo-fit: {job['texture']} score {score:.3f}: {keys_text(fitted, kind)}", flush=True)
         given, found = [base], [fitted]
         for i, cp in enumerate(c.get("copies") or []):
             ck = dict(base, **{kk.lower(): (float(vv) if kk.lower() != "fit" else vv) for kk, vv in cp.items()})
-            fc, sc2 = fit_unit(P0, C0, P_ea, ck, kind, wide=False)
+            fc, sc2 = (dict(ck), 0.0) if fit_none else fit_unit(P0, C0, P_ea, ck, kind, wide=False)
             print(f"cameo-fit: {job['texture']} copy {i + 1} score {sc2:.3f}: {keys_text(fc, kind)}", flush=True)
             given.append(ck)
             found.append(fc)
@@ -990,11 +997,12 @@ def do_match(job, c, kind, P_ea, B_ea):
     sh = math.radians(float(c.get("sunHeight", 40)))
     so.rotation_euler = (-Vector((math.cos(sa) * math.cos(sh), math.sin(sa) * math.cos(sh), math.sin(sh)))).to_track_quat("-Z", "Y").to_euler()
     sc.collection.objects.link(so)
+    sun.energy = float(c.get("sunEnergy", 6.5))     # EA's paintings: a strong key light, deep shade
     w = bpy.data.worlds.new("light")
     sc.world = w
     w.use_nodes = True
     w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.72, 0.76, 0.82, 1)
-    w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
+    w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.45
 
     # ground units: a shadow catcher under the tracks (its shadow lands on EA's ground)
     catcher = None
@@ -1072,7 +1080,7 @@ def do_match(job, c, kind, P_ea, B_ea):
         for new, old_a in ls:
             oa = box(old_a[:, :, None], f)[:, :, 0]
             old_union = np.maximum(old_union, oa)
-        pad = max(1, int(round(float(c.get("pad", 3)) * w_ / PW)))
+        pad = max(1, int(round(float(c.get("pad", 5)) * w_ / PW)))
         hole = dilate(old_union > 0.25, pad)
         # Erase: more of EA's picture to fill (parts of the old unit its model does not cover: a raised gun, a
         # painted shadow), rectangles 'x0,y0,x1,y1' in the portrait's frame fractions (+y up), ';' between them
@@ -1084,12 +1092,14 @@ def do_match(job, c, kind, P_ea, B_ea):
             hole[max(0, r0):max(0, r1), max(0, c0):max(0, c1)] = True
         ref = bg[erode(old_union > 0.9, 1)]
         out = pull_push(bg, hole)
-        g = float(c.get("grade", 0.6))
+        g = float(c.get("grade", 0.8))
         for new, old_a in ls:
             rgba = box(new, f)
             a = rgba[:, :, 3:4]
             body = (a[:, :, 0] > 0.97) & (lum(rgba[:, :, :3]) > 0.02)
             rgb = np.where(a > 1e-4, rgba[:, :, :3] / np.maximum(a, 1e-4), 0)
+            rgb = np.clip(rgb, 0, 1)
+            rgb = rgb + 0.35 * (rgb * rgb * (3 - 2 * rgb) - rgb)       # the S curve of v1's grade: punchier
             rgb = sharpen(match_tone(rgb, body, ref, g), 0.45)
             out = rgb * a + out * (1 - a)
         if border:

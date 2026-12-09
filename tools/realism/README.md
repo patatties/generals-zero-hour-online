@@ -88,7 +88,8 @@ this is loaded (it all lives in the realism pak).
   another object also uses stops the build with an error. The USA Dozer has no entry: its label `OBJECT:Dozer` and its
   cameo are shared with the China and GLA dozers.
 * **Adding a unit** is one entry in `build.ps1`'s `$allUnits` (with its model script): `RealName = 'HMMWV'` and
-  `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -50 }`. Camera keys (cameo.py): `Kind` ground|air, `Yaw`
+  `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = 24; ... }` (in match mode, the default, the keys describe EA's
+  picture: see "Cameos must look like EA's" below). Camera keys (cameo.py): `Kind` ground|air, `Yaw`
   (0 = its front, 90 = its left side), `Pitch`, `Lens`, `Fit` (height|width: what `Fill` measures; height by default on the ground), `Fill` (the unit's height or width over the frame's, > 1 crops, e.g. a long
   gun), `ButtonFill`, `X`/`Y` (where the unit's middle goes), `Bank`/`Climb` (aircraft), `Sun`, `SunHeight`, `Team`,
   `Hide` (mesh names not drawn, e.g. the HMMWV's upgrade turret: `'TURRETUP01,HOUSECOLOR03'`; as in the game, the
@@ -108,7 +109,66 @@ this is loaded (it all lives in the realism pak).
   each command centre, and the scene hook selects the local one (`WM_APP + 0x5A1`, cmd 6). At 1280 x 720 the first
   build button is at 494,638, the next ones 54 pixels further right.
 * **Trying cameos without baking again**: `build.ps1 -Out <dir> -CameosOnly` takes the models already in
-  `<dir>\out` and redoes names, cameos and packs (about 2 minutes); look at `realunits\cameo-preview`.
+  `<dir>\out` and redoes names, cameos and packs (about 2 minutes); look at `realunits\cameo-preview`. `-Cameos RM_Cameo_X[,..]` renders only those textures
+  (the others keep their last render), `-CameoFit` fits the keys (step 2 below) and stops, `-CameoKeys` only draws
+  the entries' keys over EA's portrait (`_keys.png`) and saves the original's points for quick checks.
+
+### Cameos must look like EA's (the rule)
+
+The owner's rule for every realism unit with a new cameo (all of them, including those already merged): **the
+build-button picture and the selection portrait look the same as EA's original cameo of that unit, the only
+difference being that the vehicle shown is the new unit.** Same painted background, camera angle, crop, the unit's
+size and place in the frame, light direction, colour grading and button bevel; the same number of units (the A-10
+formation, the second Comanche, the MiG flight, the Inferno's battery). No new backdrops, no "nicer" angles.
+
+`cameo.py` does this by default ("match" mode), with EA's own picture as the starting point:
+
+1. **EA's picture**: `realunits.py` finds the images a texture replaces (the unit's `SelectPortrait` and
+   `ButtonImage`), and their texture and coordinates in EA's MappedImage INI; `build.ps1` extracts EA's UI textures
+   (`EnglishZH.big`, `*UserInterface512*`) and the original W3D files into `<Out>\orig`, and `cameo.py` reads EA's
+   unit textures straight from `TexturesZH.big` / `ZH_Generals\Textures.big`. All at build time from the player's
+   own install; nothing of EA's is committed.
+2. **Where the old unit is**: EA's original model is posed with the entry's Cameo keys. In match mode the keys
+   describe **EA's picture**: `Yaw`/`Pitch` (`Bank`/`Climb` for aircraft) = how EA's picture sees the unit, `X`/`Y` =
+   the centre of the original unit's box in EA's portrait (frame fractions from the centre, +y up), `Fill` = its size
+   (`Fit`: `area` = root of width x height by default, or `height` / `width`). Its silhouette is where the old unit was.
+3. **The new unit in its place**: the new model with the same angle, framed so that its box has the same centre and
+   size: same place, same scale in the frame. Rendered on transparent film (a shadow catcher under ground units),
+   lit by a strong key light (`Sun`, `SunHeight`: put it where EA's light comes from), its brightness, contrast and
+   saturation pulled towards EA's unit (`Grade`, default 0.8), sharpened like EA's paintings.
+4. **The old unit out**: its silhouette (grown by `Pad` pixels) is cut out of EA's picture and filled from the
+   picture around it (pull-push fill); `Erase = 'x0,y0,x1,y1;...'` cuts out more (rectangles in the portrait's frame
+   fractions) where the painting differs from EA's in-game model (a raised gun, a laser emitter). Then the new unit
+   goes on top.
+5. **The button**: EA's button is the same painting, zoomed and cropped differently: cameo.py finds that crop by image
+   registration (`cameo: ... button view x,y,s (found, score ...)`; `ButtonView = 'x,y,s'` overrides it) and draws
+   the same units into EA's button; EA's 2-pixel bevel stays.
+6. **More units in EA's picture**: `Copies = @(@{ X = ..; Y = ..; Fill = ..; Yaw = ..; ... }, ...)` (missing keys
+   are the unit's), drawn behind the main one.
+7. **A second model with its own EA picture** (the King Raptor's `SAKingRap` for `avraptorag`, the Combat Chinook,
+   the Assault Troop Crawler, the Superweapon Aurora): `Views = @{ avraptorag = @{ Yaw = ..; ... } }`.
+
+`Match = $false` gives the old look (v1: a generated desert backdrop, the unit framed by `X`/`Y`/`Fill`/`ButtonFill`).
+Without EA's picture or the original model (no Zero Hour install) cameo.py falls back to it too.
+The Battlemaster (T-62A) and the China dozer (forklift) cameos are redone by their own branches with this tool.
+EA's picture ends up in the built pak (it is the cameo's background), as EA's own textures do in every mod.
+
+**How a new unit gets a cameo that matches its original** (T-62A, forklift dozer, ...):
+
+1. In the unit's `$allUnits` entry give `Cameo = @{ Name = 'T62A'; Kind = 'ground'; Yaw = 40; Pitch = 15 }`: a
+   rough guess of EA's angle (`Yaw = 42` front to the left, `-42` to the right; `Pitch` the camera's height), no
+   `X`/`Y`/`Fill`.
+2. Fit: `build.ps1 -Out <dir> -Units <unit> -CameosOnly -CameoFit` (models already built in `<dir>`). It fits the
+   original model to EA's portrait (outline on the picture's edges, inside unlike the ring around it, EA's texture
+   colours where the picture's are; several starts around the guess), prints
+   `cameo-fit: RM_Cameo_X score ..: Yaw = ..; Pitch = ..; X = ..; Y = ..; Fill = ..` and writes
+   `realunits\cameo-preview\RM_Cameo_X_fit.png` (EA's portrait x4, the original model's outline as fitted, green) and
+   `_keys.png` (as the entry's keys put it, red). Look at it; if the outline is off, change the guess and fit again
+   (or adjust the numbers by hand: they are only where the old unit is).
+3. Put the keys into the entry (a build without `X`/`Y`/`Fill` also fits on its own, but fixed keys keep the
+   result stable), add `Copies` for more units in EA's picture and `Erase` for leftovers of the old unit.
+4. `build.ps1 -Out <dir> -Units <unit> -CameosOnly` and compare `realunits\cameo-preview\RM_Cameo_X_portrait2x.png`
+   / `_button2x.png` with `_ea_portrait.png` / `_ea_button.png`. Then the in-game build panel (`cameoshots.ps1`).
 
 ## Files
 
@@ -138,8 +198,8 @@ this is loaded (it all lives in the realism pak).
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
-| `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs |
-| `cameo.py` | renders the cameos (build button and selection portrait) from the new W3D files in Blender |
+| `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs (with the EA images each texture replaces and where they are in EA's UI textures) |
+| `cameo.py` | renders the cameos (build button and selection portrait) in Blender: the new unit in EA's own cameo picture, at the original's angle, place and size (match mode; `--fit` fits the keys), or the v1 desert look (`Match = $false`) |
 | `cameoshots.ps1` | in-game shots of a USA build panel (War Factory, Airfield) with the cameos, and posted mouse moves for the name tooltip |
 | `overview.py` | one grid of the still shots: rows = view, columns = original / new at RTS distance and zoomed (needs Pillow) |
 
