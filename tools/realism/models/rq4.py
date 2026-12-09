@@ -19,13 +19,13 @@ the intake (it spins on the same axis, the bone's axis, which the engine axis is
 Built in metres (origin at the nose tip on the fuselage axis, x forward, y left, z up) and scaled by S game units per
 metre into the CHASSIS bone's own frame (the bone is turned and banked in the model's frame: the original's mesh is
 authored level in that frame, so ours is too, and w3dwrite converts it back).
-    S = 1.89 (the common aircraft scale: 2.80 * (D/15)^-0.4 with D = the 39.9 m span): the airframe is 14.5 m long
-    = 27.4 game units (the Predator-like original: 9.6) and the full real span is 75.4 units (original 12.8), as
-    big as the AC-130 is drawn: the Global Hawk really is that big. The model is centred lengthwise where the
-    original is (nose at x = 13.45, tail at -14.0 in the CHASSIS frame). The engine axis lies on the PROPELLER bone's
-    axis (z = 1.44 in the bone frame), so the fuselage hangs below the bone (its belly at z = -1.75). The effect bones
-    stay where EA put them, now on the bigger airframe: SMOKE01 over the wing root, SMOKE02 over the middle of the
-    nacelle (no longer behind the nozzle), SMOKE03 on the forward fuselage.
+    S = 0.4725, a quarter of the common aircraft scale (2.80 * (D/15)^-0.4 = 1.89 with D = the 39.9 m span): an
+    owner decision (scale.md, exceptions). At 1.89 the Global Hawk was as big as the AC-130 (27.4 units long, 75.4
+    span) and, flying as low as the game's Spy Drone does, it looked ridiculous. Now the airframe is 14.5 m = 6.9 game
+    units long (the Predator-like original: 9.6) with an 18.9 unit span (original 12.8). The model is centred
+    lengthwise where the original is (the airframe's middle at x = -0.23 in the CHASSIS frame). The engine axis lies
+    on the PROPELLER bone's axis (z = 1.44 in the bone frame), so the fuselage hangs just below the bone. The effect
+    bones stay where EA put them.
 """
 import argparse, json, math, os, struct, sys
 
@@ -50,11 +50,12 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = 1.89            # game units per metre (aircraft curve, D = 39.9 m span)
+S = 1.89 / 4        # game units per metre: a quarter of the aircraft curve (D = 39.9 m span), owner decision
 NAC = 1.05          # engine axis above the fuselage axis (metres)
 Z_PROP = 1.44       # the PROPELLER bone's height in the CHASSIS frame (game units)
-X_NOSE = 13.45      # nose tip x in the CHASSIS frame: the airframe's middle at the original's (-0.23)
-ORBIT = 3.0         # the original's circle (radius 7.4 game units) widened this many times about its centre
+X_NOSE = -0.23 + 14.52 * S / 2   # nose tip x in the CHASSIS frame: the airframe's middle at the original's (-0.23)
+ORBIT = 1.5         # the original's circle (radius 7.4 game units) widened this many times about its centre
+                    # (11.1: a bit more than the half span, so the drone flies round instead of pivoting on a wing)
 Z_AX = Z_PROP - NAC * S
 M = Matrix.Translation((X_NOSE, 0.0, Z_AX)) @ Matrix.Scale(S, 4)
 NAME = "AVSPYDRONE"

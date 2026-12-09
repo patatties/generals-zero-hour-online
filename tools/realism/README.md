@@ -135,6 +135,8 @@ this is loaded (it all lives in the realism pak).
 | `dds.py` | DXT1 encoder with a full mip chain (numpy) |
 | `bigtool.py` | BIG archive list, extract and pack |
 | `bonecheck.py` | compares bones of original and new files (name, parent, position, rotation; tolerance 0.001) |
+| `shadowfix.py` | makes every shadow-casting mesh clean for the engine's stencil shadow volumes (run by `w3dwrite.py`; see Shadows) |
+| `shadowcheck.py` | repeats the engine's shadow-volume code on a W3D file and reports meshes that would streak or lose shadow pieces (`build.ps1` step 3b; `python shadowcheck.py <file or dir>`) |
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
@@ -223,6 +225,33 @@ paints from saved bakes, for tuning without baking again.
   the bone table (names, order, parents, transforms) is copied byte for byte from the original and the
   vertex-material/shader flags for team colour and scrolling treads are exactly what the engine expects.
   The OpenSAGE plugin is only used to **import** for the renders.
+* **Shadows**: units with `Shadow = SHADOW_VOLUME` get stencil shadow volumes, built per mesh at run time
+  (engine `W3DVolumetricShadow.cpp`): vertices are welded only when their positions are bit-for-bit equal,
+  triangles are neighbours when they share an edge in opposite directions (at most 3 each), and the silhouette
+  between lit and unlit neighbours (plus the free edges of lit triangles) is extruded away from the sun, for aircraft
+  all the way down to the lowest point of the map. The volume is drawn z-pass without caps, so it is only right when
+  (1) the silhouette is a closed loop and (2) the mesh itself closes the volume from every side the camera can see.
+  Our first models broke both: primitives welded along an edge (3+ triangles on one edge), touching parts with
+  opposite winding and zero-area triangles gave loose extruded quads (the black bar from an aircraft down to its
+  shadow, and missing pieces in the shadow where a quad subtracted), and one-sided or open parts let the camera look
+  into the volume. `shadowfix.py` (called by `w3dwrite.py` for every opaque mesh) drops degenerate triangles, splits the
+  mesh along every edge the engine cannot link cleanly (the split points move 0.0002 units, far below a pixel), checks
+  the result with the engine's own rules for many light directions, and flags a mesh that is really open as two-sided
+  (`W3D_MESH_FLAG_TWO_SIDED`), so its back closes the volume. `shadowcheck.py` runs on every built file (build step
+  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a moving mesh's volume is drawn
+  through a shared buffer of 4096 vertices / 8192 indices and is skipped when bigger). The INI is unchanged. EA's own
+  models have open edges too, but none of the unbalanced silhouettes.
+  **What a new unit must do to pass step 3b**: nothing special, as long as every mesh is written with
+  `w3dwrite.write` (directly or through `rmlib.export_w3d`): the writer repairs each opaque mesh itself (blended and
+  alpha-tested kinds such as `fx` cast no shadow and are left alone; `shadow=False` in a mesh dict skips the repair (the check still applies),
+  only for meshes the INI never shows). A script that writes mesh chunks some other way must run `shadowfix.fix` on
+  them. Size: one moving mesh (a rotor, a turret, or any mesh of a unit that turns, banks or pitches) is drawn
+  through the engine's shared dynamic shadow buffer (4096 vertices / 8192 indices) and gets no shadow at all when its
+  volume is bigger (`dynbuf`; the first Leopard 2 chassis was). `w3dwrite` therefore cuts a mesh whose worst volume
+  is over 6800 indices into parts on the same bone, `<name>`, `<name>_2`, ... (the build log says so; both sides
+  drawn). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
+  (`HideSubObject`, `ShowSubObject`, upgrade parts) must stay small enough not to be cut: check the log line. Run
+  `python shadowcheck.py <out>\Art\W3D` to see the silhouette sizes (`sil`, `vol`) per mesh.
 * **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
   rendering the original through the plugin.
 * **Damage**: `_D` loses two skirt panels and gets a scorched texture; the hulk `_D1` loses more panels,
@@ -404,7 +433,7 @@ change too (`realunits-report.txt` lists them).
 Eight aircraft, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch A way: in metres, fitted to
 the original's fixed bones (`bonecheck.py`: identical for every file), painted with `style.py`. All are at the common
 aircraft scale (`scale.md`: S = 2.80 * (D / 15) ** -0.4, D = the larger of length and span / rotor diameter), so the
-C-17 is now the biggest aircraft and the Spy drone a large one. In-game shots: `stillshots.ps1 -StressUnits
+C-17 is now the biggest aircraft (the Spy drone is the exception: a quarter of its curve, see `scale.md`). In-game shots: `stillshots.ps1 -StressUnits
 <template> -Unit <template> -Label <unit>`; `build.ps1` passes `--ground auto` to `render.py` for `Kind = 'air'`
 entries, so the renders show the bellies.
 
@@ -417,7 +446,7 @@ entries, so the renders show the bellies.
 | `a10` | AmericaJetA10Thunderbolt (`AVWarthog`) | A-10C Thunderbolt II | 2.5 | 6888, 6448, 2172, 496 + 544 |
 | `ac130` | AmericaJetSpectreGunship (`AVSGunship`, gun `AVSGunship_Gun`) | AC-130J Ghostrider | 1.89 | 6924, 6230, 3500; gun 364 |
 | `c17` | AmericaJetCargoPlane (`AVCargoPln`, ramp `AVCargoPln_A2`) | C-17A Globemaster III (no name/cameo) | 1.69 | 6650, 6496, 4238; ramp 160 |
-| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 1.89 | 3796 |
+| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 0.4725 (a quarter of the curve, owner decision) | 3796 |
 
 Notes common to the batch:
 
@@ -537,11 +566,12 @@ Notes common to the batch:
 
 * `AVSpyDrone` (`AmericaVehicleSpyDrone` and the generals' copies; no damaged model). A 91-frame loop in the file
   flies `CHASSIS` round a circle (radius 7.4 units) about the object, turning and banking, and spins `PROPELLER`.
-  Ours keeps the turn and bank values, widens the circle 3 times (radius 22.9) so the much bigger airframe still
-  flies round the object instead of pivoting on its wing, writes the translation for every frame (no jump in the
-  loop), and spins the engine's fan in the intake on `PROPELLER`.
-* S = 1.89 (was 0.62): 27 units long and the full real span, 75 units (EA's Predator-like drone 10 x 13): the Global
-  Hawk really is as big as the AC-130. The effect bones stay EA's, now on the bigger airframe.
+  Ours keeps the turn and bank values, widens the circle 1.5 times (radius 11.1) so the airframe flies round the
+  object instead of pivoting on its wing, writes the translation for every frame (no jump in the loop), and spins the
+  engine's fan in the intake on `PROPELLER`.
+* S = 0.4725, a quarter of the aircraft curve (owner decision, `scale.md`): at the curve's 1.89 it was as big as the
+  AC-130 and looked ridiculous at the drone's low flight height. Now 6.9 units long with an 18.9 unit span (EA's
+  Predator-like drone 10 x 13). The effect bones stay EA's.
 * Renamed, pictures kept (`KeepImages`): its cameo is shared with other buttons.
 
 ## Batch C: the China ground vehicles (style 2)
@@ -782,3 +812,110 @@ Notes common to the batch:
   pushes, lifts rolled back and returns. The exhaust stack beside the cab is 1.7 m tall (where `EXHAUST01` is); `FLAG`
   carries nothing. The stowed excavator arm covers part of the right-side star and number.
 * No real name or cameo: `OBJECT:Dozer` and `SNDozer` are shared with the USA and GLA dozers.
+
+## Batch D: the China aircraft (style 2)
+
+Four units, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch B way: in metres around the
+original's fixed bones (`bonecheck.py`: identical for every file), at the aircraft scale curve
+`2.80 * (D / 15) ** -0.4` (`scale.md`), painted with `style.py`: PLAAF blue-grey with dark blotches (J-10C, Y-20A,
+H-6K) and PLA olive (Z-8). Decals are generic and our own: red stars with a yellow rim and bar, red/yellow stripes,
+serials that cannot be real ones (a letter prefix: `G-2180`, `G-5180`, `G-4091`; the J-10C carries a red nose
+number "105"), no unit insignia. Team colour is on the fin tops, wingtips and spine panels. The build writes the
+animations the INI asks for itself (w3dwrite writes none): keys computed by the scripts, channels on EA's pivots.
+In-game shots: `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
+
+| unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
+|---|---|---|---|---|
+| `mig` | ChinaJetMIG (`NVMig`; Nuke general `NVMigN`) | J-10C Vigorous Dragon | 2.67 | 5044, 4980, 3642, 196 + 64 + 162; Nuke 5044, 4980 |
+| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Z-8 | 2.36 | 6564, 6424, crashed hull 2910, flying rotor 784; gattling 1452, 1392; speaker 1216, 1076; bunker 376, 364 |
+| `y20` | ChinaJetCargoPlane (`NVCargoPln`) | (keeps "Cargo Plane"; Y-20A Kunpeng) | 1.77 | 6548, 6454, 4292, ramp 184 |
+| `h6k` | ChinaJetCarpetBomber (`NVCBomber`) | (no name or cameo; H-6K) | 2.00 | 6094, 5778, 4226 (bay door: the Y-20's ramp) |
+
+The generals' copies (`Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`) use the same files, so they change too
+(`realunits-report.txt` lists them). Only the J-10C and the Z-8 have a name and a cameo (`RM_Cameo_J10C`,
+`RM_Cameo_Z8`); the cargo plane's label `OBJECT:CargoPlane` is shared with the USA and GLA ones and the bomber is
+`IGNORED_IN_GUI`.
+
+Notes common to the batch:
+
+* **Animations and states** (W3DModelDraw): every ConditionState starts as a copy of the DefaultConditionState
+  (`ANIMS_COPIED_FROM_DEFAULT_STATE`), so a state without an Animation line plays the default state's animation,
+  bound by pivot index. That is how the Y-20's falling hulk and the Z-8's RUBBLE SPECIAL_DAMAGED wreck still play
+  their default loops (checked in game: the crashing Z-8 keeps its rotor on the hub), and why the healthy H-6K plays
+  nothing (its default state has no animation).
+* **Effect bones that the rules keep in place**: where an INI effect is bound to a bone that our airframe does not
+  reach and nothing animates, it stays at EA's position: the healthy H-6K's engine trails and contrails (see below).
+* **Shared file**: `NVCargoPln_A2` (the Y-20's ramp) is also the H-6K's bomb-bay door; the y20 entry builds it.
+* **Scale**: the curve makes the Z-8 and the H-6K much smaller than EA's (EA's Helix rotor 91 units, ours 44.6;
+  EA's bomber span 130, ours 67); the J-10C is longer than EA's MiG.
+* **Cameos**: the J-10C entry uses `Fill = 0.85; X = -0.07` (the long nose clear of the frame's right edge), the Z-8
+  entry `Hide = 'BOMBWING'` (the stub wings show only with the napalm upgrade). The Z-8's olive reads a bright
+  yellow-green at 60x48.
+
+### What the MiG is made of (J-10C Vigorous Dragon)
+
+* `NVMig` (base, `Boss_`, `Infa_`, `Tank_`, `CINE_`, `ChinaJetMIGNapalmStriker`) and the Nuke general's `NVMigN`:
+  `WINGTIP01/02` (contrails), sub-objects `BURNERFX01/02` (afterburner, hidden until `JETAFTERBURNER`),
+  `ENGINE01/02` (lens flare, exhaust), `SMOKE01/02` (damage smoke), `WEAPONA01-04` (napalm missiles), `HOUSECOLOR01`.
+  No animation. `_D`: REALLYDAMAGED and RUBBLE; `_D1`: the hulk `ChinaJetMIGHulk` (`SMOKE01-03`); `_D2`-`_D4` (the fin,
+  the right ventral fin, the right canard): debris of `OCL_MIGDeathInitial` / `OCL_MIGDeathHitGround`. `NVMig_D1B` is
+  commented out in the INI.
+* S = 2.67 (D = 16.9 m): 45.1 x 26.0 units (EA's MiG 33.0 x 23.2), scaled about the nozzle exit on the `BURNERFX`
+  bones. EA's MiG has in effect one engine position (`BURNERFX01/02` y +-0.74), so both flames hang inside the
+  J-10C's single nozzle, as on the F-35. The contrail bones sit on the delta's trailing edge 0.5 m inboard of the
+  tips; `WEAPONA01-04` are four missiles on twin rails under one inner pylon per side.
+* Nuke general's J-10C: the same airframe in its own darker paint (`RM_J10CN`), same cameo.
+* A little chunkier than real (thicker wings and fin, bigger canards).
+
+### What the Helix is made of (Z-8)
+
+* `NVHelix` (`W3DOverlordAircraftDraw`; base, `Boss_`, `Infa_`, `Nuke_`, `Tank_`): default and MOVING
+  `NVHELIX.NVHELIX` LOOP, `SMOKE01/02` exhaust; REALLYDAMAGED and RUBBLE `NVHELIX_D` with `NVHELIX_D.NVHELIX_D`;
+  RUBBLE SPECIAL_DAMAGED (the wreck burning for about a second) `NVHELIX_D` with the default loop copied in (see
+  above). `Muzzle03` / `TurretFX03`: the nose minigun. Sub-object `BombWing` hidden until
+  `Upgrade_HelixNapalmBomb` (stub wings, bombs from `WEAPONA01/02`). `_D2`: the crashed hull `HelixRubbleHull` (bone
+  `HULL`); `_PROP`: the flying rotor `HelixBlades` (its own loop). Add-ons (separate objects on `CHASSISBONE`):
+  `_G`/`_GD` chin turret with twin six-barrel gattlings (`TURRET01`, `TURRETEL`, `BARREL01/02` spun by our
+  `NVHELIX_G`), `_S`/`_SD` loudspeaker outriggers with blinking red beacons (`REDLIGHT05/06`), `_B`/`_BD` armoured
+  compartments with firing slits on both cabin sides (`BUNKER01`).
+* EA's Helix is coaxial (`PROPELLER01` lower hub, `PROPELLER02` upper). Our `NVHELIX` / `NVHELIX_D` (16 frames) carry
+  `PROPELLER01` down onto the Z-8's mast and turn it about the mast (one turn per 16 frames, clockwise from above),
+  and carry `PROPELLER02` to the tail-rotor hub, turned sideways, spinning twice per loop. A tool that plays no
+  animation (render.py, cameo.py) shows the hub 9.6 units above the mast and the tail rotor flat above it: the
+  renders and the overview look that way; in the game they sit right (checked: main rotor on the hub, tail rotor on
+  the fin, also when damaged and falling).
+* S = 2.36 (D = 23.0 m with the rotors turning; rotor 18.9 m): 54 units overall, rotor 44.6 (EA's ~73 / 91). The
+  guns are far forward on EA's bones (minigun x 27.1, gattling turret x 25.7): the cockpit section is stretched 1.24
+  times (nose 8.3 m ahead of the rotor, real 7.4 m).
+* The rotor debris `HelixBlades` is labelled `OBJECT:Comanche` and the hulk `OBJECT:ComancheHull` (shared with the
+  USA helicopters): both labels stay.
+
+### What the Cargo plane is made of (Y-20A Kunpeng)
+
+* `NVCargoPln` (ChinaJetCargoPlane, `Infa_`, `Nuke_`, `Tank_`; paradrops, cluster mines, EMP pulse, reinforcement-pad
+  drops): `NVCargoPln.NVCargoPln` LOOP; `_D` in DAMAGED / REALLYDAMAGED (MANUAL frame 0); `_D1` in RUBBLE (plays the
+  default loop by pivot index). A second draw module always draws `NVCargoPln_A2`, the ramp (`DOOR01`, hinge x -20.6):
+  MANUAL frame 0 closed, ONCE on `DOOR_1_OPENING`, ONCE_BACKWARDS on `DOOR_1_CLOSING`. `_D2`-`_D6` are used by nothing.
+* Our `NVCARGOPLN` / `_D` (31 frames): `PROPELLER01-04` carry the four D-30KP-2 fan faces (spinner and fan disc,
+  turning) and are moved from EA's propeller places to our fans, so the black engine trails start in the nacelles;
+  `WINGTIP01/02` go to our wingtips (+-39.8, EA's +-55), `SMOKE01/03/04` onto our wing and skin; nav lights blink by
+  visibility channels with EA's timing (wingtip strobe frames 0-2, beacons dark 15-17). `NVCARGOPLN_A2`: the ramp
+  swings 45 degrees down (EA's 70).
+* S = 1.77 (D = 47.0 m): 84 x 79.7 units (EA's 96 x 110). The ramp hinge is at its real station; the ramp is a little
+  narrower than the real one (+-1.65 m) so it also fits under the H-6K as its bay door.
+* The name stays "Cargo Plane"; no cameo (no button or portrait).
+
+### What the Carpet bomber is made of (H-6K)
+
+* `NVCBomber` (ChinaJetCarpetBomber, the carpet-bomb power of China and the Nuke general; `IGNORED_IN_GUI`): no
+  animation; `_D` (DAMAGED / REALLYDAMAGED) with `NVCBomber_D.NVCBomber_D` MANUAL frame 0 (EA's file has none: ours);
+  `_D1` in RUBBLE (our hulk with the outer wings gone). A second draw module draws `NVCargoPln_A2` (the Y-20's ramp)
+  as the bomb-bay door; our bay fairing (`DOOR01`/`DOOR02`) sits just inside it, black where the panel opens. The
+  bombs leave from `WEAPONA01` over the bay. `_D2`-`_D4` are used by nothing.
+* S = 2.00 (D = 34.8 m): span +-33 (EA's +-65), radome tip x +13.4, tail -56.2 (EA's +52.6 / -68.6). A Tu-16
+  airframe with the H-6K's solid radome, the enlarged D-30KP-2 intakes, no gun turrets, six underwing pylons with
+  cruise missiles, main-gear pods behind the wing.
+* The healthy bomber plays no animation, so its engine trails (`ENGINE01-04`, y +-20.7 / +-40) and contrails
+  (`WINGTIP01/02`, y +-65) start at EA's positions, outside our airframe: not fixable inside the bone rules (checked
+  in game, accepted). Our `NVCBOMBER_D` carries them into the two nozzles and to the wingtips in the damaged states,
+  and `SMOKE01` onto the right wing.
