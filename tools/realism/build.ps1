@@ -140,10 +140,10 @@ $allUnits = [ordered]@{
         RealName = 'Type 96B'
         Images  = @('SNBattlemaster')   # the Tank general's Battlemaster Training and paradrop buttons show it too
         Templates = @('CINE_ChinaTankBattleMaster')   # the cinematic Battlemaster (CINE_BttlMstr model) shares the name and images
-        Cameo   = @{ Name = 'Type96B'; Kind = 'ground'; Yaw = 42 }   # gun to the left, as EA's Battlemaster; NVBtMstrNG gets RM_Cameo_Type96BNG
+        Cameo   = @{ Name = 'Type96B'; Kind = 'ground'; Yaw = 42; Pitch = 30; Fill = 0.95 }   # gun to the left, seen from high, as EA's Battlemaster; NVBtMstrNG gets RM_Cameo_Type96BNG
         Extract = @('art\w3d\nvbtmstr')
         Models  = @('nvbtmstr', 'nvbtmstr_d', 'nvbtmstr_d1', 'nvbtmstr_d2', 'nvbtmstr_d3', 'nvbtmstrng', 'nvbtmstrng_d')
-        Renders = [ordered]@{ battlemaster = @('nvbtmstr', 'nvbtmstrng'); battlemaster_damaged = @('nvbtmstr_d', 'nvbtmstr_d1') }
+        Renders = [ordered]@{ battlemaster = @('nvbtmstr', 'nvbtmstrng'); battlemaster_damaged = @('nvbtmstr_d', 'nvbtmstr_d1', 'nvbtmstrng_d') }
     }
     overlord = @{       # ZTZ-99A, on the Overlord, with its three add-ons (gattling, propaganda tower, bunker on FIREPOINT01)
         Script  = 'models\overlord.py'
@@ -161,7 +161,8 @@ $allUnits = [ordered]@{
     emperor = @{        # ZTZ-99A command tank, on the Tank general's Emperor (built-in speaker; it wears the Overlord's gattling add-on)
         Script  = 'models\emperor.py'
         RealName = 'Type 99A Command'
-        Cameo   = @{ Name = 'Type99ACmd'; Kind = 'ground'; Yaw = 42 }   # guns to the left, as EA's Emperor
+        # guns to the left, low and nearly side-on as EA's Emperor; fit on the width so the tall mast doesn't shrink the tank
+        Cameo   = @{ Name = 'Type99ACmd'; Kind = 'ground'; Yaw = 55; Pitch = 8; Fit = 'width'; Fill = 0.98; Y = -0.14 }
         Extract = @('art\w3d\nvovrlrdt')
         Models  = @('nvovrlrdt', 'nvovrlrdt_d', 'nvovrlrdt_d1')
         Renders = [ordered]@{ emperor = @('nvovrlrdt'); emperor_damaged = @('nvovrlrdt_d', 'nvovrlrdt_d1') }
@@ -187,7 +188,7 @@ $allUnits = [ordered]@{
     inferno = @{        # PLZ-05 155 mm SPH, on the Inferno cannon
         Script  = 'models\inferno.py'
         RealName = 'PLZ-05'
-        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 42 }     # gun to the left, as EA's Inferno cannon
+        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 60; Pitch = 12; Fit = 'width'; Fill = 1.06; X = 0.06 }   # gun to the left, side-on, the long gun to the frame's edge, as EA's Inferno cannon
         Extract = @('art\w3d\nvinferno')
         Models  = @('nvinferno', 'nvinferno_d', 'nvinferno_d1', 'nvinferno_d2', 'nvinferno_d3')
         Renders = [ordered]@{ inferno = @('nvinferno'); inferno_damaged = @('nvinferno_d', 'nvinferno_d1') }
@@ -196,17 +197,17 @@ $allUnits = [ordered]@{
         Script  = 'models\nukecannon.py'
         RealName = '2S7 Pion'
         Images  = @('SNNukeCannon')   # the Nuke Cannon science button shows it too
-        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = 42; Hide = 'TURRET01' }  # travel look (the INI default hides TURRET01)
+        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = 34; Pitch = 20; Fit = 'width'; Fill = 0.88; X = 0.08; Y = -0.03; Hide = 'TURRET01,TURRETEL,BARREL01,HOUSECOLOR06,HOUSECOLOR08' }  # travel look (the INI default hides TURRET01 and the meshes on its child bones)
         Extract = @('art\w3d\nvnukecn')
         # the NG files (Nuke general) are unused; nvnukecn_b is the Strategy Center's artillery shell (stays EA's)
         Models  = @('nvnukecn', 'nvnukecn_d', 'nvnukecn_d1', 'nvnukecn_d2', 'nvnukecn_d3', 'nvnukecn_d4')
-        Renders = [ordered]@{ nukecannon = @('nvnukecn'); nukecannon_damaged = @('nvnukecn_d', 'nvnukecn_d1') }
+        Renders = [ordered]@{ nukecannon = @('nvnukecn'); nukecannon_damaged = @('nvnukecn_d', 'nvnukecn_d1'); nukecannon_debris = @('nvnukecn_d2', 'nvnukecn_d3', 'nvnukecn_d4') }
     }
     troopcrawler = @{   # ZBL-08 8x8, on the Troop crawler; NVTClrI = the Infantry general's Assault troop crawler
         Script  = 'models\troopcrawler.py'
         RealName = 'ZBL-08'
         Labels  = @{ 'OBJECT:AssaultTroopTransport' = 'ZBL-08 Assault'; 'CONTROLBAR:Infa_ConstructChinaVehicleTroopCrawler' = 'ZBL-08 Assault' }   # the Infantry general's Assault troop crawler
-        Cameo   = @{ Name = 'Zbl08'; Kind = 'ground'; Yaw = 42; Models = @{ nvtclri = 'Zbl08Assault' } }   # front to the left, as EA's
+        Cameo   = @{ Name = 'Zbl08'; Kind = 'ground'; Yaw = 42; Pitch = 28; Fit = 'width'; Fill = 0.95; Models = @{ nvtclri = 'Zbl08Assault' } }   # front to the left, seen from high, the whole hull, as EA's
         Extract = @('art\w3d\nvtcrawler', 'art\w3d\nvtclri')
         # _d2-_d5 (tyres) are also the Listening outpost's debris
         Models  = @('nvtcrawler', 'nvtcrawler_d', 'nvtcrawler_d1', 'nvtcrawler_d2', 'nvtcrawler_d3', 'nvtcrawler_d4', 'nvtcrawler_d5',
@@ -226,7 +227,7 @@ $allUnits = [ordered]@{
     ecm = @{            # ZBD-04 electronic warfare variant, on the ECM tank
         Script  = 'models\ecm.py'
         RealName = 'ZBD-04 EW'
-        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = -30 }  # front towards the viewer, a bit to the right, as EA's
+        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = -28; Pitch = 32; Fill = 0.95 }  # front towards the viewer, a bit to the right, seen from above, as EA's
         Extract = @('art\w3d\nvbanshee')
         Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
         Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1') }
@@ -237,7 +238,7 @@ $allUnits = [ordered]@{
         # the name stays 'Supply Truck' everywhere (OBJECT:SupplyTruck is shared with the GLA supply trucks, like the dozers'
         # label); its own cameo SNSupplyTruck is replaced
         Labels  = @{ 'OBJECT:SupplyTruck' = $null; 'CONTROLBAR:ConstructChinaVehicleSupplyTruck' = $null }
-        Cameo   = @{ Name = 'Sx2190'; Kind = 'ground'; Yaw = 42 }    # cab to the left, with cargo, as EA's
+        Cameo   = @{ Name = 'Sx2190'; Kind = 'ground'; Yaw = 42; Pitch = 26; Fit = 'width'; Fill = 0.84; X = 0.10 }   # cab to the left, seen from high, with cargo, as EA's
         Extract = @('art\w3d\nvssupplytk')
         Models  = @('nvssupplytk', 'nvssupplytk_d', 'nvssupplytk_d1', 'nvssupplytk_d2', 'nvssupplytk_d3', 'nvssupplytk_d4', 'nvssupplytk_d5')
         Renders = [ordered]@{ supplytruck = @('nvssupplytk'); supplytruck_damaged = @('nvssupplytk_d', 'nvssupplytk_d1') }
