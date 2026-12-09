@@ -7,7 +7,8 @@
 extra label -> text), "cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional)}}.
 
 Reads EA's INI (Object, CommandButton, Science) from INIZH.big, never copies it. A unit's object templates are those
-that draw with one of its models (first Model of the object, ObjectReskin included) plus any listed. From them:
+that draw with one of its models (first Model of the object, ObjectReskin included; not KindOf IGNORED_IN_GUI objects
+such as the Avenger's separate laser turret, whose name and images never show) plus any listed. From them:
 
 * names: every label that names such a unit: the object's DisplayName, the TextLabel of a command button that builds
   it (UNIT_BUILD, DOZER_CONSTRUCT) and the DisplayName of the science a PURCHASE_SCIENCE button for it buys. Not the
@@ -74,6 +75,8 @@ def parse_objects(texts):
                 mm = re.match(key + r"\s*=\s*(\S+)", s, re.I)
                 if mm and field not in cur:
                     cur[field] = mm.group(1)
+            if re.match(r"KindOf\s*=.*\bIGNORED_IN_GUI\b", s, re.I):
+                cur["hidden"] = True    # never shown in the GUI (the Avenger's separate laser turret object)
     # reskins take what they don't set from the object they reskin
     for t, o in objs.items():
         base, seen = o.get("reskinOf"), set()
@@ -138,7 +141,8 @@ def main(units_json, ini_big, out_dir):
         key, real = u["key"], u["realName"]
         models = [m.lower() for m in u["models"]]
         cam = dict(u.get("cameo") or {})
-        temps = sorted(t for t, o in objs.items() if (o.get("model") or "").lower() in models and (o.get("display") or o.get("button")))
+        temps = sorted(t for t, o in objs.items() if (o.get("model") or "").lower() in models and (o.get("display") or o.get("button"))
+                       and not o.get("hidden"))
         temps += [t for t in (u.get("templates") or []) if t not in temps]
         missing = [t for t in temps if t not in objs]
         if missing:

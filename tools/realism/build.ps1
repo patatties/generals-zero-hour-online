@@ -82,7 +82,7 @@ $allUnits = [ordered]@{
         Script  = 'models\hmmwv.py'
         RealName = 'HMMWV M1151'
         Templates = @('CINE_Humvee')   # the cinematic Humvee (CVHUMVEE model) shares the name label
-        Cameo   = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -42 }
+        Cameo   = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = 30; Hide = 'TURRETUP01,HOUSECOLOR03' }   # front to the left, as EA's Humvee; no TOW turret (an upgrade)
         Extract = @('art\w3d\avhummer')
         Models  = @('avhummer', 'avhummer_d', 'avhummer_d1', 'avhummer_d2', 'avhummer_d3')
         Renders = [ordered]@{ hmmwv = @('avhummer'); hmmwv_damaged = @('avhummer_d', 'avhummer_d1') }
@@ -90,7 +90,7 @@ $allUnits = [ordered]@{
     m997 = @{    # M997 HMMWV ambulance, on the Ambulance
         Script  = 'models\m997.py'
         RealName = 'M997 Ambulance'
-        Cameo   = @{ Name = 'M997'; Kind = 'ground'; Yaw = -42 }
+        Cameo   = @{ Name = 'M997'; Kind = 'ground'; Yaw = 42 }      # front to the left, as EA's Ambulance
         Extract = @('art\w3d\avambulance')
         Models  = @('avambulance', 'avambulance_d', 'avambulance_d1', 'avambulance_d2', 'avambulance_d3')
         Renders = [ordered]@{ m997 = @('avambulance'); m997_damaged = @('avambulance_d', 'avambulance_d1') }
@@ -106,7 +106,7 @@ $allUnits = [ordered]@{
     mshorad = @{ # M-SHORAD Stryker, on the Avenger
         Script  = 'models\mshorad.py'
         RealName = 'M-SHORAD Stryker'
-        Cameo   = @{ Name = 'Mshorad'; Kind = 'ground'; Yaw = -42 }
+        Cameo   = @{ Name = 'Mshorad'; Kind = 'ground'; Yaw = 42 }   # front to the left, as EA's Avenger
         Extract = @('art\w3d\avavnger')
         Models  = @('avavnger', 'avavnger_d', 'avavnger_d1', 'avavnger_g', 'avavnger_gd')
         Renders = [ordered]@{ mshorad = @('avavnger', 'avavnger_g'); mshorad_damaged = @('avavnger_d', 'avavnger_d1') }
@@ -114,7 +114,7 @@ $allUnits = [ordered]@{
     leonidas = @{ # Stryker with the Leonidas HPM, on the Microwave tank
         Script  = 'models\leonidas.py'
         RealName = 'Stryker Leonidas HPM'
-        Cameo   = @{ Name = 'Leonidas'; Kind = 'ground'; Yaw = -42 }
+        Cameo   = @{ Name = 'Leonidas'; Kind = 'ground'; Yaw = 42 }  # front to the left, as EA's Microwave tank
         Extract = @('art\w3d\avthundrblt')
         Models  = @('avthundrblt', 'avthundrblt_d', 'avthundrblt_d1', 'avthundrblt_d2', 'avthundrblt_d3', 'avthundrblt_d4')
         Renders = [ordered]@{ leonidas = @('avthundrblt'); leonidas_damaged = @('avthundrblt_d', 'avthundrblt_d1') }
