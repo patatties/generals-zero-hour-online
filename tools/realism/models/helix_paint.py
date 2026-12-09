@@ -161,24 +161,26 @@ def detail(c: Canvas):
     # ---- bomb wing: star and bars on the tops, NO STEP, red bands on the canisters
     wg = c.cov & (c.obj == OBJ_WING)
     wtop = wg & (c.paint == BODY) & c.top(0.6)
+    wax, way = g["wa"][0], abs(g["wa"][1])
     for s in (1, -1):
-        e = wtop & (s * y > 2.4) & (s * y < 4.6)
-        star_bars(c, s * (y - s * 3.55), x + 5.45, 0.30, e)
+        e = wtop & (s * y > 1.35) & (s * y < way + 0.2)
+        star_bars(c, s * (y - s * (1.2 + way) / 2), x - (wax - 0.05), 0.20, e)
     can = wg & (c.paint == TARP)
-    style.stripe(c, can & (np.abs(xr - (-6.9 + 0.55)) < 0.10), style.RED)
-    style.stripe(c, can & (np.abs(xr - (-6.9 - 0.55)) < 0.06), style.YELLOW)
+    style.stripe(c, can & (np.abs(xr - (wax + 0.55)) < 0.10), style.RED)
+    style.stripe(c, can & (np.abs(xr - (wax - 0.55)) < 0.06), style.YELLOW)
 
     # ---- bunker: plate seams, bolt rows, a small star
     bk = body & (c.obj == OBJ_BK)
     bkx = g["bk"][0]
-    c.seam(_nearest(x, [bkx + 0.68, bkx - 0.68]), bk & c.side(0.7), w=0.012)
+    c.seam(_nearest(x, [bkx + 0.52, bkx - 0.52]), bk & c.side(0.7), w=0.012)
     for zz in (2.62, 1.55):
         c.bolts(_periodic(x, 0.24), z - zz, bk & c.side(0.7) & (np.abs(z - zz) < 0.03), r=0.018)
-    style.small_star(c, u_side - np.where(y > 0, -(bkx + 1.9), bkx + 1.9), z - 1.92, 0.16, bk & c.side(0.7),
+    style.small_star(c, u_side - np.where(y > 0, -(bkx + 1.32), bkx + 1.32), z - 1.92, 0.16, bk & c.side(0.7),
                      colour=style.RED, ring=style.YELLOW)
     # ---- speakers: grille lines on the amplifier boxes
     spk = body & (c.obj == OBJ_SPK)
-    c.seam(_periodic(z, 0.08), spk & c.side(0.7) & (z > 1.12) & (z < 1.40) & (ay > 3.8), w=0.008, k=0.6)
+    c.seam(_periodic(z, 0.08), spk & (c.nx < -0.7) & (z > 0.82) & (z < 1.18) & (ay > W + 0.06) & (ay < W + 0.54),
+           w=0.008, k=0.6)
     # ---- gattling: housing seams
     gat = body & np.isin(c.obj, [OBJ_T01, OBJ_TEL, OBJ_BARREL])
     c.fill(gat & (c.edge > 0.3), "dark", 0.3)
