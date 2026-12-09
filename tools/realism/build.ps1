@@ -20,6 +20,7 @@ param(
     [int]$Samples = 48,
     [string]$SteamDir = '',
     [switch]$Render,
+    [switch]$CameosOnly,    # keep the models in -Out (out\Art\W3D, out\Art\Textures) and redo only names, cameos and packs
     [switch]$IfChanged,     # release-full.ps1: only build when the scripts changed since the last build in -Out
     [switch]$SourceHash     # print the hash of the scripts the build depends on and stop (pack.ps1)
 )
@@ -45,7 +46,11 @@ $addon = Join-Path $tools 'OpenSAGE.BlenderPlugin'
 $python = Join-Path $tools 'python\python.exe'
 foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not found (Blender 4.2 LTS and Python 3.12 under GeneralsBuild\tools)" } }
 
-# The units. Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
+# The units. RealName: the unit's real name (realunits.py finds every label that names it: object DisplayName, build
+# button, science; the description stays). Cameo: how cameo.py renders its build button and selection portrait from
+# the new model (Name: texture RM_Cameo_<Name>; Kind ground|air, Yaw, Pitch, Lens, Fill, X, Y, Bank, Climb, Sun, Team:
+# see cameo.py). Optional: Templates (more object templates than those drawing with Models), Labels (@{ label = text
+# or $null }). Script: blender -b --python <script> -- --orig <dir> --out <dir> --size N --samples N, writing
 # <out>\Art\W3D\<models>.w3d and <out>\Art\Textures\RM_*.dds. Extract: name parts of EA's models in W3D.big / W3DZH.big (bones
 # only). Models: every file that must keep the original's bones. Renders: <name> = models, one render.py run each.
 $allUnits = [ordered]@{
@@ -54,18 +59,24 @@ $allUnits = [ordered]@{
         Extract = @('art\w3d\avpaladin')
         Models  = @('avpaladin', 'avpaladin_d', 'avpaladin_d1', 'avpaladin_d2', 'avpaladin_d3')
         Renders = [ordered]@{ abrams = @('avpaladin'); abrams_damaged = @('avpaladin_d', 'avpaladin_d1') }
+        RealName = 'M1A2 Abrams'
+        Cameo   = @{ Name = 'Abrams'; Kind = 'ground'; Yaw = -42 }
     }
     leopard2 = @{   # Leopard 2A6, on the Crusader
         Script  = 'models\leopard2.py'
         Extract = @('art\w3d\avleopard')
         Models  = @('avleopard', 'avleopard_d', 'avleopard_d1', 'avleopard_d2', 'avleopard_d3')
         Renders = [ordered]@{ leopard2 = @('avleopard'); leopard2_damaged = @('avleopard_d', 'avleopard_d1') }
+        RealName = 'Leopard 2A6'
+        Cameo   = @{ Name = 'Leopard2'; Kind = 'ground'; Yaw = 42 }   # gun to the left, as EA's Crusader
     }
     f16 = @{
         Script  = 'models\f16.py'
         Extract = @('art\w3d\avaurora')
         Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')
         Renders = [ordered]@{ f16 = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw') }
+        RealName = 'F-16C Fighting Falcon'
+        Cameo   = @{ Name = 'F16'; Kind = 'air'; Pitch = 9; Bank = 40 }     # AVAuroraSW (Superweapon general) gets RM_Cameo_F16SW
     }
     hmmwv = @{   # HMMWV M1151 (with the TOW upgrade parts), on the Humvee
         Script  = 'models\hmmwv.py'
@@ -126,7 +137,9 @@ if (-not $SteamDir) {
 New-Item -ItemType Directory -Force $Out | Out-Null
 $orig = Join-Path $Out 'orig'
 $gen = Join-Path $Out 'out'
-if (Test-Path $gen) { Remove-Item -Recurse -Force $gen }
+if ($CameosOnly) {
+    if (-not (Test-Path (Join-Path $gen 'Art\W3D'))) { throw "-CameosOnly: no models in $gen (build them first)" }
+} elseif (Test-Path $gen) { Remove-Item -Recurse -Force $gen }
 
 function Invoke-Blender([string[]]$a, [string]$log) {
     # Cycles bakes on the CPU, below normal priority: the GPU and the desktop stay free
@@ -137,7 +150,7 @@ function Invoke-Blender([string[]]$a, [string]$log) {
 }
 
 $origW3d = Join-Path $orig 'Art\W3D'
-foreach ($u in $Units) {
+foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
     $unit = $allUnits[$u]
     # 1. the original models, only for their bones (never packed, never committed)
     # (Generals' W3D.big, then Zero Hour's W3DZH.big, which the game prefers: the SupW_ Aurora is only there)
@@ -159,12 +172,35 @@ foreach ($u in $Units) {
     if ($LASTEXITCODE) { throw "${u}: bone check failed" }
 }
 
-# 4. packs: RealismMod.big (plain installs) and zh-content-realism.pak (one-file exe), with every unit built
+# 4. real names and cameos (Real-units only, like the models): realunits.py reads EA's INI (Object, CommandButton,
+# Science in INIZH.big) for the labels and images of each unit and writes Data\ZHO\RealUnitNames.txt (engine:
+# GameText.cpp), the MappedImage INI and the render jobs; cameo.py renders RM_Cameo_*.tga from the new models.
+$ru = Join-Path $Out 'realunits'
+if (Test-Path $ru) { Remove-Item -Recurse -Force $ru }
+New-Item -ItemType Directory -Force $ru | Out-Null
+$unitJson = Join-Path $ru 'units.json'
+$table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
+    $e = $allUnits[$_]
+    $cam = [ordered]@{}
+    if ($e.Cameo) { foreach ($k in $e.Cameo.Keys) { $cam[$k.Substring(0, 1).ToLowerInvariant() + $k.Substring(1)] = $e.Cameo[$k] } }
+    [ordered]@{ key = $_; models = @($e.Models); realName = $e.RealName; templates = @($e.Templates | Where-Object { $_ })
+        labels = $(if ($e.Labels) { $e.Labels } else { @{} }); cameo = $cam }
+})
+[IO.File]::WriteAllText($unitJson, (ConvertTo-Json -InputObject $table -Depth 6), (New-Object Text.UTF8Encoding $false))
+& $python -I (Join-Path $here 'realunits.py') $unitJson (Join-Path $SteamDir 'INIZH.big') $ru
+if ($LASTEXITCODE) { throw 'realunits.py failed' }
+Invoke-Blender @('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'cameo.py')`"", '--', "`"$addon`"",
+    "`"$(Join-Path $ru 'cameo-jobs.json')`"", "`"$(Join-Path $gen 'Art\W3D')`"", "`"$(Join-Path $gen 'Art\Textures')`"", "`"$ru`"",
+    '--samples', 64) (Join-Path $Out 'cameo.log')
+
+# 5. packs: RealismMod.big (plain installs) and zh-content-realism.pak (one-file exe), with every unit built
 $pakSrc = Join-Path $Out 'pak'
 if (Test-Path $pakSrc) { Remove-Item -Recurse -Force $pakSrc }
 New-Item -ItemType Directory -Force (Join-Path $pakSrc 'Art\W3D'), (Join-Path $pakSrc 'Art\Textures') | Out-Null
 Copy-Item (Join-Path $gen 'Art\W3D\*.w3d') (Join-Path $pakSrc 'Art\W3D')
 Copy-Item (Join-Path $gen 'Art\Textures\*.dds') (Join-Path $pakSrc 'Art\Textures')
+Copy-Item (Join-Path $ru 'Art\Textures\*.tga') (Join-Path $pakSrc 'Art\Textures')
+Copy-Item (Join-Path $ru 'Data') $pakSrc -Recurse
 & $python -I (Join-Path $here 'bigtool.py') pack (Join-Path $Out 'RealismMod.big') $pakSrc
 if ($LASTEXITCODE) { throw 'packing RealismMod.big failed' }
 
@@ -185,9 +221,9 @@ $lines = Get-ChildItem $pakSrc -Recurse -File | Sort-Object FullName | ForEach-O
 if ($LASTEXITCODE) { throw 'zhopack failed' }
 "built $(Join-Path $Out 'RealismMod.big') and $(Join-Path $Out 'zh-content-realism.pak') ($($Units -join ', '))"
 # only a build of every unit counts as the release's (pack.ps1 / -IfChanged compare it)
-if ($Units.Count -eq $allUnits.Count) { Set-Content $stamp $srcHash } else { Remove-Item $stamp -ErrorAction SilentlyContinue }
+if ($Units.Count -eq $allUnits.Count -and -not $CameosOnly) { Set-Content $stamp $srcHash } else { Remove-Item $stamp -ErrorAction SilentlyContinue }
 
-# 5. renders of the exported files, read back with the W3D importer
+# 6. renders of the exported files, read back with the W3D importer
 if ($Render) {
     $rd = Join-Path $Out 'renders'
     New-Item -ItemType Directory -Force $rd | Out-Null

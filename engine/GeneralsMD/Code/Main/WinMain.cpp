@@ -301,6 +301,8 @@ static const char *messageToString(unsigned int message)
 	* cmd 2: camera yaw in degrees. cmd 3: camera pitch in degrees. cmd 4: camera zoom in 1/100 (100 = default).
 	* cmd 5: centre the camera on the arg-th object of the template named by ZHO_SCENE_UNIT (default
 	* AmericaTankCrusader; object order); returns 100000 + its facing in 1/10 degrees, or 0 if there is none.
+	* cmd 6: as 5, but only the local player's objects, and the object is also selected (its build buttons show:
+	* tools/realism/cameoshots.ps1 with ZHO_AUTOSKIRMISH_PLAYER); returns 1, or 0 if there is none.
 	* Single player and replays only; returns 0 when not done. WndProc only passes it on with -background, so a
 	* game started normally never takes it. */
 //=============================================================================
@@ -326,6 +328,7 @@ static LRESULT zhoTestSceneControl(int cmd, int arg)
 			TheTacticalView->setZoom(arg / 100.0f);
 			return 1;
 		case 5:
+		case 6:
 		{
 			char unit[128] = "";
 			if (!GetEnvironmentVariableA("ZHO_SCENE_UNIT", unit, sizeof(unit)) || !unit[0])
@@ -333,10 +336,22 @@ static LRESULT zhoTestSceneControl(int cmd, int arg)
 			int n = 0;
 			for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
 			{
-				if (obj->getTemplate()->getName().compareNoCase(unit) != 0 || n++ != arg)
+				if (obj->getTemplate()->getName().compareNoCase(unit) != 0)
+					continue;
+				if (cmd == 6 && obj->getControllingPlayer() != ThePlayerList->getLocalPlayer())
+					continue;
+				if (n++ != arg)
 					continue;
 				Coord3D pos = *obj->getPosition();
 				TheTacticalView->lookAt(&pos);
+				if (cmd == 6)
+				{
+					if (!TheInGameUI || !obj->getDrawable())
+						return 0;
+					TheInGameUI->deselectAllDrawables();
+					TheInGameUI->selectDrawable(obj->getDrawable());
+					return 1;
+				}
 				return 100000 + (LRESULT)floorf(obj->getOrientation() * 1800.0f / PI + 0.5f);
 			}
 			return 0;

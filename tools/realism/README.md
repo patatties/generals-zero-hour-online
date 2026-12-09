@@ -49,9 +49,50 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `RealismMod.big` | a normal Zero Hour install: put it in the game folder, start with `-realUnits` |
 | `zh-content-realism.pak` | the one-file `generals.exe`: `mod\pack.ps1` puts it next to the exe |
 | `renders\<unit>_*.png` | turntable renders of the exported files (`-Render`) |
+| `realunits\` | names, image INI and cameos: `Data\ZHO\RealUnitNames.txt`, `Data\INI\MappedImages\HandCreated\RM_Cameos.ini`, `Art\Textures\RM_Cameo_*.tga`, `cameo-preview\*.png`, `realunits-report.txt` |
 | `out\build-report.txt`, `out\preview\abrams.blend` | triangle counts; the scene, for inspection (the Abrams) |
 | `out\build-report-leopard2.txt`, `out\preview-leopard2\` | the same for the Leopard 2 |
 | `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |
+
+## Real names and cameos
+
+With Real-units on, each realism unit also shows its **real name** (build-button tooltip, selected unit, the general's
+promotion button: `OBJECT:Paladin` -> "M1A2 Abrams") and a **new cameo** rendered from the new model (build button,
+selection portrait, promotion button). The descriptions stay the original's: the units work the same. Off, nothing of
+this is loaded (it all lives in the realism pak).
+
+* **Names**: the pak carries `Data\ZHO\RealUnitNames.txt` (`LABEL = text`, UTF-8). The engine (`GameText.cpp`,
+  `applyRealUnitNames`, only when `zhoRealUnits()`) replaces the text of those labels after loading the string table,
+  for every language (real names are the same everywhere). Labels keep their hotkey: "&Paladin" becomes
+  "M1A2 Abrams (&P)" (or the `&` goes before the same letter if the new name has it). `game.log`:
+  `real units: N names ...`.
+* **Cameos**: the pak carries `Data\INI\MappedImages\HandCreated\RM_Cameos.ini`, which defines EA's images again
+  (`SAPaladin`, `SAPaladin_L`, ...) on `Art\Textures\RM_Cameo_<name>.tga`. The game loads it after EA's
+  `TextureSize_512` files and a mapped image read twice takes the last values, so no engine change is needed. Each
+  texture is 512 x 256 (portrait 240 x 192 at 0,0, button 120 x 96 at 256,0) but declared as 256 x 128, so the
+  coordinates and sizes are the originals' (120 x 96, 60 x 48) at twice the detail.
+* **Sync**: only display data changes. Strings and mapped images are not in the INI CRC (`GameEngine.cpp`: the CRC
+  covers Object, Weapon, Science, ... INI text, read before any label is translated; MappedImages and CommandButtons
+  are loaded without it), and no Object/CommandButton/Science INI is touched.
+* **Which labels and images**: `realunits.py` reads Object, CommandButton and Science INI from `INIZH.big`: the unit's
+  templates are the objects drawing with its models (here also the Laser, Superweapon, Boss and Air Force generals'
+  versions; the Laser general's own Crusader uses `AVLaserTnk` and is left alone), their DisplayName, SelectPortrait
+  and ButtonImage, the TextLabel and ButtonImage of every button that builds them, and the science a promotion button
+  buys. A label or image that another object also uses stops the build with an error.
+* **Adding a unit** is one entry in `build.ps1`'s `$allUnits` (with its model script): `RealName = 'HMMWV'` and
+  `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -50 }`. Camera keys (cameo.py): `Kind` ground|air, `Yaw`
+  (0 = its front, 90 = its left side), `Pitch`, `Lens`, `Fill` (unit width over frame width, > 1 crops, e.g. a long
+  gun), `ButtonFill`, `X`/`Y` (where the unit's middle goes), `Bank`/`Climb` (aircraft), `Sun`, `SunHeight`, `Team`.
+  Optional `Templates` (more templates) and `Labels` (`@{ 'OBJECT:X' = 'text' }`, `$null` keeps one). A model other
+  than the first that has its own image (the Superweapon Aurora's `AVAuroraSW`) gets its own texture
+  (`RM_Cameo_F16SW`).
+* **In-game check**: `cameoshots.ps1 -Pak <pak> -Out <dir> -Exe <generals.exe> [-Building AmericaAirfield]
+  [-Hover 494,638] [-RealUnits 0]` plays a background skirmish where the local player is a USA side that sits still
+  (engine test switch `ZHO_AUTOSKIRMISH_PLAYER`, `-background` only), the stress spawn puts the building in front of
+  each command centre, and the scene hook selects the local one (`WM_APP + 0x5A1`, cmd 6). At 1280 x 720 the first
+  build button is at 494,638, the next ones 54 pixels further right.
+* **Trying cameos without baking again**: `build.ps1 -Out <dir> -CameosOnly` takes the models already in
+  `<dir>\out` and redoes names, cameos and packs (about 2 minutes); look at `realunits\cameo-preview`.
 
 ## Files
 
@@ -72,6 +113,9 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
+| `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs |
+| `cameo.py` | renders the cameos (build button and selection portrait) from the new W3D files in Blender |
+| `cameoshots.ps1` | in-game shots of a USA build panel (War Factory, Airfield) with the cameos, and posted mouse moves for the name tooltip |
 | `overview.py` | one grid of the still shots: rows = view, columns = original / new at RTS distance and zoomed (needs Pillow) |
 
 ## What the Crusader is made of (findings; the Leopard 2 and, before it, the Abrams)

@@ -2169,11 +2169,22 @@ Bool StartAutoSkirmish()
 	observer.setColor(-1);
 	observer.setStartPos(-1);
 	observer.setTeamNumber(-1);
+	// ZHO -background test only (tools/realism/cameoshots.ps1): ZHO_AUTOSKIRMISH_PLAYER=<player template, e.g.
+	// FactionAmerica> makes the local player a side that sits still instead of an observer, so a script can select
+	// its buildings and photograph their build buttons. Never read in a normal game.
+	const char *sideEnv = TheGlobalData->m_background ? getenv("ZHO_AUTOSKIRMISH_PLAYER") : nullptr;
+	const Int sideNum = (sideEnv && *sideEnv && ThePlayerTemplateStore) ? ThePlayerTemplateStore->getTemplateNumByName(sideEnv) : -1;
+	if (sideNum >= 0)
+	{
+		observer.setPlayerTemplate(sideNum);
+		observer.setColor(0);
+	}
 	TheSkirmishGameInfo->setSlot(0, observer);
 
 	Int numAI = TheGlobalData->m_autoSkirmishAI;
-	if (numAI > (Int)md->m_numPlayers)
-		numAI = md->m_numPlayers;
+	const Int aiSlots = (Int)md->m_numPlayers - (sideNum >= 0 ? 1 : 0);
+	if (numAI > aiSlots)
+		numAI = aiSlots;
 	for (Int i = 1; i <= numAI; ++i)
 	{
 		GameSlot ai;
