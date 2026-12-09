@@ -53,6 +53,7 @@ G_AIM9_L, G_AIM9_R, G_AIM120_L, G_AIM120_R = 10, 11, 12, 13
 G_MK84_3, G_MK84_7, G_MK84_4, G_MK84_6, G_SNIPER, G_HTS = 14, 15, 16, 17, 19, 20
 G_PYLON_L, G_PYLON_R = 31, 32
 G_HC_TIP_L, G_HC_TIP_R, G_HC_FIN, G_HC_STAB_L, G_HC_STAB_R = 40, 41, 42, 43, 44
+HC_TIP_Y, HC_FIN_Z, HC_STAB_Y = 3.30, 1.55, 1.85    # where the team-colour tips start (style 2)
 STORES = {}         # group -> (nose station, length, kind): the paint needs them
 
 
@@ -224,7 +225,7 @@ def wings(b):
     for s_, g in ((1, G_WING_L), (-1, G_WING_R)):
         b.group = g
         secs = []
-        for y in (1.20, 2.4, 3.6, 4.0):
+        for y in (1.20, 2.4, HC_TIP_Y):
             c = WING_TE - wing_le(y)
             secs.append((wing_le(y), c, min(0.16, 0.04 * c), (0, s_ * y, 0.05), (0, 0, 1)))
         surface(b, secs)
@@ -232,20 +233,21 @@ def wings(b):
 
 
 def wingtips_hc(b):
-    """Team colour: outer wing panels (with the launcher rail roots), the fin cap and the stabiliser tips."""
+    """Team colour (style 2: big, as the originals): outer wing panels (with the launcher rail roots), the top of the
+    fin, the outer stabilisers."""
     for s_, g in ((1, G_HC_TIP_L), (-1, G_HC_TIP_R)):
         b.group = g
         secs = []
-        for y in (4.0, 4.72):
+        for y in (HC_TIP_Y, 4.0, 4.72):
             c = WING_TE - wing_le(y)
             secs.append((wing_le(y), c, 0.04 * c, (0, s_ * y, 0.05), (0, 0, 1)))
         surface(b, secs)
     b.group = G_HC_FIN
-    surface(b, [fin_sec(2.15), fin_sec(2.62)])
+    surface(b, [fin_sec(HC_FIN_Z), fin_sec(2.15), fin_sec(2.62)])
     b.box((st(fin_le(2.62) + 0.6), 0, 2.66), (1.0, 0.09, 0.07))         # fin-tip antenna fairing
     for s_, g in ((1, G_HC_STAB_L), (-1, G_HC_STAB_R)):
         b.group = g
-        surface(b, [stab_sec(s_, 2.25), stab_sec(s_, 2.79)])
+        surface(b, [stab_sec(s_, HC_STAB_Y), stab_sec(s_, 2.25), stab_sec(s_, 2.79)])
     b.group = 0
 
 
@@ -269,10 +271,10 @@ def stab_sec(s_, y):
 
 def tail(b):
     b.group = G_FIN
-    surface(b, [fin_sec(0.40), fin_sec(1.2), fin_sec(2.15)])
+    surface(b, [fin_sec(0.40), fin_sec(1.2), fin_sec(HC_FIN_Z)])
     for s_, g in ((1, G_STAB_L), (-1, G_STAB_R)):
         b.group = g
-        surface(b, [stab_sec(s_, 0.75), stab_sec(s_, 1.6), stab_sec(s_, 2.25)])
+        surface(b, [stab_sec(s_, 0.75), stab_sec(s_, 1.6), stab_sec(s_, HC_STAB_Y)])
     # ventral fins, canted out 15 degrees
     b.group = G_VENTRAL
     for s_ in (1, -1):

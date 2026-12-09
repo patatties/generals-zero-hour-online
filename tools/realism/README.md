@@ -92,10 +92,11 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
   stretched; the hull is 32 units (Abrams on the Paladin 38). Wedge armour on the turret front, EMES 15 and PERI R17,
   two banks of smoke dischargers, bustle bins and rear box, 7 road wheels, heavy front skirts and scalloped rear
   panels. Paint: Bronzegruen / Lederbraun / Teerschwarz blotches from 3D noise in model space (so they run across
-  parts), through the Abrams' light and tone curve; a generic Bundeswehr cross and an armour tactical sign, no
-  unit insignia. Team colour as the Abrams had it: skirt boards `HOUSECOLOR02`, turret boards `03`, tarp `04`,
-  gun band `05` (no camouflage on them). `_D` drops skirt panels 12 and 23 (the boards stay on panels that are
-  kept), the hulk 11, 12, 20, 22, 23.
+  parts); style 2: a light green base with big soft brown and a few black blotches, a generic Bundeswehr cross on the
+  hull rear and an armour tactical sign, and (a USA unit here) the USA emblem on the turret sides. Team colour (style
+  2): a stripe along the whole skirt `HOUSECOLOR02` (each board in its panel's face group, so `_D` drops the boards
+  with the panels), a band along the turret sides and bustle bins plus a roof stripe `03`, tarp `04`, the last
+  0.95 m of the gun `05` (as EA's Crusader). `_D` drops skirt panels 12 and 23, the hulk 11, 12, 20, 22, 23.
 * **Triangles** (Leopard): `avleopard` 6452, `avleopard_d` 6296, `avleopard_d1` 4328, `avleopard_d2` 1116,
   `avleopard_d3` 500.
 * **Treads**: meshes named `TREADS*` with a `LINEAR_OFFSET` texture mapper (vertex-material attribute
@@ -122,9 +123,10 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 * **Trophy**: four radar panels (front cheek sides, rear bustle corners) and a launcher on each turret side, and a
   third launcher on a braced mast at the fixed `LASER` bone (its own mesh `LASER` on that bone, as the original's
   laser emitter), so the beam leaves from a launcher.
-* **Team colour**: `HOUSECOLOR03` (chassis) = the skirt boards, `HOUSECOLOR01` and `HOUSECOLOR01B` (on the
-  turret's `HOUSECOLOR01` bone) = the turret markings and the bustle tarp, bedrolls and CROWS panel, `HOUSECOLOR02`
-  (barrel) = the band on the thermal sleeve.
+* **Team colour** (style 2): `HOUSECOLOR03` (chassis) = a stripe along the whole skirt (boards in the panels' face
+  groups: `_D` drops them with panels 13 and 21), `HOUSECOLOR01` (turret) = a band along the top of both turret sides
+  and a stripe across the roof, `HOUSECOLOR01B` = the bustle tarp, bedrolls and CROWS panel, `HOUSECOLOR02` (barrel)
+  = the last 0.95 m of the gun. The USA emblem sits on the turret sides under the band.
 * **Triangles**: `avpaladin` 6284, `avpaladin_d` 6256, `avpaladin_d1` 3928, `avpaladin_d2` 1804, `avpaladin_d3` 456.
 * **In-game shots**: `stillshots.ps1 -StressUnits AmericaTankPaladin -Unit AmericaTankPaladin -Label abrams`.
 
@@ -145,6 +147,36 @@ hatch rims, straps, wheel bolt circles, grille slats, bumper codes, the coalitio
 patches from 3D value noise; dust towards the ground; chipped edges; a tone curve onto the originals' value
 range and a gradient map through their three tones. `python models\abrams_paint.py <out>\preview\bake.npz <dir>`
 paints from saved bakes, for tuning without baking again.
+
+## Style 2: the shared style (`models\style.py`)
+
+Peter's verdict on the first tanks next to the original Paladins: the originals are more comic-like, lighter, and
+their team colours are much clearer. For every unit: "clearly recognisable as the real vehicle, but also clearly over
+the top, comic-like, and in line with the normal Generals units", "with clearly many decals and colour stripes, like
+the original Generals designs; not too much, it must look vanilla". `models\style.py` is that style in one place
+(numpy only; it imports just the generic helpers of `abrams_paint`, so any unit can use it). Its docstring is the
+manual; in short:
+
+* **Values**: measured on `avpaladin.dds` through the model's UVs and face normals: tops median 0.90 luminance,
+  sides 0.39 (Crusader 0.75 / 0.58, Aurora about 0.77 everywhere). The style tone-matches top faces and vertical
+  faces **separately** (`TOP_Q`, `SIDE_Q`, per scheme), so tops are cream and sides dark; little grime (`GRIME`),
+  little dust, no chipping, bold panel lines (`LINE_SCALE`) and bolts, black outlines at sharp island edges.
+* **Schemes** (`SCHEMES`): `us_tan`, `nato_green/brown/black`, `pla_green/sand/brown`, `gla_sand/rust`,
+  `air_grey/air_dark`; `style.scheme()` adds one. A scheme sets the hue; the luminance comes from the targets.
+* **Use**: `c = style.Canvas(maps, geo)` (the old canvas with bolder lines and a colour decal layer), the unit's own
+  `detail(c)`, then `return style.compose(c, variant, layers=[("us_tan", None)])`. Camouflage = weighted layers
+  (`style.camo_weights`); a unit's own paint classes go in `extra=fn(c, col, shade)`.
+* **Decals**: `emblem` (the USA star-in-shield, our own design: a dark shield with a light rim and bar, a white star),
+  `text` (unit numbers, bumper codes; 3 x 5 block font A-Z 0-9), `chevron`, `arrow`, `no_step`, `hazard`, `small_star`,
+  `tactical`, `vent`, `stripe`. Density as the originals: one big emblem per side, one or two codes or chevrons per
+  face, a few stencils.
+* **House colour** is geometry (meshes `HOUSECOLOR*`): big solid areas in the originals' places: a stripe along
+  the whole skirt or body side, a band along the turret or cab side, the whole muzzle end of the gun (EA's Crusader:
+  the last 0.9 m), a roof stripe; aircraft: fin top, outer wing panels, stabiliser tips. `style.hc_board` and
+  `style.hc_band` build them with an `rmlib.Builder`; the HOUSECOLOR texture (`variant='hc'`) is light and flat, so
+  the multiplied team colour reads saturated.
+* The Abrams, Leopard 2 and F-16 use it (`paint()` in their paint modules; style 1 is kept as `paint_v1`). The
+  Leopard keeps a Bundeswehr cross on the hull rear but carries the USA emblem and team colours (a USA unit).
 
 ## Notes
 
@@ -182,8 +214,10 @@ paints from saved bakes, for tuning without baking again.
   It also has a `WEAPONA01` box mesh and an oriented `PICKBOX` (no collision flags) in its HLOD; the engine uses
   neither (selection goes by the INI geometry), so the F-16 leaves them out, like the Abrams.
 * **Team colour**: one mesh `HOUSECOLOR01` with `Housecolor.tga` (tail stripes, wing patches, nose). The F-16's
-  `HOUSECOLOR01` mesh (on that bone) is real geometry, not a decal: the outer wing panels with the launcher rail roots,
-  the fin cap with its antenna fairing and the stabiliser tips. No coplanar overlays, so nothing flickers.
+  `HOUSECOLOR01` mesh (on that bone) is real geometry, not a decal: the outer wing panels from 3.3 m out with the
+  launcher rail roots, the top of the fin from 1.55 m with its antenna fairing, and the stabilisers from 1.85 m out
+  (style 2: about twice the area of before). No coplanar overlays, so nothing flickers. The USA emblem sits under the
+  cockpit.
 
 ### The F-16C
 

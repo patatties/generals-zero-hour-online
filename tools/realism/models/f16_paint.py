@@ -32,6 +32,8 @@ RAMP_LIGHT = np.array([(0.07, 0.075, 0.085), (0.25, 0.265, 0.285), (0.46, 0.49, 
 RAMP_DARK = np.array([(0.045, 0.050, 0.055), (0.16, 0.17, 0.19), (0.31, 0.33, 0.36), (0.44, 0.47, 0.50),
                       (0.60, 0.63, 0.66), (0.76, 0.78, 0.80)], np.float32)
 TARGET_Q = np.array([0.24, 0.42, 0.61, 0.76, 0.87], np.float32)
+TAIL_Z = (1.08, 0.86, 0.70)     # tail code and serial baselines (style 2: below the team-colour fin top)
+WING_INS = 2.55                  # star-and-bar on the wings: distance from the centre line
 
 
 def _ramp(v, table):
@@ -55,7 +57,7 @@ def _star(u, v, R):
     ox, oy = R, 0.0
     ix, iy = ri * math.cos(sec / 2), ri * math.sin(sec / 2)
     cross = (ix - ox) * (py - oy) - (iy - oy) * (px - ox)
-    return (cross <= 0) | (r < ri * 0.95)
+    return (cross >= 0) | (r < ri * 0.95)
 
 
 def insignia(c, u, v, R, where):
@@ -149,15 +151,15 @@ def detail(c, variant):
         where = fins_side & (sy == sgn)
         uu = -x * sgn        # reads left to right on both sides: aft on the left side, forward on the right
         p0 = lambda a, b: a if sgn > 0 else -b   # text running from station a to b
-        c.fill(where & _text(uu, z, "SW", p0(11.70, 12.30), 1.30, 0.42), "ink", 1.0)
-        c.fill(where & _text(uu, z, "AF91", p0(11.30, 11.65), 1.03, 0.11), "ink", 1.0)
-        c.fill(where & _text(uu, z, "388", p0(11.33, 11.60), 0.86, 0.11), "ink", 1.0)
+        c.fill(where & _text(uu, z, "SW", p0(11.55, 12.15), TAIL_Z[0], 0.36), "ink", 1.0)
+        c.fill(where & _text(uu, z, "AF91", p0(11.20, 11.55), TAIL_Z[1], 0.11), "ink", 1.0)
+        c.fill(where & _text(uu, z, "388", p0(11.23, 11.50), TAIL_Z[2], 0.11), "ink", 1.0)
         # national insignia on the intake sides
         ins = fuse & (np.abs(c.ny) > 0.6) & (sy == sgn) & (z < -0.5)
         insignia(c, uu - 6.6 * sgn, z + 0.88, 0.17, ins)
     # upper left wing, lower right wing
-    insignia(c, -(ay - 3.0) * 1.0, (x + 9.9), 0.30, (wing | hcw) & (y > 0) & (c.nz > 0.5))
-    insignia(c, (ay - 3.0), (x + 9.9), 0.30, (wing | hcw) & (y < 0) & (c.nz < -0.5))
+    insignia(c, -(ay - WING_INS) * 1.0, (x + 9.9), 0.28, (wing | hcw) & (y > 0) & (c.nz > 0.5))
+    insignia(c, (ay - WING_INS), (x + 9.9), 0.28, (wing | hcw) & (y < 0) & (c.nz < -0.5))
     # stencils: "NO STEP" style blocks are below texel size; the boarding ladder hatch outline instead
     c.rect(s, z, 3.9, 0.30, 0.18, 0.10, fuse & (y > 0) & side, w=0.010, k=0.5)
 
@@ -291,6 +293,107 @@ def paint(maps, geo, variant="new"):
     col = np.where(cov[..., None], col, _ramp(np.full(cov.shape, 0.6, np.float32), RAMP_LIGHT))
     return np.clip(col, 0, 1), c
 
+
+
+# ------------------------------------------------------------------------------------------- style 2
+paint_v1 = paint
+EMBLEM = (5.05, -0.02, 0.24)    # faction emblem on the fuselage sides under the cockpit: station, z, half height
+
+
+def detail2(c):
+    """Style 2 additions: the USA emblem under the cockpit, NO STEP stencils and walkway arrows on the wing roots, a
+    rescue arrow at the canopy, hazard stripes on the intake lip sides."""
+    import style
+    s_ = -c.x
+    y, z = c.y, c.z
+    ay = np.abs(y)
+    body = c.cov & (c.paint == BODY)
+    fuse = body & (c.obj == OBJ_FUSE)
+    wing = body & (c.obj == OBJ_WINGS) & np.isin(c.group, [0, 1, 2])
+    es, ez, er = EMBLEM
+    side = fuse & (np.abs(c.ny) > 0.55)
+    style.emblem(c, (s_ - es) * np.sign(y), z - ez, er, side & (np.abs(s_ - es) < er))
+    top = wing & (c.nz > 0.5)
+    for sg in (1, -1):
+        on = top & (np.sign(y) == sg)
+        # NO STEP reads along the span, near the trailing edge; an arrow towards the walkway
+        style.no_step(c, (ay - 1.55), -(s_ - 10.35), 0.0, 0.0, 0.085, on & (s_ > 10.1) & (s_ < 10.8))
+        style.arrow(c, ay - 1.45, -(s_ - 9.2), 0.40, on & (np.abs(ay - 1.45) < 0.15) & (np.abs(s_ - 9.2) < 0.25),
+                    colour=style.BLACK_INK)
+    # rescue arrow (yellow) on the fuselage side pointing at the canopy
+    style.arrow(c, (s_ - 3.9) * np.sign(y), z - 0.30, 0.30, side & (np.abs(s_ - 3.9) < 0.20) & (np.abs(z - 0.30) < 0.18),
+                colour=style.YELLOW)
+
+
+def paint(maps, geo, variant="new"):
+    """Style 2 (models/style.py): light cool grey with the darker grey spine and strakes; variant as paint_v1
+    (new, damaged, hulk, sw, sw_damaged, hc, hc_damaged)."""
+    import style
+    c = style.Canvas(maps, geo)
+    c.soot = np.zeros_like(c.dark)
+    detail(c, variant)
+    detail2(c)
+    sw = variant.startswith("sw")
+    s = -c.x
+    # exhaust soot on the rear fuselage and the gun soot, as painted shading
+    rear = np.clip((s - 13.0) / 1.2, 0, 1) * (c.obj == OBJ_FUSE)
+    c.dark = np.maximum(c.dark, 0.35 * rear + 0.5 * c.soot)
+    cd = camo(c) * (c.obj != OBJ_HC)
+    body = c.cov & (c.paint == BODY)
+    visible = body & (c.obj != OBJ_STORES)
+
+    def extra(c, col, shade):
+        sh = np.clip(shade, 0, 1.6)[..., None]
+        col = np.where((c.radome > 0)[..., None], col * np.array([0.97, 0.98, 1.0], np.float32), col)
+        for g, (nose, length, kind) in geo.get("stores", {}).items():
+            m = c.cov & (c.obj == OBJ_STORES) & (c.group == int(g)) & (c.paint == BODY)
+            if not m.any():
+                continue
+            u = (s - nose) / length
+            if kind == "mk84":
+                thermo = sw and int(g) in (16, 17)
+                base = np.array((0.36, 0.33, 0.23) if thermo else (0.30, 0.31, 0.22), np.float32)
+                band = (np.abs(u - 0.13) < 0.03) | (np.abs(u - 0.33) < 0.025)
+                if thermo:
+                    band |= (np.abs(u - 0.52) < 0.05) | (np.abs(u - 0.62) < 0.05)
+                sc_ = base * (0.30 + 0.95 * sh)
+                sc_ = np.where(band[..., None], np.array((0.90, 0.72, 0.12), np.float32) * (0.4 + 0.8 * sh), sc_)
+            elif kind in ("aim9", "aim120"):
+                sc_ = np.array((0.86, 0.86, 0.84), np.float32) * (0.35 + 0.85 * sh)
+                band = (np.abs(u - 0.20) < 0.015) | (np.abs(u - 0.26) < 0.015)
+                sc_ = np.where(band[..., None], np.array((0.85, 0.65, 0.12), np.float32) * (0.4 + 0.8 * sh), sc_)
+            else:
+                sc_ = np.array((0.40, 0.42, 0.45), np.float32) * (0.30 + 0.90 * sh)
+            col = np.where(m[..., None], sc_, col)
+        noz = c.cov & (c.paint == METAL) & (s > 14.1) & (np.hypot(c.y, c.z - geo["nozzle_z"]) > 0.45)
+        ang = np.arctan2(c.z - geo["nozzle_z"], c.y)
+        pet = np.abs(((ang / (2 * math.pi) * 16) % 1.0) - 0.5) > 0.42
+        heat = np.clip((s - 14.15) / 0.8, 0, 1)[..., None]
+        tint = np.array((0.45, 0.35, 0.22), np.float32) * (1 - heat) + np.array((0.26, 0.28, 0.38), np.float32) * heat
+        ncol = np.where(pet[..., None], tint * (0.35 + 0.9 * sh) * 0.4, tint * (0.35 + 0.9 * sh))
+        col = np.where(noz[..., None], ncol, col)
+        gl = c.cov & (c.paint == GLASS)
+        # smoky gold glass, dark, with one bold comic glint across the front of the bubble
+        gcol = np.array((0.22, 0.19, 0.10), np.float32) * (0.40 + 0.70 * sh)
+        glint = (np.abs(s - 4.35 + 0.35 * c.y) < 0.10) & (c.nz > 0.35)
+        gcol = np.where(glint[..., None], np.array((0.80, 0.78, 0.66), np.float32), gcol)
+        seat = (np.hypot((s - 5.25) / 0.22, c.y / 0.17) < 1) | (np.hypot((s - 4.95) / 0.13, c.y / 0.12) < 1)
+        gcol = np.where((seat & (c.nz > 0.3))[..., None], gcol * 0.40, gcol)
+        frame = (np.abs(s - 6.25) < 0.06) | (c.z < 0.66)
+        gcol = np.where(frame[..., None], np.array((0.08, 0.08, 0.09), np.float32) * (0.5 + 0.6 * sh), gcol)
+        col = np.where(gl[..., None], gcol, col)
+        li = c.cov & (c.paint == LIGHT)
+        lcol = np.where((c.y > 0)[..., None], np.array((0.80, 0.12, 0.08), np.float32),
+                        np.array((0.15, 0.70, 0.20), np.float32))
+        col = np.where(li[..., None], lcol * (0.6 + 0.4 * np.clip(sh, 0, 1)), col)
+        sl = c.slime[..., None]
+        return col * (1 - 0.6 * sl) + np.array((0.62, 0.78, 0.52), np.float32) * 0.6 * sl
+
+    layers = [("air_grey", 1 - cd), ("air_dark", cd)]
+    return style.compose(c, variant if not sw else variant.replace("sw_", "").replace("sw", "new"),
+                         layers=layers, body_paints=(BODY,), visible=visible, extra=extra,
+                         other={METAL: (0.34, 0.33, 0.32), GRILLE: (0.30, 0.30, 0.30)},
+                         ink_rgb=(0.10, 0.11, 0.12))
 
 if __name__ == "__main__":
     # python f16_paint.py <bake.npz> <outdir> [variants]: paints from saved bakes (for tuning, needs Pillow)

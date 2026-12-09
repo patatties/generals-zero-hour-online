@@ -135,8 +135,8 @@ scheme("us_tan", [(0.10, 0.09, 0.06), (0.22, 0.20, 0.13), (0.33, 0.31, 0.21), (0
                   (0.74, 0.70, 0.55), (0.93, 0.89, 0.74), (0.98, 0.96, 0.86)])
 # NATO three-tone, light (so it sits with the tan units at RTS distance): one ramp per tone
 _green_q = (np.array([0.40, 0.60, 0.72, 0.80, 0.85]), np.array([0.10, 0.18, 0.29, 0.42, 0.56]))
-scheme("nato_green", [(0.10, 0.12, 0.08), (0.20, 0.24, 0.15), (0.32, 0.37, 0.24), (0.47, 0.53, 0.36),
-                      (0.62, 0.67, 0.50), (0.80, 0.83, 0.69), (0.90, 0.92, 0.82)], *_green_q)
+scheme("nato_green", [(0.10, 0.11, 0.08), (0.20, 0.22, 0.15), (0.31, 0.34, 0.24), (0.44, 0.47, 0.35),
+                      (0.58, 0.60, 0.48), (0.74, 0.75, 0.64), (0.86, 0.86, 0.78)], *_green_q)
 scheme("nato_brown", [(0.12, 0.09, 0.06), (0.25, 0.18, 0.12), (0.38, 0.28, 0.19), (0.50, 0.39, 0.29),
                       (0.60, 0.51, 0.40), (0.70, 0.63, 0.53), (0.78, 0.72, 0.63)], *(q * 0.80 for q in _green_q))
 scheme("nato_black", [(0.08, 0.08, 0.08), (0.14, 0.14, 0.13), (0.22, 0.22, 0.21), (0.31, 0.31, 0.29),
@@ -231,7 +231,9 @@ def text_width(s, h):
 
 def text(c, u, v, s, u0, v0, h, where, colour=BLACK_INK, align="left"):
     """Unit numbers, bumper codes, serials. align 'left' / 'center' (u0 = centre) / 'right' (u0 = right edge).
-    Readable sizes at 2048: h >= 0.10 m on a tank; bumper codes ~0.10-0.12 m, big side numbers 0.25-0.35 m."""
+    Readable sizes at 2048: h >= 0.10 m on a tank; bumper codes ~0.10-0.12 m, big side numbers 0.25-0.35 m.
+    u must run to the viewer's right: on the left side (+y) u = -x, on the right side u = x, on the front u = -y, on
+    the rear u = y (u = -x * sign(y) for both sides at once), else the text is mirrored."""
     if align == "center":
         u0 = u0 - text_width(s, h) / 2
     elif align == "right":

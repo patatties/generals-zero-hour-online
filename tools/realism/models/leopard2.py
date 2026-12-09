@@ -37,6 +37,7 @@ from mathutils import Matrix, Vector  # noqa: E402
 sys.path.insert(0, HERE)
 import rmlib  # noqa: E402
 import leopard2_paint  # noqa: E402
+import style  # noqa: E402
 from rmlib import (Builder, outline, PAINT_BODY, PAINT_RUBBER, PAINT_METAL, PAINT_GLASS, PAINT_BLACK,  # noqa: E402
                    PAINT_GRILLE, PAINT_TARP, PAINT_LIGHT)
 import w3d  # noqa: E402
@@ -345,25 +346,32 @@ def gun(b):
 
 # ============================================================================================ team colour
 HC02_X = (-1.05, -0.45)
+SKIRT_STRIPE = (-0.42, -0.20)   # team-colour stripe along the skirts (z, metres)
+TURRET_BAND = (0.54, 0.72)      # team-colour band along the turret sides (z)
+EMBLEM = (0.36, 0.335, 0.185)    # faction emblem on the turret sides: centre x, z, half height
 
 
 def housecolor_parts():
     """Team colour, the way Zero Hour does it: meshes named HOUSECOLOR* get their diffuse recoloured. Real geometry
     standing proud of the surfaces under it (no coplanar decals)."""
-    hc02 = Builder("HOUSECOLOR02")   # marking boards on the second light skirt panel (groups 11 and 21)
-    for s in (1, -1):
-        ya, yb = sorted((s * 1.785, s * 1.805))
-        hc02.prism_y([(HC02_X[0], -0.52), (HC02_X[1], -0.52), (HC02_X[1], -0.28), (HC02_X[0], -0.28)], ya, yb)
-    hc03 = Builder("HOUSECOLOR03")   # turret side markings
-    for s in (1, -1):
-        ya, yb = sorted((s * 1.59, s * 1.615))
-        hc03.prism_y([(0.20, 0.30), (0.95, 0.30), (0.95, 0.52), (0.20, 0.52)], ya, yb)
+    # style 2 (models/style.py): big solid areas in the originals' places, readable at RTS distance
+    hc02 = Builder("HOUSECOLOR02")   # stripe along the full length of the side skirts (boards carry the panel groups)
+    z0, z1 = SKIRT_STRIPE
+    style.hc_board(hc02, 1.32, 3.44, z0, z1, 1.875, group=lambda s: G_HEAVY_L if s > 0 else G_HEAVY_R)
+    xs = [1.28, -0.06, -1.40, -2.74, -4.08]
+    for k in range(4):
+        style.hc_board(hc02, xs[k + 1] + 0.03, xs[k] - 0.03, z0, z1, 1.79,
+                       group=lambda s, k=k: (10 if s > 0 else 20) + k)
+    hc03 = Builder("HOUSECOLOR03")   # turret: a band along the top of each side and the bustle bins, a roof stripe
+    style.hc_board(hc03, -0.74, 1.52, TURRET_BAND[0], TURRET_BAND[1], 1.60)
+    style.hc_board(hc03, -2.68, -1.62, 0.40, 0.58, 1.83)
+    hc03.box((-1.125, 0.0, T_Z3 + 0.008), (0.35, 2.96, 0.016))
     hc04 = Builder("HOUSECOLOR04")   # tarp bundle and roll on the rear stowage box
     hc04.plan_z(outline([(-2.86, 0), (-2.86, 1.24), (-3.30, 1.24), (-3.30, 0)]), 0.66,
                 outline([(-2.89, 0), (-2.89, 1.18), (-3.27, 1.18), (-3.27, 0)]), 0.76, PAINT_TARP)
     hc04.cyl((-3.08, -1.10, 0.85), (-3.08, 1.10, 0.85), 0.11, seg=8, paint=PAINT_TARP)
-    hc05 = Builder("HOUSECOLOR05")   # identification band on the thermal sleeve
-    hc05.cyl((4.80, 0, GUN_Z), (5.00, 0, GUN_Z), 0.158, seg=12)
+    hc05 = Builder("HOUSECOLOR05")   # the whole muzzle end of the gun (as the originals), up to the muzzle face
+    style.hc_band(hc05, MUZZLE_X - 0.95, MUZZLE_X - 0.012, 0.165, GUN_Z)
     return hc02, hc03, hc04, hc05
 
 
@@ -406,7 +414,7 @@ def main():
     rmlib.atlas_unwrap(body)
     maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=0.0, zmax=13.0)
     geo = dict(S=S, pivot=list(TURRET_PIVOT), G=G, muzzle_x=MUZZLE_X, gun_z=GUN_Z, wheel_z=WHEEL_Z, wheel_r=WHEEL_R,
-               road_x=ROAD_X, idler=list(IDLER), sprocket=list(SPROCKET), hc02_x=list(HC02_X))
+               road_x=ROAD_X, idler=list(IDLER), sprocket=list(SPROCKET), hc02_x=list(HC02_X), emblem=list(EMBLEM))
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     tex = {
         "RM_Leopard2": leopard2_paint.paint(maps, geo, "new")[0],
@@ -426,7 +434,7 @@ def main():
     rmlib.smooth_by_angle(body + treads, 35.0)
     by = {o.name: o for o in body + treads}
 
-    def parts(texture, hc_texture, track_texture_name, chassis):
+    def parts(texture, hc_texture, track_texture_name, chassis, hc_objs=None):
         p = [dict(object=chassis, name="CHASSIS", bone="CHASSIS", kind="body", texture=texture + ".tga"),
              dict(object=by["TURRET"], name="TURRET", bone="TURRET", kind="body", texture=texture + ".tga"),
              dict(object=by["BARREL01"], name="BARREL01", bone="BARREL01", kind="body", texture=texture + ".tga"),
@@ -436,7 +444,8 @@ def main():
              dict(object=by["TREADSR01"], name="TREADSR01", bone="TREADSR01", kind="tread",
                   texture=track_texture_name + ".tga")]
         for n in ("HOUSECOLOR02", "HOUSECOLOR03", "HOUSECOLOR04", "HOUSECOLOR05"):
-            p.append(dict(object=by[n], name=n, bone=n, kind="housecolor", texture=hc_texture + ".tga"))
+            p.append(dict(object=(hc_objs or {}).get(n, by[n]), name=n, bone=n, kind="housecolor",
+                          texture=hc_texture + ".tga"))
         return p
 
     report = []
@@ -446,8 +455,10 @@ def main():
     # damaged (REALLYDAMAGED and RUBBLE): scorched, two light skirt panels gone (not the ones with the HC02 boards)
     ch_d = rmlib.copy_object(by["CHASSIS"], "CHASSIS_D")
     rmlib.drop_groups(ch_d, DROP_DAMAGED)
+    hc02_d = rmlib.copy_object(by["HOUSECOLOR02"], "HOUSECOLOR02_D")    # the skirt stripe goes with its panels
+    rmlib.drop_groups(hc02_d, DROP_DAMAGED)
     n = rmlib.export_w3d(os.path.join(out_w3d, "avleopard_d.w3d"), "AVLEOPARD_D", orig["AVLEOPARD_D"].pivots,
-                         parts("RM_Leopard2_D", "RM_Leopard2HC_D", "RM_Leopard2Track_D", ch_d))
+                         parts("RM_Leopard2_D", "RM_Leopard2HC_D", "RM_Leopard2Track_D", ch_d, {"HOUSECOLOR02": hc02_d}))
     report.append(("avleopard_d", n))
     # hulk (DeadCrusaderHulk): hull only, burnt out, more skirt panels gone, tracks as static meshes on the chassis
     ch_h = rmlib.copy_object(by["CHASSIS"], "CHASSIS_H")

@@ -164,9 +164,6 @@ def detail(c: Canvas):
     bins = tur & (ay > 1.82) & (x < -1.58) & (x > -2.72)
     c.seam(z - 0.58, bins & c.side(0.8))
     c.bolts(_nearest(x, [-2.62, -1.68]), z - 0.52, bins & c.side(0.8) & (np.abs(z - 0.52) < 0.05), r=0.03)
-    blk, wht = bw_cross(x + 2.15, z - 0.33, 0.17)
-    c.fill(bins & c.side(0.8) & blk, "ink", 1.0)
-    c.fill(bins & c.side(0.8) & wht, "inkw", 1.0)
     rbox = tur & (x < -3.32) & c.rear(0.7)
     c.seam(z - 0.58, rbox)
     c.fill(rbox & (np.abs(_nearest(y, [-0.95, 0.0, 0.95])) < 0.035) & (z < 0.58), "strap", 1.0)
@@ -211,97 +208,41 @@ def detail(c: Canvas):
 
 
 # ------------------------------------------------------------------------------------------- compose
+FRAC_BROWN, FRAC_BLACK = 0.30, 0.10     # style 2: a light green base with big soft brown and a few black blotches
+
+
+def detail2(c):
+    """Style 2 additions: the USA emblem on the turret sides (the Leopard is a USA unit here), side numbers and a
+    chevron, the Bundeswehr cross kept on the hull rear."""
+    import style
+    x, y, z = c.x, c.y, c.z
+    ay = np.abs(y)
+    body = c.cov & (c.paint == BODY)
+    tur = body & (c.obj == OBJ_TURRET)
+    ex, ez, er = c.geo.get("emblem", (0.36, 0.335, 0.185))
+    tside = tur & c.side(0.8) & (ay > 1.55) & (ay < 1.65) & (z < 0.54)
+    style.emblem(c, (x - ex) * np.sign(y), z - ez, er, tside & (np.abs(x - ex) < er))
+    bins = tur & (ay > 1.80) & c.side(0.8) & (x < -1.58) & (x > -2.72)
+    uu = -x * np.sign(y)      # reads left to right seen from outside on both sides
+    style.text(c, uu, z, "C-31", 2.15, 0.20, 0.13, bins & (y > 0), align="center")
+    style.text(c, uu, z, "C-31", -2.15, 0.20, 0.13, bins & (y < 0), align="center")
+    hull = body & (c.obj == OBJ_CHASSIS) & (c.group == 0)
+    gla = hull & (c.nz > 0.85) & (x > 1.95)
+    style.chevron(c, -y + 0.62, x - 3.0, 0.26, gla & (np.abs(y + 0.62) < 0.25))
+
+
 def paint(maps, geo, variant="new"):
-    """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (grey: the engine multiplies the team colour in)."""
-    c = Canvas(maps, geo)
+    """Style 2 (models/style.py). variant: 'new', 'damaged', 'hulk', 'hc' / 'hc_damaged'."""
+    import style
+    c = style.Canvas(maps, geo)
     detail(c)
-    hc = variant.startswith("hc")
-    cov = c.cov
-    sky = 0.30 + 0.70 * c.ao ** 0.9
-    crev = 0.35 + 0.65 * c.aos ** 1.3
-    shade = (0.40 * sky + 0.85 * c.light) * crev
-    shade = shade * (1 + 0.65 * c.edge * np.clip(c.light * 1.4, 0, 1)) - 0.25 * c.edge * np.clip(0.5 - c.light, 0, 1)
-    vert = np.clip(1 - np.abs(c.nz) * 1.4, 0, 1)
-    shade *= 0.84 + 0.26 * c.nb
-    hg = 0.50 + 0.50 * np.clip((c.hz - 0.55) / 1.4, 0, 1)
-    shade *= hg ** (0.35 + 0.65 * vert)
-    sn = _vnoise(c.x, c.y, c.z, 3.0, 3, seed=1, sz=0.12)
-    runs = np.clip((sn - 0.50) * 4.5, 0, 1) * vert
-    shade *= 1 - 0.40 * runs
-    gn = _vnoise(c.x, c.y, c.z, 1.1, 5, seed=2)
-    gm = np.clip((gn * 0.75 + c.nb * 0.25 - 0.52) / 0.10, 0, 1)
-    shade *= 1 - 0.40 * gm
-    shade *= 1 - 0.38 * vert
-    shade = shade * (1 - c.dark) + c.lite * np.clip(shade + 0.2, 0, 1.2)
-
-    body = cov & np.isin(c.paint, [BODY, TARP])
-    visible = body & (c.nz > -0.3) & (c.hz > 0.25)
-    v = _tone_match(shade, visible)
-    wg, wb, wk = camo(c)
-    col = (_ramp(v, RAMP_GREEN) * wg[..., None] + _ramp(v, RAMP_BROWN) * wb[..., None]
-           + _ramp(v, RAMP_BLACK) * wk[..., None])
-    # team-colour parts (boards, tarp, gun band) carry no camouflage: the engine tints them
-    col = np.where((c.obj >= OBJ_HC02)[..., None], ap._ramp(v), col)
-    col *= (1 + 0.03 * (c.nm[..., None] - 0.5) * np.array([0.8, 1.0, -0.6], np.float32))
-
-    s = np.clip(shade, 0, 1.6)[..., None]
-    other = {
-        RUBBER: (0.12, 0.118, 0.11), METAL: (0.36, 0.37, 0.34), GLASS: (0.10, 0.17, 0.20),
-        BLACK: (0.05, 0.05, 0.05), GRILLE: (0.27, 0.29, 0.24),
-    }
-    for p, rgb in other.items():
-        m = (c.paint == p)[..., None]
-        col = np.where(m, np.array(rgb, np.float32) * (0.35 + 0.9 * s), col)
-    gl = (c.paint == GLASS)
-    glint = gl & (np.abs(_periodic(c.x + c.z * 0.7 + c.y * 0.3, 0.5)) < 0.05)
-    col = np.where(glint[..., None], col + 0.30, col)
-    li = (c.paint == LIGHT)
-    lens = np.where((c.x < 0)[..., None], np.array((0.62, 0.12, 0.08), np.float32),
-                    np.array((0.95, 0.90, 0.70), np.float32))
-    col = np.where(li[..., None], lens * (0.55 + 0.45 * np.clip(s, 0, 1)), col)
-    strap = c.strap[..., None]
-    col = col * (1 - strap) + np.array((0.25, 0.27, 0.19), np.float32) * (0.5 + 0.6 * s) * strap
-    wear = (1 - 0.30 * (c.speck > 0.74))
-    inkw = (c.inkw * wear)[..., None]
-    col = col * (1 - 0.85 * inkw) + np.array((0.86, 0.86, 0.82), np.float32) * (0.55 + 0.45 * np.clip(s, 0, 1)) \
-        * 0.85 * inkw
-    ink = (c.ink * wear)[..., None]
-    col = col * (1 - 0.90 * ink) + np.array((0.04, 0.04, 0.04), np.float32) * 0.90 * ink
-
-    # dust: towards the ground and on the running gear, settled in the corners of top faces
-    dust_col = np.array((0.62, 0.57, 0.46), np.float32)
-    low = np.clip(1 - c.hz / 1.0, 0, 1) ** 1.6 * (0.45 + 0.55 * c.nb)
-    settled = np.clip(c.nz, 0, 1) * np.clip(0.85 - c.aos, 0, 1) * 1.2 * c.nm
-    d = np.clip(0.50 * low + settled, 0, 0.60)
-    d = np.where(c.paint == GLASS, d * 0.2, d)
-    d = np.where(c.paint == LIGHT, d * 0.4, d)
-    col = col * (1 - d[..., None]) + dust_col * (0.55 + 0.45 * np.clip(s, 0, 1)) * d[..., None]
-    grime = np.clip(0.75 - c.aos, 0, 1) * (0.4 + 0.8 * c.nm)
-    col *= (1 - np.clip(grime, 0, 0.40))[..., None]
-    chips = cov & np.isin(c.paint, [BODY, TARP]) & (c.edge > 0.35) & (c.speck > 0.72)
-    col = np.where(chips[..., None], col * 0.40 + np.array((0.15, 0.14, 0.12), np.float32) * 0.60, col)
-    rim = cov & ~_erode(cov, 3) & (c.edge > 0.25)
-    col = np.where(rim[..., None], col * 0.32, col)
-
-    if variant in ("damaged", "hulk", "hc_damaged"):
-        frac = {"damaged": 0.45, "hc_damaged": 0.45, "hulk": 0.70}[variant]
-        f = (c.nm * 0.45 + c.nb * 0.25 + _vnoise(c.x, c.y, c.z, 0.9, 4, seed=5) * 0.30
-             + np.clip(0.8 - c.ao, 0, 1) * 0.06 + 0.04 * np.clip(1 - c.hz / 1.2, 0, 1))
-        t = np.percentile(f[cov], 100 * (1 - frac))
-        sc = np.clip((f - t) / 0.10 + 0.5, 0, 1)
-        soot = np.array((0.06, 0.055, 0.05), np.float32)
-        rust = np.array((0.38, 0.20, 0.08), np.float32)
-        band = np.clip(1 - np.abs(sc - 0.5) * 2.2, 0, 1) * 0.7
-        col = col * (1 - band[..., None]) + rust * (0.6 + 0.5 * np.clip(s, 0, 1)) * band[..., None]
-        col = col * (1 - 0.80 * sc[..., None]) + soot * 0.80 * sc[..., None] * (0.6 + 0.8 * np.clip(s, 0, 1))
-        col += (0.08 * np.clip(c.nz, 0, 1) * sc * (c.speck > 0.6))[..., None]
-        col *= {"damaged": 0.92, "hc_damaged": 0.92, "hulk": 0.80}[variant]
-    if hc:
-        gr = (col @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
-        gr = 0.18 + 0.86 * gr ** 0.85
-        col = np.repeat(gr, 3, -1)
-    col = np.where(cov[..., None], col, _ramp(np.full(cov.shape, 0.5, np.float32), RAMP_GREEN))
-    return np.clip(col, 0, 1), c
+    c.dark = np.where(c.obj >= OBJ_HC02, 0.0, c.dark)
+    detail2(c)
+    sel = c.cov & (c.paint == BODY) & (c.obj <= OBJ_BARREL)
+    wg, wb, wk = style.camo_weights(c, [FRAC_BROWN, FRAC_BLACK], sel=sel, scale=0.30)
+    hc = (c.obj >= OBJ_HC02).astype(np.float32)        # team-colour parts carry no camouflage
+    layers = [("nato_green", wg * (1 - hc) + hc), ("nato_brown", wb * (1 - hc)), ("nato_black", wk * (1 - hc))]
+    return style.compose(c, variant, layers=layers, strap_rgb=(0.25, 0.27, 0.19))
 
 
 def track_texture(size=256, damaged=False):

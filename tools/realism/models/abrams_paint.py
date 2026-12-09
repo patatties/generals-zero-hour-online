@@ -500,3 +500,38 @@ if __name__ == "__main__":
         Image.fromarray((img * 255 + 0.5).astype(np.uint8)).save(os.path.join(sys.argv[2], f"{var}.png"))
         print(var, "px(m)", round(cv.px, 4), "mean", img[cv.cov].mean(0).round(3))
     Image.fromarray((track_texture() * 255 + 0.5).astype(np.uint8)).save(os.path.join(sys.argv[2], "track.png"))
+
+
+# ------------------------------------------------------------------------------------------- style 2
+paint_v1 = paint
+EMBLEM = (0.08, 0.365, 0.255)    # turret side: centre x, z and half height (metres)
+
+
+def detail2(c):
+    """Style 2 additions over detail(): the faction emblem on the turret sides, side numbers on the stowage boxes,
+    a chevron on the turret rear."""
+    import style
+    x, y, z = c.x, c.y, c.z
+    ay = np.abs(y)
+    body = c.cov & (c.paint == BODY)
+    tur = body & np.isin(c.obj, [OBJ_TURRET])
+    tside = tur & c.side(0.7) & (ay > 1.6) & (ay < 1.86) & (z > 0.08) & (z < 0.62)
+    ex, ez, er = EMBLEM
+    u = (x - ex) * np.sign(y)
+    style.emblem(c, u, z - ez, er, tside & (np.abs(x - ex) < er))
+    box = tur & (ay > 1.90) & c.side(0.8) & (x < -0.82) & (x > -1.88)
+    uu = -x * np.sign(y)      # reads left to right seen from outside on both sides
+    style.text(c, uu, z, "B-23", 1.35, 0.27, 0.13, box & (y > 0), colour=style.BLACK_INK, align="center")
+    style.text(c, uu, z, "B-23", -1.35, 0.27, 0.13, box & (y < 0), colour=style.BLACK_INK, align="center")
+    brear = tur & c.rear(0.7) & (x < -2.8)
+    style.chevron(c, y, z - 0.30, 0.30, brear & (np.abs(y) < 0.4))
+
+
+def paint(maps, geo, variant="new"):
+    """Style 2 (models/style.py): light tops, dark sides, bold lines, decals. variant as paint_v1."""
+    import style
+    c = style.Canvas(maps, geo)
+    detail(c)
+    c.dark = np.where(c.obj >= OBJ_HC02, 0.0, c.dark)    # style 1's board outlines: the boards are new
+    detail2(c)
+    return style.compose(c, variant, layers=[("us_tan", None)])
