@@ -141,7 +141,7 @@ int W3DTreeBuffer::W3DTreeTextureClass::update(W3DTreeBuffer *buffer)
 
 	DX8_ErrorCode(surface_level->LockRect(&locked_rect, nullptr, 0));
 
-	Int tilePixelExtent = TILE_PIXEL_EXTENT;
+	Int tilePixelExtent = TILE_PIXEL_EXTENT_SD;
 //	Int numRows = surface_desc.Height/(tilePixelExtent+TILE_OFFSET);
 #ifdef RTS_DEBUG
 	//DASSERT_MSG(tilesPerRow*numRows >= htMap->m_numBitmapTiles,Debug::Format ("Too many tiles."));
@@ -439,7 +439,7 @@ void W3DTreeBuffer::updateTexture()
 
 	Int i, j;
 	Int maxHeight = 0;
-	const Int maxTilesPerRow = MAX_TEX_WIDTH/(TILE_PIXEL_EXTENT);
+	const Int maxTilesPerRow = MAX_TEX_WIDTH/(TILE_PIXEL_EXTENT_SD);
 
 	REF_PTR_RELEASE(m_treeTexture);
 
@@ -469,7 +469,7 @@ void W3DTreeBuffer::updateTexture()
 			GDIFileStream2 theStream(theFile);
 			InputStream *pStr = &theStream;
 			Bool halfTile;
-			Int numTiles = WorldHeightMap::countTiles(pStr, &halfTile);
+			Int numTiles = WorldHeightMap::countTiles(pStr, &halfTile, TILE_PIXEL_EXTENT_SD);
 			Int width;
 			for (width = 10; width >= 1; width--) {
 				if (numTiles >= width*width) {
@@ -497,7 +497,7 @@ void W3DTreeBuffer::updateTexture()
 				m_treeTypes[i].m_tileWidth = width;
 				m_treeTypes[i].m_numTiles = numTiles;
 				m_treeTypes[i].m_halfTile = halfTile;
-				WorldHeightMap::readTiles(pStr, m_sourceTiles+m_treeTypes[i].m_firstTile, width);
+				WorldHeightMap::readTiles(pStr, m_sourceTiles+m_treeTypes[i].m_firstTile, width, TILE_PIXEL_EXTENT_SD, TILE_PIXEL_EXTENT_SD);
 				m_numTiles += numTiles;
 			} else {
 				m_treeTypes[i].m_firstTile = 0;
@@ -518,7 +518,7 @@ void W3DTreeBuffer::updateTexture()
 		tmpWidth*=2;
 	}
 	Int tilesPerRow = tmpWidth;
-	m_textureWidth = tmpWidth*TILE_PIXEL_EXTENT;
+	m_textureWidth = tmpWidth*TILE_PIXEL_EXTENT_SD;
 
 	if (m_textureWidth>MAX_TEX_WIDTH) {
 		m_textureWidth = 64;
@@ -582,19 +582,19 @@ void W3DTreeBuffer::updateTexture()
 				continue;
 			}
 
-			Int xOrigin = column*(TILE_PIXEL_EXTENT);
-			Int yOrigin = row*(TILE_PIXEL_EXTENT);
+			Int xOrigin = column*(TILE_PIXEL_EXTENT_SD);
+			Int yOrigin = row*(TILE_PIXEL_EXTENT_SD);
 			m_treeTypes[texClass].m_textureOrigin.x = xOrigin;
 			m_treeTypes[texClass].m_textureOrigin.y = yOrigin;
-			Int classHeight = yOrigin + width*TILE_PIXEL_EXTENT;
+			Int classHeight = yOrigin + width*TILE_PIXEL_EXTENT_SD;
 			if (maxHeight < classHeight) maxHeight = classHeight;
 
 			for (i=0; i<width; i++) {
 				for (j=0; j<width; j++) {
 					availableGrid[row+j][column+i] = false;
 					Int baseNdx = m_treeTypes[texClass].m_firstTile + i + j*width;
-					Int x = xOrigin + i*TILE_PIXEL_EXTENT;
-					Int y = yOrigin + ((width-j)-1)*TILE_PIXEL_EXTENT;
+					Int x = xOrigin + i*TILE_PIXEL_EXTENT_SD;
+					Int y = yOrigin + ((width-j)-1)*TILE_PIXEL_EXTENT_SD;
 					m_sourceTiles[baseNdx]->m_tileLocationInTexture.x = x;
 					m_sourceTiles[baseNdx]->m_tileLocationInTexture.y = y;
 				}
@@ -812,14 +812,14 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 				diffuse = doLighting(&normal, objectLighting, &emissive, 0xFFFFFFFF, 1.0f);
 			}
 
-			Real Uscale = m_treeTypes[type].m_tileWidth * (Real)TILE_PIXEL_EXTENT / (Real)m_textureWidth;
-			Real Vscale = m_treeTypes[type].m_tileWidth * (Real)TILE_PIXEL_EXTENT / (Real)m_textureHeight;
+			Real Uscale = m_treeTypes[type].m_tileWidth * (Real)TILE_PIXEL_EXTENT_SD / (Real)m_textureWidth;
+			Real Vscale = m_treeTypes[type].m_tileWidth * (Real)TILE_PIXEL_EXTENT_SD / (Real)m_textureHeight;
 			Real UOffset = m_treeTypes[type].m_textureOrigin.x/(Real)m_textureWidth;
 			Real VOffset = m_treeTypes[type].m_textureOrigin.y/(Real)m_textureHeight;
 			if (m_treeTypes[type].m_halfTile) {
 				Uscale *= 0.5f;
 				Vscale *= 0.5f;
-				VOffset += (TILE_PIXEL_EXTENT/2) / (Real)m_textureHeight;
+				VOffset += (TILE_PIXEL_EXTENT_SD/2) / (Real)m_textureHeight;
 			}
 			for (i=0; i<numVertex; i++) {
 				if (m_curNumTreeVertices[bNdx] >= MAX_TREE_VERTEX)
