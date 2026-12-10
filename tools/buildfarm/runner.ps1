@@ -14,7 +14,7 @@ param(
     [switch]$Once    # handle at most one job, then stop (testing)
 )
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = 4
+$RunnerVersion = 5
 
 # one runner per machine
 $mutex = New-Object Threading.Mutex($false, 'Global\ZHO-buildfarm-runner')
@@ -54,13 +54,28 @@ function Stop-Tree([int]$id) { & taskkill.exe /T /F /PID $id 2>&1 | Out-Null }
 
 # --- the share --------------------------------------------------------------------------------------------------------
 $dirs = @{}
-foreach ($d in 'queue', 'running', 'results', 'hosts') { $dirs[$d] = Join-Path $Farm $d }
+foreach ($d in 'queue', 'running', 'results', 'hosts', 'batches') { $dirs[$d] = Join-Path $Farm $d }
+# a whole file: tmp, then rename over the old one (retried: SMB refuses while a reader has the old one open)
 function Write-Json([string]$path, $obj) {
     $tmp = "$path.$PID.tmp"
-    $obj | ConvertTo-Json -Depth 6 | Set-Content -Path $tmp -Encoding utf8
-    Move-Item -Force $tmp $path
+    [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $obj -Depth 6), (New-Object Text.UTF8Encoding $false))
+    for ($i = 0; ; $i++) {
+        try { Move-Item -Force $tmp $path -ErrorAction Stop; return }
+        catch { if ($i -ge 9) { Remove-Item -Force $tmp -ErrorAction SilentlyContinue; throw }; Start-Sleep -Milliseconds 300 }
+    }
 }
-$script:state = 'idle'; $script:jobId = $null
+function Read-Json([string]$path) {
+    for ($i = 0; $i -lt 5; $i++) { try { return (Get-Content $path -Raw -ErrorAction Stop | ConvertFrom-Json) } catch { Start-Sleep -Milliseconds 400 } }
+    $null
+}
+# a shared bake's requester touches batches\<batch>.alive while it waits; gone 3 minutes: its jobs are dropped
+function Test-BatchAlive($job) {
+    if ($job.type -ne 'bake' -or -not $job.batch) { return $true }   # (bakes queued before runner v5 have no mark)
+    $a = Join-Path $dirs.batches "$($job.batch).alive"
+    $t = if (Test-Path $a) { (Get-Item $a).LastWriteTimeUtc } else { try { ([datetime]$job.utc).ToUniversalTime() } catch { [datetime]::MinValue } }
+    ((Get-Date).ToUniversalTime() - $t).TotalMinutes -lt 3
+}
+$script:state = 'idle'; $script:jobId = $null; $script:swept = [datetime]::MinValue; $script:dropped = $null
 function Send-Heartbeat {
     try {
         foreach ($d in $dirs.Values) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force $d | Out-Null } }
@@ -78,9 +93,11 @@ $realismOut = Join-Path $env:USERPROFILE 'GeneralsBuild\realism-farm'   # stays 
 $tools = Join-Path $env:USERPROFILE 'GeneralsBuild\tools'
 
 function Invoke-Git([string[]]$a) {
-    $out = & git -C $src @a 2>&1
+    # PowerShell 5.1 under Stop would turn git's harmless stderr into an error: the exit code decides
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $out = & git -C $src @a 2>&1 } finally { $ErrorActionPreference = $eap }
     if ($LASTEXITCODE) { throw "git $($a -join ' '): $($out | Out-String)" }
-    $out
+    @($out | Where-Object { $_ -is [string] })
 }
 
 function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
@@ -129,8 +146,8 @@ function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
     $last = Get-Date
     while (-not $p.WaitForExit(5000)) {
         Set-TreeIdle $p.Id
-        if (-not (Test-Path $runningFile)) {
-            Log "job $($job.id): taken back by the requester, stopping"
+        if (-not (Test-Path $runningFile) -or -not (Test-BatchAlive $job)) {
+            Log "job $($job.id): taken back by the requester (or it is gone), stopping"
             Stop-Tree $p.Id
             return @{ status = 'cancelled'; sha = $sha }
         }
@@ -156,18 +173,47 @@ function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
 }
 
 # --- the loop ---------------------------------------------------------------------------------------------------------
+# a job this host was on when it stopped (restart, reboot, crash) goes back to the queue: its requester still waits
+if (Send-Heartbeat) {
+    foreach ($f in Get-ChildItem $dirs.running -Filter '*.json' -ErrorAction SilentlyContinue) {
+        $j = Read-Json $f.FullName
+        if ($j -and $j.host -and $j.host -ne $env:COMPUTERNAME) { continue }
+        Remove-Item -Recurse -Force (Join-Path $dirs.results ([IO.Path]::GetFileNameWithoutExtension($f.Name))) -ErrorAction SilentlyContinue
+        try { Move-Item $f.FullName (Join-Path $dirs.queue $f.Name) -ErrorAction Stop; Log "$($f.Name): back in the queue (this host stopped during it)" } catch { }
+    }
+}
 while ($true) {
     $online = Send-Heartbeat
     $next = $null
     if ($online) {
-        $next = Get-ChildItem $dirs.queue -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1   # bake batches: in table order
+        # shortest first: the one-unit bakes of a shared bake (someone is waiting, baking the other end), in table
+        # order; then whole jobs, oldest first. Bakes whose requester is gone leave the queue.
+        $cands = @()
+        foreach ($f in Get-ChildItem $dirs.queue -Filter '*.json' -ErrorAction SilentlyContinue) {
+            $j = Read-Json $f.FullName
+            if (-not $j) { continue }
+            if (-not (Test-BatchAlive $j)) {
+                Remove-Item -Force $f.FullName -ErrorAction SilentlyContinue
+                if ($script:dropped -ne $j.batch) { Log "batch $($j.batch) of $($j.from): requester gone, its jobs dropped"; $script:dropped = $j.batch }
+                continue
+            }
+            $cands += [pscustomobject]@{ File = $f; Rank = $(if ($j.type -eq 'bake') { 0 } else { 1 }) }
+        }
+        $next = $cands | Sort-Object Rank, { $_.File.Name } | Select-Object -First 1 | ForEach-Object { $_.File }
+        # once an hour: results nobody fetched for a day, and old batch marks
+        if (((Get-Date) - $script:swept).TotalHours -ge 1) {
+            $script:swept = Get-Date
+            Get-ChildItem $dirs.results, $dirs.batches -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+                ForEach-Object { Remove-Item -Recurse -Force $_.FullName -ErrorAction SilentlyContinue }
+        }
     }
     if ($next) {
         $runningFile = Join-Path $dirs.running $next.Name
         $claimed = $false
         try { Move-Item $next.FullName $runningFile -ErrorAction Stop; $claimed = $true } catch { }   # someone else took it
         if ($claimed) {
-            $job = Get-Content $runningFile -Raw | ConvertFrom-Json
+            $job = Read-Json $runningFile
+            if (-not $job) { Log "$($next.Name): unreadable, dropped"; Remove-Item -Force $runningFile -ErrorAction SilentlyContinue; continue }
             $script:state = 'busy'; $script:jobId = $job.id
             Send-Heartbeat | Out-Null
             $resDir = Join-Path $dirs.results $job.id
