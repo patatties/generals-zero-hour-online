@@ -14,7 +14,7 @@ new unit put in the place of the old one:
   3. The new model is posed the same way and framed so that its box has the same centre and size (Fit: area by
      default, or height / width) as the original's: same angle, same place, same scale in the frame.
   4. The old unit is cut out of EA's picture (its silhouette, grown by Pad pixels) and the hole filled from the
-     picture around it (pull-push fill); the new unit (with its ground shadow for a vehicle) goes on top, its
+     picture around it (exemplar inpainting, camfill.py); the new unit (with its ground shadow for a vehicle) goes on top, its
      brightness, contrast and saturation pulled towards those of EA's unit (Grade), sharpened like EA's paintings.
   5. More units in EA's picture (an A-10 formation, the second Comanche) are Copies: each its own camera keys.
   6. The build button: EA's button is (nearly always) the same painting, zoomed and cropped differently. cameo.py
@@ -51,11 +51,12 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
             unit's), drawn behind the main one
   buttonView  match: 'x,y,s' EA's button in the portrait's frame: its centre and its size (1 = the same framing);
             default: found automatically
-  grade     match: 0..1, how far the new unit's brightness, contrast and saturation go towards EA's unit (default 0.8)
+  grade     match: 0..1, how far the new unit's brightness and contrast go towards EA's unit (default 0.5; its own
+            hues stay, saturation is only raised)
   sunEnergy match: the sun's strength (default 6.5; the sky light is 0.45)
-  pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 5)
   grain     match: 0..1, the background's grain (sand, gravel) put back into the filled hole (default 0: smooth fill;
             use it with a big Erase, where a smooth patch shows)
+  pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 6, and camfill takes 2 more)
   erase     match: more of EA's picture to cut out and fill: 'x0,y0,x1,y1[;...]' rectangles in the portrait's frame
             fractions (+y up), for parts of the old unit its model does not cover (a raised gun, a painted shadow)
   buttonFill  v1: the same for the build button, which is smaller and wants the unit bigger (default fill * 1.08)
@@ -98,6 +99,7 @@ sys.path.insert(0, addon_dir)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import io_mesh_w3d  # noqa: E402
 import bigtool  # noqa: E402
+import camfill  # noqa: E402
 io_mesh_w3d.register()
 
 RW, RH = 480, 384          # render size: 4x the game's portrait (120 x 96), 2x the texture's
@@ -636,18 +638,27 @@ def lum(a):
 
 
 def match_tone(rgb, sel, ref, g):
-    """Pulls the new unit's brightness, contrast and saturation (pixels sel) towards EA's unit's (ref: N x 3)."""
+    """Pulls the new unit's brightness and contrast (pixels sel) towards EA's unit's (ref: N x 3), its highlights no
+    brighter than EA's, and its colour no greyer: the unit keeps its own hues and paint (camouflage, team colour),
+    saturation is only ever raised towards EA's."""
     if g <= 0 or sel.sum() < 20 or len(ref) < 20:
         return rgb
     L = lum(rgb)
+    Le = lum(ref)
     mn, sn = L[sel].mean(), L[sel].std() + 1e-4
-    me, se = lum(ref).mean(), lum(ref).std() + 1e-4
-    k = float(np.clip(1 + g * (se / sn - 1), 0.67, 1.6))
-    L2 = (L - mn) * k + mn + g * (me - mn)
-    out = rgb + (L2 - L)[:, :, None]
-    sat_n = (rgb[sel].max(axis=1) - rgb[sel].min(axis=1)).mean() + 1e-4
+    me, se = Le.mean(), Le.std() + 1e-4
+    k = float(np.clip(1 + g * (se / sn - 1), 0.8, 1.35))
+    L2 = (L - mn) * k + mn + float(np.clip(0.6 * g * (me - mn), -0.12, 0.12))
+    # highlights: a soft knee above the unit's mean so its brightest paint is no whiter than EA's brightest
+    qn, qe = float(np.percentile(L2[sel], 98)), float(np.percentile(Le, 98))
+    m2 = float(L2[sel].mean())
+    if qn > qe + 0.02 and qn > m2 + 0.05:
+        s_ = float(np.clip((qe + 0.02 - m2) / (qn - m2), 0.6, 1.0))
+        L2 = np.where(L2 > m2, m2 + (L2 - m2) * s_, L2)
+    out = rgb * (L2 / np.maximum(L, 1e-4))[:, :, None]          # same hue and chroma ratio, new brightness
+    sat_n = (out[sel].max(axis=1) - out[sel].min(axis=1)).mean() + 1e-4
     sat_e = (ref.max(axis=1) - ref.min(axis=1)).mean() + 1e-4
-    ks = float(np.clip(1 + g * (sat_e / sat_n - 1), 0.6, 1.8))
+    ks = float(np.clip(1 + g * (sat_e / sat_n - 1), 1.0, 1.4))
     out = L2[:, :, None] + (out - L2[:, :, None]) * ks
     return np.clip(out, 0, 1)
 
@@ -1207,7 +1218,7 @@ def do_match(job, c, kind, P_ea, B_ea):
         for new, old_a in ls:
             oa = box(old_a[:, :, None], f)[:, :, 0]
             old_union = np.maximum(old_union, oa)
-        pad = max(1, int(round(float(c.get("pad", 5)) * w_ / PW)))
+        pad = max(1, int(round(float(c.get("pad", 6)) * w_ / PW)))
         hole = dilate(old_union > 0.25, pad)
         # Erase: more of EA's picture to fill (parts of the old unit its model does not cover: a raised gun, a
         # painted shadow), rectangles 'x0,y0,x1,y1' in the portrait's frame fractions (+y up), ';' between them
@@ -1218,10 +1229,12 @@ def do_match(job, c, kind, P_ea, B_ea):
             r0, r1 = int(round((0.5 - max(y0, y1)) * h_)), int(round((0.5 - min(y0, y1)) * h_))
             hole[max(0, r0):max(0, r1), max(0, c0):max(0, c1)] = True
         ref = bg[erode(old_union > 0.9, 1)]
-        out = pull_push(bg, hole)
-        g = float(c.get("grade", 0.8))
+        if not border:                          # for tools (camfill tests): EA's portrait and the hole
+            np.savez_compressed(os.path.join(prev_out, job["texture"] + "_fill.npz"), bg=bg.astype(np.float32), hole=hole)
+        out = camfill.fill(bg, hole)            # EA's picture rebuilt where the old unit was (exemplar inpainting)
         if float(c.get("grain", 0)) > 0:
             out = regrain(bg, out, hole, float(c.get("grain", 0)))
+        g = float(c.get("grade", 0.5))
         for new, old_a in ls:
             rgba = box(new, f)
             a = rgba[:, :, 3:4]

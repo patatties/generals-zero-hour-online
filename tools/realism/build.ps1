@@ -75,7 +75,7 @@ $allUnits = [ordered]@{
         Models  = @('avleopard', 'avleopard_d', 'avleopard_d1', 'avleopard_d2', 'avleopard_d3')
         Renders = [ordered]@{ leopard2 = @('avleopard'); leopard2_damaged = @('avleopard_d', 'avleopard_d1') }
         RealName = 'Leopard 2A6'
-        Cameo   = @{ Name = 'Leopard2'; Kind = 'ground'; Yaw = 25; Pitch = 10; X = 0.0; Y = 0.0; Fill = 0.95; Erase = '-0.5,0.1,0.5,0.46' }
+        Cameo   = @{ Name = 'Leopard2'; Kind = 'ground'; Yaw = 25; Pitch = 10; X = 0.0; Y = 0.0; Fill = 0.95; Erase = '-0.5,0.1,0.5,0.46;-0.32,-0.45,0.0,0.0' }
     }
     # f16 (models\f16.py, F-16C Fighting Falcon): not built. It stood on the Aurora, then briefly on the Stealth fighter;
     # the owner keeps EA's Stealth fighter ("for recognisability"), so the F-16 is used nowhere. The scripts stay.
@@ -99,7 +99,7 @@ $allUnits = [ordered]@{
     himars = @{  # M142 HIMARS, on the Tomahawk launcher
         Script  = 'models\himars.py'
         RealName = 'M142 HIMARS'
-        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -36; Pitch = -6; X = 0.07; Y = -0.04; Fill = 0.8; Erase = '-0.45,0.06,-0.1,0.3;-0.1,0.14,0.2,0.38;0.2,0.22,0.5,0.47' }
+        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -36; Pitch = -6; X = 0.07; Y = -0.04; Fill = 0.8; Erase = '-0.5,0.04,-0.1,0.32;-0.1,0.14,0.2,0.5;0.08,0.12,0.34,0.5;0.2,0.22,0.5,0.5' }
         Extract = @('art\w3d\avtomahawk')
         Models  = @('avtomahawk', 'avtomahawk_d', 'avtomahawk_d1', 'avtomahawk_d2', 'avtomahawk_d3', 'avtomahawk_d4')
         Renders = [ordered]@{ himars = @('avtomahawk'); himars_damaged = @('avtomahawk_d', 'avtomahawk_d1') }
@@ -115,7 +115,7 @@ $allUnits = [ordered]@{
     leonidas = @{ # Stryker with the Leonidas HPM, on the Microwave tank
         Script  = 'models\leonidas.py'
         RealName = 'Stryker Leonidas HPM'
-        Cameo   = @{ Name = 'Leonidas'; Kind = 'ground'; Yaw = 52; Pitch = 44; X = 0.09; Y = -0.1; Fill = 0.7; Erase = '0.15,0.12,0.5,0.5' }
+        Cameo   = @{ Name = 'Leonidas'; Kind = 'ground'; Yaw = 52; Pitch = 44; X = 0.07; Y = -0.08; Fill = 0.62; Erase = '0.15,0.12,0.5,0.5' }
         Extract = @('art\w3d\avthundrblt')
         Models  = @('avthundrblt', 'avthundrblt_d', 'avthundrblt_d1', 'avthundrblt_d2', 'avthundrblt_d3', 'avthundrblt_d4')
         Renders = [ordered]@{ leonidas = @('avthundrblt'); leonidas_damaged = @('avthundrblt_d', 'avthundrblt_d1') }
@@ -243,7 +243,7 @@ $allUnits = [ordered]@{
         RealName = 'Type 99A'
         Images  = @('SNOverlord')   # the Tank general's Overlord Training button shows it too
         Labels  = @{ 'OBJECT:Overlord' = 'Type 99A' }   # EA's Dragon hulk (ChinaTankDragonDeadHull) carries the Overlord's name too
-        Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -35; Pitch = 10; X = -0.05; Y = -0.18; Fill = 0.88; Erase = '-0.1,0.0,0.5,0.38' }
+        Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -35; Pitch = 10; X = -0.05; Y = -0.18; Fill = 0.88; Erase = '-0.1,0.0,0.5,0.38;-0.5,-0.5,0.15,-0.15' }
         Extract = @('art\w3d\nvovrlrd')
         # nvovrlrd_d1 (hulk) and _d2-_d4 (debris) are also what the Emperor leaves (OCL_ChinaTankOverlordDebris); _d5 is unused
         Models  = @('nvovrlrd', 'nvovrlrd_d', 'nvovrlrd_d1', 'nvovrlrd_d2', 'nvovrlrd_d3', 'nvovrlrd_d4',
@@ -264,7 +264,7 @@ $allUnits = [ordered]@{
         Script  = 'models\gattlingtank.py'
         RealName = 'PGZ-09 SPAAG'
         Images  = @('SNGatlingTank')   # the Tank general's Gattling Tank Training button shows it too
-        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -23; Pitch = 16; X = -0.07; Y = -0.12; Fill = 0.82; Erase = '0.15,0.2,0.5,0.5' }
+        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -23; Pitch = 16; X = -0.07; Y = -0.12; Fill = 0.82; Erase = '-0.2,0.22,0.5,0.5' }
         Extract = @('art\w3d\nvgatttank')
         Models  = @('nvgatttank', 'nvgatttank_d', 'nvgatttank_d1', 'nvgatttank_d2', 'nvgatttank_d3')
         Renders = [ordered]@{ gattlingtank = @('nvgatttank'); gattlingtank_damaged = @('nvgatttank_d', 'nvgatttank_d1') }
@@ -273,7 +273,7 @@ $allUnits = [ordered]@{
         Script  = 'models\dragon.py'
         RealName = 'ZBD-04A Flamethrower'
         Labels  = @{ 'OBJECT:Overlord' = $null }        # the Dragon hulk's copy-pasted label belongs to the Overlord entry
-        Cameo   = @{ Name = 'Zbd04Flame'; Kind = 'ground'; Yaw = -39; Pitch = 29; X = -0.28; Y = -0.15; Fill = 0.72; Erase = '-0.5,0.0,-0.05,0.3' }
+        Cameo   = @{ Name = 'Zbd04Flame'; Kind = 'ground'; Yaw = -39; Pitch = 29; X = -0.22; Y = -0.12; Fill = 0.66; Erase = '-0.5,0.0,-0.05,0.3' }
         Extract = @('art\w3d\nvdragon')
         Models  = @('nvdragon', 'nvdragon_d', 'nvdragon_d1', 'nvdragon_d2', 'nvdragon_d3')
         Renders = [ordered]@{ dragon = @('nvdragon'); dragon_damaged = @('nvdragon_d', 'nvdragon_d1') }
@@ -281,7 +281,7 @@ $allUnits = [ordered]@{
     inferno = @{        # PLZ-05 155 mm SPH, on the Inferno cannon
         Script  = 'models\inferno.py'
         RealName = 'PLZ-05'
-        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 122; Pitch = 2; X = 0.26; Y = -0.19; Fill = 0.51; Copies = @(@{ Yaw = 68; Pitch = 10; X = -0.25; Y = -0.19; Fill = 0.28 }); Erase = '-0.13,0.0,0.27,0.26;-0.45,-0.1,-0.15,0.0' }
+        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 122; Pitch = 2; X = 0.26; Y = -0.19; Fill = 0.51; Copies = @(@{ Yaw = 68; Pitch = 10; X = -0.25; Y = -0.19; Fill = 0.28 }); Erase = '-0.13,-0.02,0.27,0.26;-0.45,-0.1,-0.15,0.0' }
         Extract = @('art\w3d\nvinferno')
         Models  = @('nvinferno', 'nvinferno_d', 'nvinferno_d1', 'nvinferno_d2', 'nvinferno_d3')
         Renders = [ordered]@{ inferno = @('nvinferno'); inferno_damaged = @('nvinferno_d', 'nvinferno_d1') }
@@ -320,7 +320,7 @@ $allUnits = [ordered]@{
     ecm = @{            # ZBD-04 electronic warfare variant, on the ECM tank
         Script  = 'models\ecm.py'
         RealName = 'ZBD-04 EW'
-        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 15; Pitch = 55; X = 0.0; Y = -0.05; Fill = 0.8 }
+        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 15; Pitch = 55; X = 0.0; Y = -0.05; Fill = 0.76; Erase = '-0.32,-0.5,-0.15,0.35;0.25,-0.5,0.4,-0.05' }
         Extract = @('art\w3d\nvbanshee')
         Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
         Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2') }
