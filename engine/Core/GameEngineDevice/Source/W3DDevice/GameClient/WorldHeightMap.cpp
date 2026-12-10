@@ -1084,16 +1084,27 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 		Int numTiles = WorldHeightMap::countTiles(pStr);
 		theFile->seek(0, File::START);
 		Int srcExtent = TILE_PIXEL_EXTENT;
-		if (TILE_PIXEL_EXTENT != TILE_PIXEL_EXTENT_SD && numTiles < texClass->numTiles) {
-			// HD terrain on, but this texture is EA's size (not in the HD set): read it at EA's tile size and
-			// upscale it, so it still covers its tiles.
-			Int sdTiles = WorldHeightMap::countTiles(pStr, nullptr, TILE_PIXEL_EXTENT_SD);
-			theFile->seek(0, File::START);
-			if (sdTiles >= texClass->numTiles) {
-				numTiles = sdTiles;
-				srcExtent = TILE_PIXEL_EXTENT_SD;
-				ZhoPak::log("HD terrain: %s is not in the HD set, upscaled", texClass->name.str());
+		const Int hdExtent = TILE_PIXEL_EXTENT_SD*ZhoPak::hdTerrainScale();
+		if (TILE_PIXEL_EXTENT != TILE_PIXEL_EXTENT_SD) {
+			// HD terrain on. The HD set's files have hdExtent texels a tile, which can be more than the extent
+			// drawn (the device takes no atlas that big): they are scaled down. A texture that is not in the
+			// HD set is EA's size: it is read at EA's tile size and scaled up, so it still covers its tiles.
+			numTiles = 0;
+			if (hdExtent != TILE_PIXEL_EXTENT_SD) {
+				theFile->seek(0, File::START);
+				numTiles = WorldHeightMap::countTiles(pStr, nullptr, hdExtent);
+				srcExtent = hdExtent;
 			}
+			if (numTiles < texClass->numTiles) {
+				theFile->seek(0, File::START);
+				Int sdTiles = WorldHeightMap::countTiles(pStr, nullptr, TILE_PIXEL_EXTENT_SD);
+				if (sdTiles >= texClass->numTiles) {
+					numTiles = sdTiles;
+					srcExtent = TILE_PIXEL_EXTENT_SD;
+					ZhoPak::log("HD terrain: %s is not in the HD set, upscaled", texClass->name.str());
+				}
+			}
+			theFile->seek(0, File::START);
 		}
 		if (numTiles >= texClass->numTiles) {
 			numTiles = texClass->numTiles;
@@ -1499,14 +1510,35 @@ static void upscaleImage2x(const UnsignedByte *src, Int w, Int h, UnsignedByte *
 	}
 }
 
+/** Halves a bgra image (w x h, both even) with a 2x2 box filter. */
+static void downscaleImage2x(const UnsignedByte *src, Int w, Int h, UnsignedByte *dst)
+{
+	Int y, x, c;
+	for (y = 0; y < h/2; y++) {
+		const UnsignedByte *r0 = src + (2*y)*w*TILE_BYTES_PER_PIXEL;
+		const UnsignedByte *r1 = r0 + w*TILE_BYTES_PER_PIXEL;
+		for (x = 0; x < w/2; x++) {
+			for (c = 0; c < TILE_BYTES_PER_PIXEL; c++) {
+				Int v = r0[(2*x)*TILE_BYTES_PER_PIXEL+c] + r0[(2*x+1)*TILE_BYTES_PER_PIXEL+c] +
+					r1[(2*x)*TILE_BYTES_PER_PIXEL+c] + r1[(2*x+1)*TILE_BYTES_PER_PIXEL+c];
+				*dst++ = (UnsignedByte)((v+2)/4);
+			}
+		}
+	}
+}
+
 /*Break down a .tga file into a collection of tiles.  numRows * numRows total tiles.
-	srcExtent is the tile size in the file, dstExtent the size of the tiles made; when dstExtent is twice
-	srcExtent (HD terrain on, EA's texture) the image is upscaled first. */
+	srcExtent is the tile size in the file, dstExtent the size of the tiles made; when they differ by a power of
+	two (HD terrain on: EA's texture, or an HD tile bigger than the extent drawn) the image is scaled first. */
 Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows, Int srcExtent, Int dstExtent)
 {
 	if (dstExtent <= 0) dstExtent = TILE_PIXEL_EXTENT;
 	if (srcExtent <= 0) srcExtent = dstExtent;
-	if (srcExtent != dstExtent && srcExtent*2 != dstExtent) return(false);
+	{
+		Int r = srcExtent > dstExtent ? srcExtent/dstExtent : dstExtent/srcExtent;
+		Int lo = srcExtent > dstExtent ? dstExtent : srcExtent;
+		if (lo*r != (srcExtent > dstExtent ? srcExtent : dstExtent) || (r & (r-1)) != 0) return(false);
+	}
 	TTargaHeader hdr;
 	pStr->read(&hdr, sizeof(hdr));
 	Int tileWidth = hdr.imageWidth/srcExtent;
@@ -1579,12 +1611,19 @@ Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows,
 		DEBUG_ASSERTCRASH(repeatCount==0, ("Invalid tga."));
 	}
 
-	if (dstExtent != srcExtent) {
+	for (Int ext = srcExtent; ext < dstExtent; ext *= 2) {
 		std::vector<UnsignedByte> big(4*image.size());
 		upscaleImage2x(&image[0], imageWidth, imageHeight, &big[0]);
 		image.swap(big);
 		imageWidth *= 2;
 		imageHeight *= 2;
+	}
+	for (Int ext = srcExtent; ext > dstExtent; ext /= 2) {
+		std::vector<UnsignedByte> half((imageWidth/2)*(imageHeight/2)*TILE_BYTES_PER_PIXEL);
+		downscaleImage2x(&image[0], imageWidth, imageHeight, &half[0]);
+		image.swap(half);
+		imageWidth /= 2;
+		imageHeight /= 2;
 	}
 
 	// cut it into tiles; what the image does not cover is black.

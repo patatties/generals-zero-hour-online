@@ -62,14 +62,49 @@
 //-----------------------------------------------------------------------------
 
 //=============================================================================
+// TerrainTextureClass::applyHdFilter
+//=============================================================================
+/** GZHO: with HD terrain tiles the ground is sampled trilinear and anisotropic (up to 8x, as far as the
+	device takes it) whatever the global texture filter option says (default bilinear, which shows mip bands
+	and blurs the ground towards the top of the screen, where it is seen at a flat angle). 8x stays within the
+	tile borders of the atlas (TILE_OFFSET/2 texels on every mip level that is sampled that way). Render only. */
+//=============================================================================
+void TerrainTextureClass::applyHdFilter(unsigned int stage)
+{
+	if (TILE_PIXEL_EXTENT <= TILE_PIXEL_EXTENT_SD)
+		return;
+	static Int s_aniso = -1;
+	if (s_aniso < 0) {
+		s_aniso = 0;
+		if (DX8Wrapper::Is_Initted() && DX8Wrapper::_Get_D3D_Device8()) {
+			const D3DCAPS8 &caps = DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
+			if (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC)
+				s_aniso = caps.MaxAnisotropy < 8 ? (Int)caps.MaxAnisotropy : 8;
+		}
+	}
+	if (s_aniso > 1) {
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, D3DTEXF_ANISOTROPIC);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MAXANISOTROPY, s_aniso);
+	} else {
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	}
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+}
+
+//=============================================================================
 // TerrainTextureClass::TerrainTextureClass
 //=============================================================================
 /** Constructor. Calls parent constructor to create a 16 bit per pixel D3D
-texture of the desired height and mip level. */
+texture of the desired height and mip level. With HD terrain tiles (more than EA's 64 texels a tile) the
+texture is 32 bit, so the recreated ground keeps its colour gradients (5 bits a channel bands them), and it
+has a mip level more per doubling (TileData::atlasMipLevels), so it stays sharp and calm when seen from
+further away or at an angle. */
 //=============================================================================
 TerrainTextureClass::TerrainTextureClass(int height) :
 	TextureClass(TEXTURE_WIDTH, height,
-		WW3D_FORMAT_A1R5G5B5, MIP_LEVELS_3 )
+		TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_SD ? WW3D_FORMAT_A8R8G8B8 : WW3D_FORMAT_A1R5G5B5,
+		(MipCountType)TileData::atlasMipLevels() )
 {
 }
 
@@ -117,7 +152,8 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 	//DEBUG_ASSERTCRASH(tilesPerRow*numRows >= htMap->m_numBitmapTiles, ("Too many tiles."));
 	DEBUG_ASSERTCRASH((Int)surface_desc.Width >= tilePixelExtent*tilesPerRow, ("Bitmap too small."));
 #endif
-	if (surface_desc.Format == D3DFMT_A1R5G5B5) {
+	if (surface_desc.Format == D3DFMT_A1R5G5B5 || surface_desc.Format == D3DFMT_A8R8G8B8 || surface_desc.Format == D3DFMT_X8R8G8B8) {
+		const Bool is32 = surface_desc.Format != D3DFMT_A1R5G5B5;
 #if 0
 		UnsignedInt cellX, cellY;
 		for (cellX = 0; cellX < surface_desc.Width; cellX++) {
@@ -128,7 +164,7 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 		}
 #endif
 		Int tileNdx;
-		Int pixelBytes = 2;
+		Int pixelBytes = is32 ? 4 : 2;
 		for (tileNdx=0; tileNdx < htMap->m_numBitmapTiles; tileNdx++) {
 			TileData *pTile = htMap->getSourceTile(tileNdx);
 			if (!pTile) continue;
@@ -145,10 +181,18 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 
 				Int column = position.x;
 				pBGRX += column*pixelBytes;
-				for (i=0; i<tilePixelExtent; i++) {
-					*((Short*)pBGRX) = 0x8000 + ((pBGR[2]>>3)<<10) + ((pBGR[1]>>3)<<5) + (pBGR[0]>>3);
-					pBGRX +=pixelBytes;
-					pBGR +=TILE_BYTES_PER_PIXEL;
+				if (is32) {
+					for (i=0; i<tilePixelExtent; i++) {
+						*((UnsignedInt*)pBGRX) = 0xFF000000 + (pBGR[2]<<16) + (pBGR[1]<<8) + pBGR[0];
+						pBGRX +=pixelBytes;
+						pBGR +=TILE_BYTES_PER_PIXEL;
+					}
+				} else {
+					for (i=0; i<tilePixelExtent; i++) {
+						*((Short*)pBGRX) = 0x8000 + ((pBGR[2]>>3)<<10) + ((pBGR[1]>>3)<<5) + (pBGR[0]>>3);
+						pBGRX +=pixelBytes;
+						pBGR +=TILE_BYTES_PER_PIXEL;
+					}
 				}
 			}
 		}
@@ -440,6 +484,7 @@ void TerrainTextureClass::Apply(unsigned int stage)
 {
 	// Do the base apply.
 	TextureClass::Apply(stage);
+	applyHdFilter(stage); // GZHO
 #if 0 // obsolete [4/1/2003]
 	if (TheGlobalData && (TheGlobalData->m_bilinearTerrainTex || TheGlobalData->m_trilinearTerrainTex)) {
 		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
@@ -524,6 +569,7 @@ void AlphaTerrainTextureClass::Apply(unsigned int stage)
 	} else {
 		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 	}
+	TerrainTextureClass::applyHdFilter(stage); // GZHO
 	// Since we are using multiple distinct tiles, the textures doesn't wrap, so clamp it.
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);

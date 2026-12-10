@@ -1,5 +1,28 @@
 # Changelog and decisions
 
+## 2026-12-10 (HD terrain at 256 texels, camera further out)
+- Peter: the terrain may have a much higher resolution and the camera more distance; next to the units the ground
+  looked coarse because the view is so close. Ground now 256 texels per tile of 2x2 cells, 128 a cell (was 64 with PR 78, EA: 32), the user
+  camera zooms out to 2.0x retail MaxCameraHeight (was 1.6x).
+- Tiles: `terrain-hd.py --out-scale 4` keeps the drawing Peter approved for the 2x set: SDXL gets the same input and
+  seed and draws at the same size (1024 px for EA's 128 and 256 px files, 215 of 250 tiles), and that drawing is now
+  kept at 4x instead of shrunk to 2x. The 35 bigger cliff/field files were drawn at their 2x size (768 or 1280 px),
+  so at 4x they are that drawing enlarged; drawing them at 4x made other pictures (sand turned into pebbles), which
+  is not what Peter wants. Packed as `HDTerrain4\Art\Terrain\` in zh-content-realism-terrain.pak (Real-units).
+- Engine: 256 texels a tile when the device takes an 8192 wide atlas, else 128 (the 4x tiles are scaled down when
+  read) or 64. With HD tiles the atlas is 32 bit (A1R5G5B5 banded the gradients), has a mip level per doubling (5,
+  smallest still 16 texels a tile so the tile borders hold as in EA's 3 levels), and the terrain is sampled
+  trilinear + 8x anisotropic whatever the texture filter option says (default bilinear showed mip bands and blur at
+  the flat top of the screen). An exe that predates this ignores HDTerrain4 (no HD terrain, EA's tiles).
+- Camera: `ViewMaxCameraHeightScale` 2.0. Client side only: GameData.ini is in the INI CRC, so MaxCameraHeight stays
+  310. Zoomed out that far the far corners of a 16:9 view pass the low-angle terrain area, so the user camera draws
+  3x the normal area (`FAR_DRAW_WIDTH`, 385 cells); the far clip plane follows the draw area.
+- Sync: replays recorded with the old and the new build each play back in sync on both (mod/test/build-sync.ps1).
+- Cost (laptop, RTX 4070 8 GB, 1920x1080 uncapped, Twilight Flame, 3 AI + 25 units each, mod/test/terrain-compare.ps1,
+  two runs each): game paused (render only) 470/462 fps before, 422/401 after fully zoomed out, 439 after at the old
+  max height; running 165/165 before, 144/146 after, 149 at the old height. About 1 ms a frame more, of which the
+  larger view is a third. The terrain pak grows from 175 to 703 MB.
+
 ## 2026-12-10 (formation move: no more column, face the front)
 - Peter: a group of tanks still squeezed into one long line on the way, and after a formation drag the tanks must
   turn to face forward, square to the dragged line. Cause of the line: a formation unit only got its final place

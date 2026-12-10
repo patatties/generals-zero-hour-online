@@ -124,6 +124,10 @@ public:
 		NORMAL_DRAW_HEIGHT = 1 + 4*VERTEX_BUFFER_TILE_LENGTH,
 		LOW_ANGLE_DRAW_WIDTH = 1 + (NORMAL_DRAW_WIDTH-1) * 2,
 		LOW_ANGLE_DRAW_HEIGHT = 1 + (NORMAL_DRAW_HEIGHT-1) * 2,
+		// GZHO: the user camera zoomed out to ViewMaxCameraHeightScale 2 sees past the low angle area at the far
+		// corners of the screen; it draws this much, so no terrain edge shows (the far clip plane follows it).
+		FAR_DRAW_WIDTH = 1 + (NORMAL_DRAW_WIDTH-1) * 3,
+		FAR_DRAW_HEIGHT = 1 + (NORMAL_DRAW_HEIGHT-1) * 3,
 	};
 
 protected:

@@ -3777,6 +3777,13 @@ bool W3DView::getDesiredTerrainDrawSize(ICoord2D &dimensions) const
 
 	// TheSuperHackers @tweak xezon 31/12/2025 Increases visible terrain area when lowering the camera pitch.
 	// Note: The default camera pitch in Generals was 37.5, which we prefer to keep the normal draw size for.
+	// GZHO: zoomed out further than 1.6x retail, the far corners of a wide view need more (WorldHeightMap.h).
+	if (ViewMaxCameraHeightScale > 1.6f)
+	{
+		dimensions.x = WorldHeightMap::FAR_DRAW_WIDTH;
+		dimensions.y = WorldHeightMap::FAR_DRAW_HEIGHT;
+		return true;
+	}
 	dimensions.x = WorldHeightMap::LOW_ANGLE_DRAW_WIDTH;
 	dimensions.y = WorldHeightMap::LOW_ANGLE_DRAW_HEIGHT;
 	return true;
