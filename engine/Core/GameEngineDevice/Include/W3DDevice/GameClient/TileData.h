@@ -84,6 +84,8 @@ protected:
 
 public:
 	ICoord2D	m_tileLocationInTexture;
+	/// GZHO: place of the tile in its texture class when the class is a Wang tile set (terrain-wang.py), else -1.
+	Short m_wangPos;
 
 
 protected:

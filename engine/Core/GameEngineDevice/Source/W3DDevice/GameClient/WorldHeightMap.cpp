@@ -1116,6 +1116,21 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 				}
 			}
 			WorldHeightMap::readTiles(pStr, tileData+texClass->firstTile, width, srcExtent, TILE_PIXEL_EXTENT);
+			// GZHO: a 4x4 HD file that terrain-wang.py made into Wang tiles ends in "ZHOWANG1" (after the pixels,
+			// where a targa reader that predates this does not look). Its 16 tiles are then picked per block of
+			// 2x2 cells from its edges (wangTileNdx) instead of repeating the 4x4 block. Drawing only.
+			Bool wang = false;
+			if (tileData == m_sourceTiles && width == 4 && srcExtent != TILE_PIXEL_EXTENT_SD && !getenv("ZHO_NO_WANG")) {
+				char tag[8] = {0};
+				if (theFile->seek(-8, File::END) >= 0 && theFile->read(tag, 8) == 8 && memcmp(tag, "ZHOWANG1", 8) == 0) {
+					wang = true;
+				}
+			}
+			for (Int t = 0; t < width*width; t++) {
+				TileData *tile = tileData[texClass->firstTile+t];
+				if (tile) tile->m_wangPos = wang ? (Short)t : -1;
+			}
+			if (wang) ZhoPak::log("terrain: %s as Wang tiles", texClass->name.str());
 		}
 		theFile->close();
 	}
@@ -1908,8 +1923,38 @@ Bool WorldHeightMap::getUVData(Int xIndex, Int yIndex, float U[4], float V[4])
 		U and V are the texture coordinates for the 4 corners of a height map cell.
 */
 
+// GZHO: the hash of an edge of the 2x2-cell block grid (lowbias32; terrain-wang.py has the same). axis 0 is the
+// vertical edge on the low x side of block (bx, by), axis 1 the horizontal edge on its low y side.
+static inline Int wangEdge(Int bx, Int by, Int axis)
+{
+	UnsignedInt x = ((UnsignedInt)bx & 0xFFFF) | (((UnsignedInt)by & 0x7FFF) << 16) | ((UnsignedInt)axis << 31);
+	x ^= x >> 16; x *= 0x7FEB352Du;
+	x ^= x >> 15; x *= 0x846CA68Bu;
+	x ^= x >> 16;
+	return (Int)(x & 1);
+}
+
+/** wangTileNdx - for a cell whose tile is in a Wang texture class, the tile of that class whose edge colours match
+	the block's edges, keeping the cell's quarter of it. Tile (c, r) of the class has edge colours A[c], A[c+1] across
+	and A[r], A[r+1] up, A = 0,0,1,1; so the column for colours (lo, hi) is PAIR[lo][hi]. Drawing only: the map's
+	tile indices (m_tileNdxes) are not changed. */
+Short WorldHeightMap::wangTileNdx(Int ndx, Short tileNdx)
+{
+	static const Int PAIR[2][2] = { { 0, 1 }, { 3, 2 } };
+	Int base = tileNdx >> 2;
+	if (base < 0 || base >= NUM_SOURCE_TILES || m_sourceTiles[base] == nullptr) return tileNdx;
+	Int pos = m_sourceTiles[base]->m_wangPos;
+	if (pos < 0 || m_width <= 0) return tileNdx;
+	Int bx = (ndx % m_width) >> 1;
+	Int by = (ndx / m_width) >> 1;
+	Int c = PAIR[wangEdge(bx, by, 0)][wangEdge(bx+1, by, 0)];
+	Int r = PAIR[wangEdge(bx, by, 1)][wangEdge(bx, by+1, 1)];
+	return (Short)(((base - pos + c + 4*r) << 2) | (tileNdx & 3));
+}
+
 Bool WorldHeightMap::getUVForTileIndex(Int ndx, Short tileNdx, float U[4], float V[4])
 {
+	tileNdx = wangTileNdx(ndx, tileNdx);
 	Real nU, nV, xU, xV;
 	nU=nV=xU=xV = 0.0f;
 	Int tilesPerRow = TEXTURE_WIDTH/(2*TILE_PIXEL_EXTENT+TILE_OFFSET);
