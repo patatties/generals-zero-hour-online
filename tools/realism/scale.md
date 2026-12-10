@@ -41,7 +41,6 @@ measured extent in game units (visible meshes, guns and blades included); EA L =
 | `hmmwv` | HMMWV M1151 | 4.57 x 2.31 x 1.90 | 4.6 | 5.18 | 5.30 | +2 % | 27.2 x 15.1 | 25.4 | S from the TIRE bones' wheelbase (3.30 m) |
 | `m997` | M997 ambulance | 5.2 x 2.16 x 2.6 | 5.2 | 5.00 | 5.30 | +6 % | 29.2 x 16.5 | 27.1 | the HMMWV's wheel bones |
 | `t62a` | T-62A | 6.63 (hull, drawn 6.20; 9.0 with gun and drums as modelled, real 9.34) x 3.44 (fender boxes) x 2.41 (cupola) | 6.63 | 4.65 | 4.6 | -1 % | 41.4 x 15.8 | 37.5 | hull drawn 6.5 % short (owner: too long); turret over road wheel 3; gun axis on EA's muzzle bone (1.96 m up); NG version the same |
-| `forklift` | Lishi CPCD-70 rough-terrain forklift (China dozer) | 6.2 (forks to counterweight) x 2.45 (tyres) x 3.04 (mast) | 5.0 | 5.05 | 5.0 | -1 % | 31 x 12.3 | 39.7 | shorter than EA's dozer like the real thing; tyres on EA's tread bones |
 | `mshorad` | M-SHORAD Stryker | 6.95 x 2.72 x ~3.3 | 7.0 | 4.57 | 4.6 | +1 % | 33.3 x 13.7 | 27.3 | |
 | `leonidas` | Stryker Leonidas HPM | 6.95 x 2.72 x 2.15 (roof) | 7.0 | 4.57 | 4.2 | -8 % | 29.9 x 12.0 | 28.7 | array top on EA's beam bone |
 | `himars` | M142 HIMARS | 7.6 x 2.4 x 3.2 | 7.6 | 4.46 | 4.57 | +2.5 % | ~35 x ~14 | 26.2 | **owner: full real length** (see Exceptions); was 7.0 m / 32 units, before that 3.5 (24.5 units) |
@@ -56,7 +55,6 @@ measured extent in game units (visible meshes, guns and blades included); EA L =
 | `abrams` | M1A2 Abrams, desert (released; version 4) | 7.93 (hull; 9.77 with gun) x 3.66 x 2.64 (turret roof) | 7.9 | 4.41 | 4.8 | +9 % | 52.3 x 20.9 | 48.4 | |
 | `troopcrawler` | ZBL-08 8x8 | 8.0 x 3.04 x 2.18 (roof) | 8.0 | 4.39 | 4.6 | +5 % | 38.9 x 15.1 | 44.4 | S from the WHEEL bones (1.36 m tyres, wheelbase 5.61 m, real ~5.3); Assault 39.7 x 17.4 (EA's 47.1) |
 | `listeningoutpost` | ZBL-08 radar reconnaissance | 8.2 x 3.04 x 2.75 (module roof; ~5.7 radar up) | 8.0 | 4.39 | 4.39 | 0 % | 38.8 x 14.4 | 38.4 | axles 1 and 4 on the TIRE bones, wheelbase stretched 9 % (5.34 m); deployed mast module 25.3 wide over the outriggers |
-| `dozer` | armoured D9-class dozer | 8.1 x 4.26 (blade) x 3.96 | 8.1 | 4.37 | 4.0 | -8 % | 32.4 x 17.0 | 40.9 | blade 17.0 units (EA 17.3) |
 | `nukecannon` | 2S7 Pion (PLA paint) | 10.5 x 3.38 x 2.45 (cab roof) | 10.5 | 4.05 | 4.05 | 0 % | 47.6 x 14.0 | 61.1 | much smaller than EA's; tube 15 % short (8.62 m from the trunnions, between EA's muzzle bones), trunnions 0.5 m high |
 
 ## Aircraft

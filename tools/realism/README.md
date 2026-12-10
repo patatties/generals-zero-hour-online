@@ -7,7 +7,7 @@ fighter** stays EA's). (The Abrams started on the Crusader;
 it moved to the Paladin, the bigger tank, when the Leopard 2 came.) Batch A adds seven USA ground units: the **Humvee** as an
 **HMMWV M1151**, the **Ambulance** as an **M997**, the **Tomahawk** launcher as an **M142 HIMARS**, the **Avenger**
 as an **M-SHORAD Stryker**, the **Microwave tank** as a **Stryker with a Leonidas HPM**, the **Sentry Drone** as a
-small tracked **robotic combat vehicle** and the **Dozer** as an armoured D9-class dozer. Only the look changes. INI files, bones,
+small tracked **robotic combat vehicle**. The dozers stay EA's own (see below). Only the look changes. INI files, bones,
 weapons and the simulation stay the same, so games stay in sync with players who don't have it.
 
 No model or texture is downloaded or copied. EA's files are only **read** at build time, to take over
@@ -145,8 +145,9 @@ this is loaded (it all lives in the realism pak).
   and ButtonImage, the TextLabel and ButtonImage of every button that builds them, and the science a promotion button
   buys. Objects with `KindOf IGNORED_IN_GUI` are left out: their name and images never show (the Avenger's separate
   laser turret object draws with `AVAvnger_G` but carries EA's copy-pasted speaker-tower images). A label or image that
-  another object also uses stops the build with an error. The USA Dozer has no entry: its label `OBJECT:Dozer` and its
-  cameo are shared with the China and GLA dozers.
+  another object also uses stops the build with an error. The dozers have no entry: on Peter's wish (Dec 10) the USA and
+  China dozers stay EA's own models, names and cameos with Real-units on (the armoured D9 and the Lishi CPCD-70
+  forklift were removed; their scripts are in git history before `realism/revert-dozers`).
 * **Adding a unit** is one entry in `build.ps1`'s `$allUnits` (with its model script): `RealName = 'HMMWV'` and
   `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = 24; ... }` (in match mode, the default, the keys describe EA's
   picture: see "Cameos must look like EA's" below). Camera keys (cameo.py): `Kind` ground|air, `Yaw`
@@ -225,10 +226,10 @@ formation, the second Comanche, the MiG flight, the Inferno's battery). No new b
 
 `Match = $false` gives the old look (v1: a generated desert backdrop, the unit framed by `X`/`Y`/`Fill`/`ButtonFill`).
 Without EA's picture or the original model (no Zero Hour install) cameo.py falls back to it too.
-The Battlemaster (T-62A) and the China dozer (forklift) cameos are redone by their own branches with this tool.
+The Battlemaster (T-62A) cameo is redone by its own branch with this tool.
 EA's picture ends up in the built pak (it is the cameo's background), as EA's own textures do in every mod.
 
-**How a new unit gets a cameo that matches its original** (T-62A, forklift dozer, ...):
+**How a new unit gets a cameo that matches its original** (T-62A, ...):
 
 1. In the unit's `$allUnits` entry give `Cameo = @{ Name = 'T62A'; Kind = 'ground'; Yaw = 40; Pitch = 15 }`: a
    rough guess of EA's angle (`Yaw = 42` front to the left, `-42` to the right; `Pitch` the camera's height), no
@@ -312,7 +313,6 @@ as before.
 | `models\mshorad.py`, `mshorad_paint.py` | M-SHORAD Stryker on the Avenger (`avavnger*`, the turret object `avavnger_g*`) |
 | `models\leonidas.py`, `leonidas_paint.py` | Stryker with a Leonidas HPM on the Microwave tank (`avthundrblt*`) |
 | `models\ugv.py`, `ugv_paint.py` | tracked robotic combat vehicle on the Sentry Drone (`avsentry*`) |
-| `models\dozer.py`, `dozer_paint.py` | armoured D9-class dozer on the USA Dozer (`avconstdoz_a*`, debris `avconstdoz_d1-d5`) |
 | `rmlib.py` | Blender helpers: primitives (loft, prism, tube, ...), atlas unwrap, CPU bake (AO, edge and height masks), export |
 | `w3dwrite.py` | W3D writer: hierarchy, meshes, HLOD; copies the original bone table exactly |
 | `w3d.py` | W3D reader (`python w3d.py file.w3d` prints bones and meshes) |
@@ -497,7 +497,7 @@ if variant in ("damaged", "hulk", "hc_damaged"):
 
 | units | `WEATHER` |
 |---|---|
-| US desert tan: HMMWV, M997, HIMARS, M-SHORAD, Leonidas, UGV, dozer (and the Abrams) | `dust_rgb=(0.58, 0.48, 0.34)`, `grime_rgb=(0.22, 0.17, 0.11)`: desert earth darker than the paint |
+| US desert tan: HMMWV, M997, HIMARS, M-SHORAD, Leonidas, UGV (and the Abrams) | `dust_rgb=(0.58, 0.48, 0.34)`, `grime_rgb=(0.22, 0.17, 0.11)`: desert earth darker than the paint |
 | PLA green: T-62A (Battlemaster), ZTZ-99A (Overlord, Emperor), PGZ-09, ZBD-04A (Dragon, ECM), PLZ-05, 2S7, ZBL-08 (Troop crawler, Listening outpost), SX2190, GCZ-110 | `dust_rgb=(0.64, 0.58, 0.45)`, `grime_rgb=(0.17, 0.16, 0.11)`: light dust (the Leopard 2 has the same) |
 | aircraft: F-22, F-35A, AH-64E, CH-47F, Mi-17 (Helix), A-10C, AC-130J, C-17, RQ-4, J-10C, H-6K, Y-20A | `dust=0`, `streak_len=0.35`, `fade=0.6`, `light=0.45`, `mottle=0.6`: no ground dust, short exhaust / oil streaks, a softer painted light (a fuselage has no ground to darken towards) |
 
@@ -615,7 +615,7 @@ Seven units, one script each (`models\<unit>.py` builds, bakes and exports; `<un
 `style.py`). All are built in metres from the original's fixed bones (the scale S follows the realism scale curve in
 `scale.md`, within +-10 %, as far as the bones that matter allow: wheels, muzzle, launcher hinge), keep the original's bone table byte for byte (`bonecheck.py`: identical for all 40
 files), and are painted in the Zero Hour originals' stylised look: light tops, dark olive sides, black outlines, a
-few big decals and team colour in big solid `HOUSECOLOR*` areas. The cameos (all but the dozer's) are rendered from
+few big decals and team colour in big solid `HOUSECOLOR*` areas. The cameos are rendered from
 the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
 
 | unit | EA template (model) | real name | original triangles / bones | new triangles (intact, damaged, hulk, debris) |
@@ -626,7 +626,6 @@ the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -U
 | `mshorad` | AmericaTankAvenger (`AVAvnger`, turret `AVAvnger_G`) | M-SHORAD Stryker | 365 / 26 (turret 219 / 9) | 5832, 5716, 4720; turret 1556, 1352 |
 | `leonidas` | AmericaTankMicrowave (`AVThundrblt`) | Stryker Leonidas HPM | 345 / 18 | 5592, 5544, 2568, 216 + 48 + 404 |
 | `ugv` | AmericaVehicleSentryDrone (`AVSentry`) | Robotic Combat Vehicle | 473 / 19 | 4860, 4764, 3452, 132 + 292 + 312 |
-| `dozer` | AmericaVehicleDozer (`AVConstDoz_A`) | (keeps "Dozer") | 320 / 25 | 6524, 6028, 4328, 240 + 508 + 140 + 96 |
 
 The generals' copies (`AirF_`, `Lazr_`, `SupW_`, `Boss_`, and the Humvee's `CINE_` ones) use the same files, so they
 change too (`realunits-report.txt` lists them).
@@ -729,20 +728,6 @@ change too (`realunits-report.txt` lists them).
   weapon station with a .50 cal (`TURRETUP09`). Compromise: our muzzle is 1.8 m ahead of the pivot (x = 6.1), the
   original's muzzle bones are at x = 13.6 / 19.2; the flash mesh sits at our muzzle, the weapon's FX still start at
   the fixed bone. Debris `_D2`-`_D4`: sensor head, gun, a bogie (thrown twice).
-
-### What the USA Dozer is made of (armoured D9-class dozer)
-
-* `AVConstDoz_A` (`W3DTruckDraw`) for `AmericaVehicleDozer` and the generals' dozers (the GLA's `AVConstDoz` is not
-  touched): four `TIRE` bones (spun and steered), `ARMS` and `BUCKET` with the digging animation
-  `AVCONSTDOZ_A.AVCONSTDOZ_A` (`PREATTACK_A`) inside the model, `EXHAUSTFX01/02`, `DIRTFX`, `SMOKE01-05`.
-  `_AD`: REALLYDAMAGED/RUBBLE; `_D1`: the hulk (`AmericaDeadDozerHulk`); `_D2`-`_D5`: debris of
-  `OCL_AmericaDozerExplode` (an idler, the blade, a push arm, the exhaust stack).
-* S = 4.0 (blade 4.26 m = 17.0 units, EA's 17.3; cab roof 15.8, EA's 15.9). The `TIRE` bones are the track idlers
-  (a D9's idler height and spacing); tracks, sprocket and idler rims are static, the idler discs spin. The new files
-  carry their own digging animation (same name, 151 frames at 30 fps, so `TRANS_DIGGING` timing is unchanged): the
-  blade goes down, pushes, lifts with the blade rolled back and returns, turning about the D9's push-arm trunnions.
-  Compromises: the exhaust rises behind the cab (where `EXHAUSTFX01` is), the dirt bones are 2 m ahead of the blade.
-* No real name or cameo: `OBJECT:Dozer` and the cameo `SNDozer` are shared with the China and GLA dozers.
 
 ## Batch B: the USA aircraft (style 2)
 
@@ -905,7 +890,6 @@ no characters, no unit insignia. Team colour is big `HOUSECOLOR*` meshes where E
 | `listeningoutpost` | ChinaVehicleListeningOutpost (`NVLOutpost`, mast `NVLOutpost_A/_B/_C`) | ZBL-08 Recon | 4.39 | 3948, 3756, 2864, rubble 5020; mast 1664 (damaged 1468) each; 200 + 204 + 360 |
 | `ecm` | ChinaTankECM (`NVBanshee`) | ZBD-04 EW | 4.5 | 6680, 6104, 4292, 832 |
 | `supplytruck` | ChinaVehicleSupplyTruck (`NVSSupplyTk`) | (keeps "Supply Truck"; new cameo) | 4.4 | 6124, 5876, 2840, 168 + 368 + 48 + 132 |
-| `forklift` | ChinaVehicleDozer (`NVConstDoz_A`) | Lishi CPCD-70 (China dozers only: `TemplateNames`; new cameo) | 5.0 | 4886, 4622, 3958, 320 + 120 + 96 |
 
 The generals' copies (`Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`) use the same files, so they change too
 (`realunits-report.txt` lists them).
@@ -917,12 +901,12 @@ Notes common to the batch:
   31) and the propaganda tower's beacon blink (`REDLIGHT01`, frames 15-59); the Emperor's beacon blink; the Gattling
   tank's barrel spin (`NVGATTTANK`, 30); the Nuke cannon's 101-frame deploy; the Listening outpost's mast module
   (`_A` 41 frames: the sensor head sweeps while moving; `_B` 161: the radar turns and the head sweeps when deployed;
-  `_C` 41: the unfold); the China dozer's 151-frame dig.
+  `_C` 41: the unfold).
 * **Names and pictures**: `Images = @('SNBattlemaster')`, `@('SNOverlord')`, `@('SNGatlingTank')` and
   `@('SNNukeCannon')`: the generals' science buttons ("Battlemaster Training" etc.) share those pictures and now show
   the new cameos. EA's Dragon hulk carries `OBJECT:Overlord`, so the Dragon entry keeps that label (`$null`) and the
-  Overlord's renames it. The supply truck's and the dozer's labels are shared with the GLA (and USA) ones, so their
-  names stay; the supply truck's cameo `SNSupplyTruck` is its own and is replaced, the dozer's `SNDozer` now shows the forklift and the China dozers get their name per template (`TemplateNames`).
+  Overlord's renames it. The supply truck's label is shared with the GLA one, so its name stays; its cameo `SNSupplyTruck`
+  is its own and is replaced. The China dozer stays EA's (no entry).
 * **Shared files**: the troop crawler's loose tyres `_D2`-`_D5` are also the Listening outpost's debris; the
   Overlord's hulk `_D1` and debris `_D2`-`_D4` are also the Emperor's.
 * **Tracks and wheels**: EA's China tread bones are wider than the real vehicles' tracks; the tread meshes hang on
@@ -1121,33 +1105,6 @@ The owner swapped the first Battlemaster (a Type 96B, `modelsattlemaster.py`, k
 * A forward-control 6x6 with a square tilt cab, a spare wheel behind it and a dropside bed with stake posts and a top
   rail (EA's red rails, team colour). Two exhaust stacks for EA's two `EXHAUST` bones (the real truck has one).
   No brand. The name stays "Supply Truck" (`OBJECT:SupplyTruck` is shared with the GLA trucks); the cameo is new.
-
-### What the China dozer is made of (Lishi CPCD-70, a 7-tonne rough-terrain forklift)
-
-Peter's wish: "make the Chinese builder a kind of forklift". `models\forklift.py`, `forklift_paint.py` (the old
-GCZ-110 scripts `chinadozer.py`/`_paint.py` stay for reference, without a build entry).
-
-* `NVConstDoz_A` (`W3DTankDraw`, no turret; base, `Infa_`, `Nuke_`, `Tank_`): every bone of EA's file, byte for
-  byte (bonecheck). `TREADSL01`/`TREADSR01` are the tyre tread bands (U around the tyre, whole repeats per turn, so
-  the tread scroll turns the tyres), `ARMS` = the mast (tilts about its foot pivot, tilt cylinders on the frame),
-  `BUCKET` = the fork carriage with backrest and forks (lifts along the mast), `EXHAUST01` = the top of the stack,
-  `HEADLIGHT01` = the work lamps on the cab roof, `HOUSECOLOR01` (cab side, hood, counterweight, roof panel),
-  `HOUSECOLOR02` (backrest top rail, on `BUCKET`).
-* Our `NVCONSTDOZ_A` animation (151 frames, same name and length as EA's, played where EA plays it): the mast tilts
-  back 4°, the forks dip, rise 1.2 m with the mast tilted forward 6°, and come back. `_AD` drops the beacon, a mirror,
-  the lights and the intake. `_D1` (hulk): the mast hangs 14° forward, right tilt rod and right fenders gone, the
-  tyres static. `_D2` = the carriage with forks, `_D3` = a front fender, `_D4` = a rear fender (debris).
-* S = 5.0 (curve 5.05 for D = 5.0 m). Style 2 paint (`pla_green`): big red star with a cream ring on the hood,
-  small star on the door, "513"/"PLA" on the counterweight, hazard stripes on counterweight, mast beam, carriage and
-  fork tips, "7T" capacity plate, yellow chevrons on the mast rails.
-* Name: `OBJECT:Dozer` is shared with the USA and GLA dozers, so it keeps its text (`Labels = @{ 'OBJECT:Dozer' =
-  $null }`) and `TemplateNames = $true` writes `Data\ZHO\RealUnitTemplateNames.txt` (the four China dozer templates
-  = "Lishi CPCD-70"), which the engine applies to those templates' display names after the INI is loaded
-  (ThingFactory.cpp, Real-units only, client-side: display names are not in the INI CRC). The build button's label
-  `CONTROLBAR:ConstructChinaDozer` is China-only (renamed; the description stays EA's).
-* Cameo: `Images = @('SNDozer','SNDozer_L')` (the other users are the AI general's identical button and the unused
-  GLA template). Match mode on EA's SNDozer picture; `Erase` takes out the old blade and its painted shadow, which the
-  forklift does not cover, and `Grain = 1` puts the gravel back into that fill (cameo.py `grain`).
 
 ## Batch D: the China aircraft (style 2)
 
