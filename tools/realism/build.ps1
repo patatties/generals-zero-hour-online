@@ -416,161 +416,184 @@ $allUnits = [ordered]@{
     # buttons are photographs of real soldiers: they stay EA's (the owner's choice), upscaled by the HD textures like
     # every other EA texture (mod/hdtex). No Cameo here.
     ranger = @{        # US Army rifleman, XM7
-        Script  = 'models\inf_ranger.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'ranger')
         Infantry = $true
         Extract = @('art\w3d\airngr')
         Models  = @('airngr_skn', 'airngr_f_skn')
         Renders = [ordered]@{}
     }
     missiledefender = @{        # US Army Javelin gunner
-        Script  = 'models\inf_missiledefender.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'missiledefender')
         Infantry = $true
         Extract = @('art\w3d\nithnt')
         Models  = @('nithnt_skn')
         Renders = [ordered]@{}
     }
     pathfinder = @{        # US Army sniper, Mk22 MRAD
-        Script  = 'models\inf_pathfinder.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'pathfinder')
         Infantry = $true
         Extract = @('art\w3d\aipfdr')
         Models  = @('aipfdr_skn')
         Renders = [ordered]@{}
     }
     pilot = @{        # USAF aircrew after ejection
-        Script  = 'models\inf_pilot.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'pilot')
         Infantry = $true
         Extract = @('art\w3d\airplt')
         Models  = @('airplt_skn')
         Renders = [ordered]@{}
     }
     burton = @{        # US Army Special Forces operator
-        Script  = 'models\inf_burton.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'burton')
         Infantry = $true
         Extract = @('art\w3d\aihero')
         Models  = @('aihero_skn')
         Renders = [ordered]@{}
     }
     redguard = @{        # PLA rifleman, QBZ-191 with bayonet
-        Script  = 'models\inf_redguard.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'redguard')
         Infantry = $true
         Extract = @('art\w3d\nicnsc')
         Models  = @('nicnsc_skn', 'nicnsc_f_skn')
         Renders = [ordered]@{}
     }
     tankhunter = @{        # PLA anti-tank gunner, PF-98
-        Script  = 'models\inf_tankhunter.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'tankhunter')
         Infantry = $true
         Extract = @('art\w3d\nimsst')
         Models  = @('nimsst_skn')
         Renders = [ordered]@{}
     }
     hacker = @{        # PLA cyber operator, field terminal and satcom
-        Script  = 'models\inf_hacker.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'hacker')
         Infantry = $true
         Extract = @('art\w3d\nihckr')
         Models  = @('nihckr_skn')
         Renders = [ordered]@{}
     }
     blacklotus = @{        # PLA special operations officer
-        Script  = 'models\inf_blacklotus.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'blacklotus')
         Infantry = $true
         Extract = @('art\w3d\nihero')
         Models  = @('nihero_skn')
         Renders = [ordered]@{}
     }
     minigunner = @{        # PLA heavy gunner, microgun (Infantry general)
-        Script  = 'models\inf_minigunner.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'minigunner')
         Infantry = $true
         Extract = @('art\w3d\nicnsc')
         Models  = @('nicnsci_skn')
         Renders = [ordered]@{}
     }
     rebel = @{           # GLA militia rifleman of 2003, AK-47 (and the Toxin general's)
-        Script  = 'models\inf_rebel.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'rebel')
         Infantry = $true
         Extract = @('art\w3d\uirgrd')
         Models  = @('uirgrd_skn', 'uirgrd_f_skn', 'uirgrdtox_skn', 'uirgrdtoxf_skn')
         Renders = [ordered]@{}
     }
     rpgtrooper = @{      # GLA RPG gunner, RPG-7 (TunnelDefender; the Toxin general's)
-        Script  = 'models\inf_rpgtrooper.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'rpgtrooper')
         Infantry = $true
         Extract = @('art\w3d\uitunf')
         Models  = @('uitunf_skn', 'uitunf_skn2', 'uitunftox_skn')
         Renders = [ordered]@{}
     }
     stinger = @{         # GLA air-defence gunner, SA-7
-        Script  = 'models\inf_stinger.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'stinger')
         Infantry = $true
         Extract = @('art\w3d\uismsd')
         Models  = @('uismsd_skn')
         Renders = [ordered]@{}
     }
     terrorist = @{       # GLA suicide bomber, explosive vest
-        Script  = 'models\inf_terrorist.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'terrorist')
         Infantry = $true
         Extract = @('art\w3d\uitrst')
         Models  = @('uitrst_skn')
         Renders = [ordered]@{}
     }
     hijacker = @{        # GLA car thief, civilian
-        Script  = 'models\inf_hijacker.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'hijacker')
         Infantry = $true
         Extract = @('art\w3d\uihjck')
         Models  = @('uihjck_skn')
         Renders = [ordered]@{}
     }
     saboteur = @{        # GLA infiltrator, all black (on the worker's skeleton)
-        Script  = 'models\inf_saboteur.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'saboteur')
         Infantry = $true
         Extract = @('art\w3d\uisabotr', 'art\w3d\uiwrkr')
         Models  = @('uisabotr_skn')
         Renders = [ordered]@{}
     }
     jarmenkell = @{      # GLA sniper hero, SVD, long coat on EA's cloth bones
-        Script  = 'models\inf_jarmenkell.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'jarmenkell')
         Infantry = $true
         Extract = @('art\w3d\uihero')
         Models  = @('uihero_skn', 'uihero_skn2')
         Renders = [ordered]@{}
     }
     worker = @{          # GLA labourer, hard hat and work vest
-        Script  = 'models\inf_worker.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'worker')
         Infantry = $true
         Extract = @('art\w3d\uiwrkr')
         Models  = @('uiwrkr_skn')
         Renders = [ordered]@{}
     }
     mob1 = @{            # GLA Angry Mob member 1, civilian
-        Script  = 'models\inf_mob1.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'mob1')
         Infantry = $true
         Extract = @('art\w3d\uimob')
         Models  = @('uimob01_skn')
         Renders = [ordered]@{}
     }
     mob2 = @{            # GLA Angry Mob member 2, civilian
-        Script  = 'models\inf_mob2.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'mob2')
         Infantry = $true
         Extract = @('art\w3d\uimob')
         Models  = @('uimob02_skn')
         Renders = [ordered]@{}
     }
     mob3 = @{            # GLA Angry Mob member 3, civilian
-        Script  = 'models\inf_mob3.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'mob3')
         Infantry = $true
         Extract = @('art\w3d\uimob')
         Models  = @('uimob03_skn')
         Renders = [ordered]@{}
     }
     mob4 = @{            # GLA Angry Mob member 4, civilian
-        Script  = 'models\inf_mob4.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'mob4')
         Infantry = $true
         Extract = @('art\w3d\uimob')
         Models  = @('uimob04_skn')
         Renders = [ordered]@{}
     }
     mob5 = @{            # GLA Angry Mob member 5, civilian
-        Script  = 'models\inf_mob5.py'
+        Script  = 'models\infantry_hdb.py'
+        Args    = @('--unit', 'mob5')
         Infantry = $true
         Extract = @('art\w3d\uimob')
         Models  = @('uimob05_skn')
@@ -620,6 +643,13 @@ if ($LASTEXITCODE) { throw "extracting EA's UI textures failed" }
 foreach ($u in $(if ($CameosOnly) { $Units } else { @() })) {
     foreach ($big in (Join-Path $SteamDir 'ZH_Generals\W3D.big'), (Join-Path $SteamDir 'W3DZH.big')) {
         if (Test-Path $big) { & $python -I (Join-Path $here 'bigtool.py') extract $big $orig @($allUnits[$u].Extract) | Out-Null }
+    }
+}
+# 0. infantry: EA's own textures of its infantry (ZHCA_*), whose paint infantry_hdb.py carries over onto the new
+# models (read at build time, never packed, never committed)
+if (-not $CameosOnly -and @($Units | Where-Object { $allUnits[$_].Infantry }).Count) {
+    foreach ($big in (Join-Path $SteamDir 'ZH_Generals\Textures.big'), (Join-Path $SteamDir 'TexturesZH.big')) {
+        if (Test-Path $big) { & $python -I (Join-Path $here 'bigtool.py') extract $big $orig 'art\textures\zhca_' | Out-Null }
     }
 }
 # 1. the original models, only for their bones (never packed, never committed)
@@ -698,7 +728,7 @@ if (-not $CameosOnly) {
             if (Test-Path $ud) { Remove-Item -Recurse -Force $ud }
             New-Item -ItemType Directory -Force $ud | Out-Null
             $a = @('-b', '--factory-startup', '--python',
-                "`"$(Join-Path $here $allUnits[$u].Script)`"", '--', '--orig', "`"$origW3d`"", '--out', "`"$ud`"", '--size', $Size, '--samples', $Samples)
+                "`"$(Join-Path $here $allUnits[$u].Script)`"", '--', '--orig', "`"$origW3d`"", '--out', "`"$ud`"", '--size', $Size, '--samples', $Samples) + @($allUnits[$u].Args | Where-Object { $_ })
             "baking $u ($($running.Count + 1) running, $($queue.Count) waiting)"
             $running[$u] = @{ P = (Start-Blender $a (Join-Path $Out "$u.log")); T = Get-Date }
         }

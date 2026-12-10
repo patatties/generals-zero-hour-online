@@ -142,6 +142,10 @@ def paint(maps, palette, geo):
             base[sel] *= (1 - spec["tint"] / 2 + spec["tint"] * v)[:, None]
         gloss[sel] = spec.get("gloss", 0.0)
         team[sel] = spec["teamfn"](P)[sel] if "teamfn" in spec else bool(spec.get("team"))   # teamfn: team colour in places (bands)
+    if "base_over" in geo:          # per-texel base colour and team flag from elsewhere (infantry_hdb: EA's paint)
+        sel = geo["over_sel"]
+        base[sel] = geo["base_over"][sel]
+        team[sel] = geo["team_over"][sel]
     unknown = cov & ~np.isin(mat, list(palette))
     base[unknown] = (1.0, 0.0, 1.0)
 
@@ -196,7 +200,30 @@ def paint(maps, palette, geo):
         col[team] = (v[team][:, None] * np.array([1.0, 1 - sat, 1 - sat], np.float32))
         alpha[team] = 0.1
     col[~cov] = col[cov].mean(0) if cov.any() else 0.5
-    return np.concatenate([col, alpha[..., None]], -1).astype(np.float32)
+    out = np.concatenate([col, alpha[..., None]], -1).astype(np.float32)
+    return dilate(out, cov)
+
+
+def dilate(img, cov, steps=12):
+    """Spread every island's edge texels outwards into the empty atlas around it, so the downsampled texture and
+    the game's filtering at island edges read the island's own colour (and team flag), not the fill."""
+    img = img.copy()
+    done = cov.copy()
+    for _ in range(steps):
+        acc = np.zeros(img.shape, np.float32)
+        n = np.zeros(cov.shape, np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            sh = np.roll(done, (dy, dx), (0, 1))
+            acc += np.roll(img, (dy, dx), (0, 1)) * sh[..., None]
+            n += sh
+        grow = ~done & (n > 0)
+        if not grow.any():
+            break
+        img[grow] = acc[grow] / n[grow][:, None]
+        done |= grow
+    a = img[..., 3]
+    a[~cov] = np.where(a[~cov] < 0.99, 0.1, 1.0)       # keep the team flag binary
+    return img
 
 
 def downsample(img, k):
