@@ -65,6 +65,10 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
   hide      comma list of mesh names not drawn (sub-objects the INI shows only with an upgrade, e.g. TURRETUP01). As
             in the game (W3DModelDraw::doHideShowBoneSubObjs), hiding a mesh also hides the meshes on its bone's
             descendant bones, but not other meshes on the same bone. Hides the original model's too
+  anim      skinned infantry only: '<ANIM>:<frame|mid>' (an animation file of the unit's skeleton, in --orig) that
+            poses the original and the new model alike (default: the skeleton's bind pose). A skin (a model whose
+            HLOD names an external skeleton, <X>_SKL.w3d in --orig) is read with w3dskin.py instead of the importer;
+            its ZHC* textures mix the team colour in by their alpha, as the engine does
   extra     list of more models drawn with the unit at the same origin, e.g. ["nvloutpost_b"] (a second W3DModelDraw
             of the same object: the Listening outpost's radar mast); they count for the framing too
 Output: <out dir>\\Art\\Textures\\<texture>.tga (512 x 256: portrait 240 x 192 at 0,0, button 120 x 96 at 256,0; the INI
@@ -172,6 +176,76 @@ def ea_textures(w3d_path, dst):
                 break
 
 
+SKIN_ANIM = None    # the job's Anim key ('<ANIM>:<frame|mid>'), for skinned infantry
+
+
+def skin_model(path):
+    """(meshes, hlod) when the file is a skin on an external skeleton (EA's infantry), else None (the importer)."""
+    import w3dskin
+    try:
+        ms, h = w3dskin.read_meshes(path)
+    except Exception:
+        return None
+    if not h or not any(m["inf"] for m in ms):
+        return None
+    return ms, h
+
+
+def _orig_file(name):
+    for d in (orig_dir, w3d_dir):
+        if d and os.path.isdir(d):
+            for f in os.listdir(d):
+                if f.lower() == name.lower() + ".w3d":
+                    return os.path.join(d, f)
+    raise FileNotFoundError(f"cameo: {name}.w3d not in {orig_dir}")
+
+
+def build_skin(skin, tex_dir_):
+    """Blender meshes of a skin, posed by SKIN_ANIM on its skeleton (as the game draws it). Meshes of bones the
+    animation hides (EA sinks a prop's bone far underground) are left out. Each gets a material with its texture
+    (from tex_dir_) for import_model's material pass, and the 'rm_skin' mark."""
+    import w3dskin
+    ms, h = skin
+    hier, piv = w3dskin.read_skeleton(_orig_file(h["hier"]))
+    anim, frame_ = None, 0
+    if SKIN_ANIM:
+        name, _, fr = SKIN_ANIM.partition(":")
+        anim = w3dskin.read_anim(_orig_file(name))
+        frame_ = anim["frames"] // 2 if fr == "mid" else int(fr or 0)
+    posed = w3dskin.pose(piv, anim, frame_) if anim else w3dskin.pose(piv)
+    sub_bone = {n.split(".", 1)[-1].upper(): b for b, n in h["subs"]}
+    for m in ms:
+        inf = m["inf"] or [sub_bone.get(m["name"].upper(), 0)] * len(m["verts"])
+        vs, ns = w3dskin.to_model(m["verts"], m.get("normals"), inf, posed)
+        tris = [t for t in m["tris"] if min(vs[i][2] for i in t) > -60.0]
+        if not tris:
+            continue
+        me = bpy.data.meshes.new(m["name"])
+        me.from_pydata(vs, [], [tuple(t) for t in tris])
+        if m["uv"]:
+            uvl = me.uv_layers.new(name="UVMap")
+            for poly in me.polygons:
+                for li in poly.loop_indices:
+                    uvl.data[li].uv = m["uv"][me.loops[li].vertex_index]
+        for poly in me.polygons:
+            poly.use_smooth = True
+        if ns:
+            me.normals_split_custom_set_from_vertices([tuple(n) for n in ns])
+        tex = (m.get("tex") or [None])[0]
+        if tex:
+            mat = bpy.data.materials.new("s_" + m["name"])
+            mat.use_nodes = True
+            tn = mat.node_tree.nodes.new("ShaderNodeTexImage")
+            for f in os.listdir(tex_dir_):
+                if os.path.splitext(f)[0].lower() == os.path.splitext(tex)[0].lower():
+                    tn.image = bpy.data.images.load(os.path.join(tex_dir_, f))
+                    break
+            me.materials.append(mat)
+        ob = bpy.data.objects.new(m["name"], me)
+        ob["rm_skin"] = True
+        bpy.context.scene.collection.objects.link(ob)
+
+
 def import_model(path, team, hide=(), textures=True):
     """Imports a W3D file; returns (all new objects, the meshes that are drawn, temp dir). textures: True = ours (the
     textures dir), "ea" = EA's (from the archives), False = none."""
@@ -184,7 +258,11 @@ def import_model(path, team, hide=(), textures=True):
         for f in os.listdir(tex_dir):
             shutil.copy(os.path.join(tex_dir, f), tmp)
     before = set(bpy.data.objects)
-    bpy.ops.import_mesh.westwood_w3d(filepath=dst)
+    skin = skin_model(path)
+    if skin is not None:
+        build_skin(skin, tmp)
+    else:
+        bpy.ops.import_mesh.westwood_w3d(filepath=dst)
     new = [o for o in bpy.data.objects if o not in before]
     # The W3D importer reuses any armature already in the scene with the hierarchy's name: the original model (same
     # hierarchy name as ours) would then hang on our skeleton and be posed by our animation (the Mi-17's rotors carried
@@ -230,6 +308,19 @@ def import_model(path, team, hide=(), textures=True):
                 nt.links.new(col, mul.inputs[6])
                 mul.inputs[7].default_value = (*team, 1)
                 col = mul.outputs[2]
+            if o.get("rm_skin") and img.name.lower().startswith("zhc"):
+                # ZHCA: colour = a * team + (1 - a) * texture, a = 1 - alpha (W3DAssetManager's recolouring)
+                img.alpha_mode = "CHANNEL_PACKED"
+                inv = nt.nodes.new("ShaderNodeMath")
+                inv.operation = "SUBTRACT"
+                inv.inputs[0].default_value = 1.0
+                nt.links.new(tn.outputs["Alpha"], inv.inputs[1])
+                mix = nt.nodes.new("ShaderNodeMix")
+                mix.data_type = "RGBA"
+                nt.links.new(inv.outputs[0], mix.inputs["Factor"])
+                nt.links.new(col, mix.inputs[6])
+                mix.inputs[7].default_value = (*team, 1)
+                col = mix.outputs[2]
             nt.links.new(col, bsdf.inputs["Base Color"])
         o.data.materials.clear()
         o.data.materials.append(mat)
@@ -1242,6 +1333,7 @@ for job in jobs:
     if only and job["texture"].lower() not in [o.lower() for o in only.split(",")]:
         continue
     c = {k[:1].lower() + k[1:]: v for k, v in (job.get("camera") or {}).items()}
+    SKIN_ANIM = c.get("anim")
     kind = c.get("kind", "ground")
     orig = job.get("orig") or {}
     P_ea = ea_picture(orig.get("portrait"))

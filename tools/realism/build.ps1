@@ -405,6 +405,81 @@ $allUnits = [ordered]@{
         Models  = @('nvcargopln', 'nvcargopln_d', 'nvcargopln_d1', 'nvcargopln_a2')
         Renders = [ordered]@{ y20 = @('nvcargopln', 'nvcargopln_a2'); y20_damaged = @('nvcargopln_d', 'nvcargopln_d1') }
     }
+
+    # ---- infantry (skinned on EA's own skeletons: every EA animation stays; names and descriptions stay EA's,
+    # so no RealName; Infantry = skin models: bonecheck checks the skeleton). Cameos: EA's infantry portraits and
+    # buttons are photographs of real soldiers: they stay EA's (the owner's choice), upscaled by the HD textures like
+    # every other EA texture (mod/hdtex). No Cameo here.
+    ranger = @{        # US Army rifleman, XM7
+        Script  = 'models\inf_ranger.py'
+        Infantry = $true
+        Extract = @('art\w3d\airngr')
+        Models  = @('airngr_skn', 'airngr_f_skn')
+        Renders = [ordered]@{}
+    }
+    missiledefender = @{        # US Army Javelin gunner
+        Script  = 'models\inf_missiledefender.py'
+        Infantry = $true
+        Extract = @('art\w3d\nithnt')
+        Models  = @('nithnt_skn')
+        Renders = [ordered]@{}
+    }
+    pathfinder = @{        # US Army sniper, Mk22 MRAD
+        Script  = 'models\inf_pathfinder.py'
+        Infantry = $true
+        Extract = @('art\w3d\aipfdr')
+        Models  = @('aipfdr_skn')
+        Renders = [ordered]@{}
+    }
+    pilot = @{        # USAF aircrew after ejection
+        Script  = 'models\inf_pilot.py'
+        Infantry = $true
+        Extract = @('art\w3d\airplt')
+        Models  = @('airplt_skn')
+        Renders = [ordered]@{}
+    }
+    burton = @{        # US Army Special Forces operator
+        Script  = 'models\inf_burton.py'
+        Infantry = $true
+        Extract = @('art\w3d\aihero')
+        Models  = @('aihero_skn')
+        Renders = [ordered]@{}
+    }
+    redguard = @{        # PLA rifleman, QBZ-191 with bayonet
+        Script  = 'models\inf_redguard.py'
+        Infantry = $true
+        Extract = @('art\w3d\nicnsc')
+        Models  = @('nicnsc_skn', 'nicnsc_f_skn')
+        Renders = [ordered]@{}
+    }
+    tankhunter = @{        # PLA anti-tank gunner, PF-98
+        Script  = 'models\inf_tankhunter.py'
+        Infantry = $true
+        Extract = @('art\w3d\nimsst')
+        Models  = @('nimsst_skn')
+        Renders = [ordered]@{}
+    }
+    hacker = @{        # PLA cyber operator, field terminal and satcom
+        Script  = 'models\inf_hacker.py'
+        Infantry = $true
+        Extract = @('art\w3d\nihckr')
+        Models  = @('nihckr_skn')
+        Renders = [ordered]@{}
+    }
+    blacklotus = @{        # PLA special operations officer
+        Script  = 'models\inf_blacklotus.py'
+        Infantry = $true
+        Extract = @('art\w3d\nihero')
+        Models  = @('nihero_skn')
+        Renders = [ordered]@{}
+    }
+    minigunner = @{        # PLA heavy gunner, microgun (Infantry general)
+        Script  = 'models\inf_minigunner.py'
+        Infantry = $true
+        Extract = @('art\w3d\nicnsc')
+        Models  = @('nicnsci_skn')
+        Renders = [ordered]@{}
+    }
 }
 if (-not $Units) { $Units = @($allUnits.Keys) }
 $Units = @($Units | ForEach-Object { $_.Split(',') } | Where-Object { $_ })
@@ -482,7 +557,7 @@ if (Test-Path $ruPrev) { Remove-Item -Recurse -Force $ruPrev }
 if (Test-Path $ru) { if ($Cameos) { Move-Item $ru $ruPrev } else { Remove-Item -Recurse -Force $ru } }
 New-Item -ItemType Directory -Force $ru | Out-Null
 $unitJson = Join-Path $ru 'units.json'
-$table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
+$table = @($Units | Where-Object { $allUnits[$_].RealName -or ($allUnits[$_].Infantry -and $allUnits[$_].Cameo) } | ForEach-Object {
     $e = $allUnits[$_]
     $cam = [ordered]@{}
     if ($e.Cameo) { foreach ($k in $e.Cameo.Keys) { $cam[$k.Substring(0, 1).ToLowerInvariant() + $k.Substring(1)] = $e.Cameo[$k] } }
@@ -526,6 +601,8 @@ if (Test-Path $pakSrc) { Remove-Item -Recurse -Force $pakSrc }
 New-Item -ItemType Directory -Force (Join-Path $pakSrc 'Art\W3D'), (Join-Path $pakSrc 'Art\Textures') | Out-Null
 Copy-Item (Join-Path $gen 'Art\W3D\*.w3d') (Join-Path $pakSrc 'Art\W3D')
 Copy-Item (Join-Path $gen 'Art\Textures\*.dds') (Join-Path $pakSrc 'Art\Textures')
+# infantry: ZHCA_RM_*.tga (team colour in the alpha: the engine recolours these only when they stay uncompressed)
+Copy-Item (Join-Path $gen 'Art\Textures\*.tga') (Join-Path $pakSrc 'Art\Textures') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $ru 'Art\Textures\*.tga') (Join-Path $pakSrc 'Art\Textures')
 Copy-Item (Join-Path $ru 'Data') $pakSrc -Recurse
 if ($soundNames) {

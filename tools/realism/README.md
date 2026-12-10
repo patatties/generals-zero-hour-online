@@ -1106,3 +1106,47 @@ bones, every variant and add-on, rotors on our own animation.
   ahead of the tip and 0.6 m above it (close to the tip); the engine-trail bones stay off the airframe, 2.6-3 m ahead
   of and ~1 m under the wing between the pylons, not at our two nozzles: not fixable inside the bone rules (accepted). Our `NVCBOMBER_D` carries them into the two nozzles and to the wingtips in the damaged states,
   and `SMOKE01` onto the right wing.
+
+## Infantry: USA and China (skinned on EA's skeletons)
+
+Every USA and China infantry model (and the generals' copies, which use the same files) gets a modern soldier behind
+Real-units; GLA stays EA's. Names and descriptions stay EA's (no `RealName`).
+
+| EA unit | Becomes | Files (EA skeleton) | Triangles | Team colour |
+|---|---|---|---|---|
+| Ranger (also the campaign's Chinese Agent) | US Army rifleman, OCP, ECH, XM7 | `airngr_skn`, `airngr_f_skn` | 2626 | plate carrier, shoulder patch |
+| Missile Defender | Javelin gunner | `nithnt_skn` | ~2700 | plate carrier, shoulder patch |
+| Pathfinder | sniper, boonie, ghillie veil, Mk22 MRAD | `aipfdr_skn` (ZH's) | ~2400 | chest rig, shoulder patch |
+| Pilot | USAF aircrew, flight suit, HGU-55/P | `airplt_skn` | ~2000 | survival vest, visor housing |
+| Colonel Burton | Special Forces operator, M4A1, knife, charges | `aihero_skn` | ~2800 | plate carrier, shoulder patch |
+| Red Guard | PLA rifleman, Type 07, QGF-03, QBZ-191 + bayonet | `nicnsc_skn`, `nicnsc_f_skn` | 2378 | vest, helmet band |
+| Tank Hunter | PLA AT gunner, PF-98 | `nimsst_skn` | ~2500 | vest, helmet band |
+| Hacker | PLA cyber operator: field terminal, satcom panel, mast | `nihckr_skn` | 2090 | vest, cap band |
+| Black Lotus | special operations officer, ponytail, case + uplink dish | `nihero_skn` | 2146 | plate carrier |
+| Mini-gunner (Infantry general) | PLA heavy gunner, six-barrel microgun | `nicnsci_skn` | ~2500 | vest, helmet band |
+
+**How it works.** An EA infantry model is one skinned mesh (`<X>_SKN.w3d`) whose HLOD names a separate skeleton
+(`<X>_SKL.w3d`); all animations are `<X>_SKL.<anim>`. Our `<X>_SKN.w3d` is a new skin on the same skeleton name, so
+every EA animation (walk, fire, die, garrison, flag raising, hacking) drives it unchanged, and EA's skeletons and
+animations are not shipped. Like EA's, each vertex follows one bone (rigid skinning; `meshgeometry.cpp`). Props that
+EA animates on their own bones (the Hacker's case, lid, antenna and satcom, Black Lotus' case and dish, Burton's
+knife and charges, the Pilot's radio, the Missile Defender's pack) are built on those bones; EA hides a prop by
+sinking its bone thousands of units underground, which hides ours too.
+
+* `w3dskin.py`: reads skeletons, skins and animations (classic and timecoded), poses them, writes a skin W3D
+  (vertices in bone space at the bind pose, `0x0E` influences, EA's skin shader). `infrender.py`: renders skins posed
+  by any animation frame, with the ZHCA team colour (preview sheets; `bonecheck.py` also checks skins: same
+  skeleton, every influence and sub-object on an existing bone, the muzzle flash kept).
+* `models/soldier.py` (rig from EA's bind pose, body builder with bone contexts), `kit.py` (helmets, caps, hair,
+  carriers, weapons, props), `infantry.py` (build, bake, paint, write every model of a unit), `infantry_paint.py`
+  (camo patterns, the painted Generals light), `inf_common.py` (US / PLA palettes), `inf_<unit>.py` per unit.
+* **Texture:** one 256 x 256 `ZHCA_RM_<unit>.tga`, 32-bit, uncompressed (the engine recolours ZHC textures only then):
+  the alpha is the team mask (`colour = a * team + (1 - a) * paint`, `a = 1 - alpha`). Painted like EA's: soft top
+  light (half-Lambert plus the sun's cast shadows), AO, saturated, faces lifted. More texels for faces and team parts.
+* **Weapons** are scaled to reach EA's `MUZZLE01` (at most 1.3x real size, as EA's are oversized too); the muzzle
+  flash is our own quads on EA's texture.
+* **Cameos stay EA's** (the owner's choice): EA's infantry portraits and buttons are photographs; the HD textures
+  upscale them like every EA texture (mod/hdtex).
+* Sizes: ~2000-2900 triangles per soldier against EA's 150-250 (a screen of 100 soldiers is ~250k triangles).
+* **Sync check:** `synccheck.ps1` records an all-AI skirmish with Real-units on and with it off (the stress test
+  spawns the ten infantry units), then plays each replay back headless both ways; all four must exit 0.
