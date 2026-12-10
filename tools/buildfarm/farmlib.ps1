@@ -7,7 +7,15 @@
 # units\<unit> (bake outputs and manifest) and is checked here like a local bake. When the host goes away, its unit
 # is taken back and baked here.
 
-$script:FarmShare = '\\172.16.1.198\public\ZHO-buildfarm'   # W:\ZHO-buildfarm
+# the queue share: $env:ZHO_FARM when set, else the W: drive (as Peter's machines map \\172.16.1.198\public, with
+# the credentials saved for that name), else the NAS by address
+function Resolve-FarmShare {
+    foreach ($d in @($env:ZHO_FARM, 'W:\ZHO-buildfarm', '\\172.16.1.198\public\ZHO-buildfarm') | Where-Object { $_ }) {
+        try { if (Test-Path (Join-Path $d 'hosts')) { return $d } } catch { }
+    }
+    $null
+}
+$script:FarmShare = Resolve-FarmShare
 $script:FarmStaleMinutes = 4
 
 function Get-FarmHost {
@@ -37,7 +45,7 @@ function Get-FarmCommit([string]$repo) {
 
 # queues one 'bake' job per unit; $null (and why) when the farm is not used
 function New-FarmBatch([string]$repo, [string[]]$units, [int]$size, [int]$samples) {
-    try { if (-not (Test-Path $script:FarmShare)) { "farm: $($script:FarmShare) not reachable, baking here only"; return } } catch { return }
+    if (-not $script:FarmShare) { 'farm: the farm share (W:\ZHO-buildfarm) is not reachable, baking here only'; return }
     $h = Get-FarmHost
     if (-not $h) { "farm: no build-farm host is on, baking here only"; return }
     $c = Get-FarmCommit $repo

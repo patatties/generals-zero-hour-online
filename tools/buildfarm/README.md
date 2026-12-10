@@ -10,7 +10,9 @@ with the laptop **when it is on**. It is off at night and in use for games by da
 
 ## How it works
 
-A queue on the NAS: `W:\ZHO-buildfarm` (`\\172.16.1.198\public\ZHO-buildfarm`)
+A queue on the NAS: `W:\ZHO-buildfarm` (`\\172.16.1.198\public\ZHO-buildfarm`). Requesters find it as `$env:ZHO_FARM`,
+else `W:\ZHO-buildfarm` (the mapped drive, with its saved credentials), else by address; the folder needs read/write
+for the account each machine uses on the NAS.
 
 | folder | |
 |---|---|
@@ -51,7 +53,8 @@ powershell -ExecutionPolicy Bypass -File tools\buildfarm\submit.ps1 -Script mod\
   `%USERPROFILE%\GeneralsBuild\realism`, so a bake running on the laptop is not touched. For a realism job they are
   the build.ps1 output dir without `orig\` (EA's models) and the preview scenes: `zh-content-realism.pak`,
   `RealismMod.big`, `out\Art\...`, `realunits\`, `renders\`, the logs and reports.
-* **Fallback**: `submit.ps1` runs the job on this machine (realism: `build.ps1 -Out <Dest>` from this checkout) when
+* **Fallback**: `submit.ps1` runs the job on this machine, at exactly `-Ref` (a temporary git worktree when this
+  checkout is elsewhere; a branch name means the GitHub branch), when
   the share is not reachable, no host heartbeat is younger than 4 minutes, no host takes the job within 5 minutes, or
   the host's heartbeat goes stale mid-job (it then takes the job back). `-NoFallback` exits with 3 instead, for a
   thread that wants to decide itself. A job that *fails* on the host exits with 1 and does not fall back (the

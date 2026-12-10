@@ -19,7 +19,7 @@ param(
     [string[]]$ScriptArgs = @(),
     [string[]]$Collect = @(),
     [string]$Dest = '',
-    [string]$Farm = '\\172.16.1.198\public\ZHO-buildfarm',
+    [string]$Farm = '',            # default: $env:ZHO_FARM, else W:\ZHO-buildfarm, else \\172.16.1.198\public\ZHO-buildfarm
     [int]$ClaimMinutes = 5,
     [int]$StaleMinutes = 4,
     [switch]$NoFallback
@@ -31,23 +31,43 @@ $id = '{0:yyyyMMdd-HHmmss}-{1}-{2}' -f (Get-Date), $env:COMPUTERNAME.ToLowerInva
 if (-not $Dest) { $Dest = Join-Path $env:USERPROFILE "GeneralsBuild\farm-results\$id" }
 $head = (& git -C $repo rev-parse HEAD).Trim()
 if (-not $Ref) { $Ref = $head }
+. (Join-Path $PSScriptRoot 'farmlib.ps1')
+if (-not $Farm) { $Farm = Resolve-FarmShare }
 
 function Invoke-Local([string]$why) {
     if ($NoFallback) { Write-Warning "farm: $why"; exit 3 }
     Write-Warning "farm: $why; running on $env:COMPUTERNAME"
-    $sha = (& git -C $repo rev-parse "$Ref^{commit}" 2>$null)
-    if ($sha -and $sha.Trim() -ne $head) { Write-Warning "this checkout is at $head, not ${Ref}: building the checkout" }
+    # exactly the commit asked for: this checkout when it is at that commit, else a temporary worktree of it
+    $root = $repo; $wt = $null
+    & git -C $repo fetch --quiet origin 2>$null
+    # a branch name means GitHub's branch (as on the farm), not a local branch of the same name
+    $sha = & git -C $repo rev-parse --verify --quiet "origin/$Ref^{commit}" 2>$null
+    if (-not $sha) { $sha = & git -C $repo rev-parse --verify --quiet "$Ref^{commit}" 2>$null }
+    if (-not $sha) { Write-Warning "farm: commit $Ref not found here"; exit 1 }
+    $sha = $sha.Trim()
+    if ($sha -ne $head) {
+        $wt = Join-Path $env:TEMP "zho-farm-$id"
+        & git -C $repo worktree add --quiet --detach $wt $sha 2>&1 | Out-Null
+        if ($LASTEXITCODE) { Write-Warning "farm: could not check out $sha"; exit 1 }
+        $root = $wt
+        "building $($sha.Substring(0, 8)) in $wt (this checkout is at $($head.Substring(0, 8)))"
+    }
     New-Item -ItemType Directory -Force $Dest | Out-Null
+    try {
     if ($type -eq 'realism') {
         $p = @{ Out = $Dest }
         if ($Units) { $p.Units = $Units }; if ($Size) { $p.Size = $Size }; if ($Samples) { $p.Samples = $Samples }
         if ($Render) { $p.Render = $true }; if ($CameosOnly) { $p.CameosOnly = $true }
-        & (Join-Path $repo 'tools\realism\build.ps1') @p
+        $p.Local = $true
+        & (Join-Path $root 'tools\realism\build.ps1') @p
     } else {
-        & (Join-Path $repo $Script) @ScriptArgs
-        foreach ($c in $Collect) { $path = if ([IO.Path]::IsPathRooted($c)) { $c } else { Join-Path $repo $c }; if (Test-Path $path) { Copy-Item -Recurse -Force $path $Dest } }
+        # as the farm runs it: arguments as on a command line (-Name value)
+        & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $root $Script) @ScriptArgs
+        if ($LASTEXITCODE) { throw "$Script failed (exit $LASTEXITCODE)" }
+        foreach ($c in $Collect) { $path = if ([IO.Path]::IsPathRooted($c)) { $c } else { Join-Path $root $c }; if (Test-Path $path) { Copy-Item -Recurse -Force $path $Dest } }
     }
-    if (-not $?) { exit 1 }
+    } catch { Write-Warning "$_"; exit 1 }
+    finally { if ($wt) { & git -C $repo worktree remove --force $wt 2>&1 | Out-Null } }
     "done here: $Dest"
     exit 0
 }
@@ -66,7 +86,7 @@ function Get-FreshHost {
 }
 
 # 1. is a host up?
-if (-not (Test-Path $Farm)) { Invoke-Local "$Farm not reachable" }
+if (-not $Farm -or -not (Test-Path $Farm)) { Invoke-Local "the farm share is not reachable ($(if ($Farm) { $Farm } else { 'W:\ZHO-buildfarm' }))" }
 if (-not (Get-FreshHost)) { Invoke-Local 'no build-farm host is on' }
 
 # 2. the job
@@ -88,7 +108,9 @@ $result = Join-Path $resDir 'result.json'
 $t0 = Get-Date
 while ((Test-Path $q) -and ((Get-Date) - $t0).TotalMinutes -lt $ClaimMinutes) { Start-Sleep 10 }
 if (Test-Path $q) {
-    try { Remove-Item $q -ErrorAction Stop; Invoke-Local "no host took the job within $ClaimMinutes minutes" } catch { }   # taken just now
+    $back = $true
+    try { Remove-Item $q -ErrorAction Stop } catch { $back = $false }   # taken just now
+    if ($back) { Invoke-Local "no host took the job within $ClaimMinutes minutes" }
 }
 
 # 4. wait; take it back when the host goes away
