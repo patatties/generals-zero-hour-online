@@ -566,6 +566,16 @@ Bool AIGroup::friend_computeGroundPath( const Coord3D *pos, CommandSourceType cm
 	if (m_dirty)
 		recompute();
 
+#if !RETAIL_COMPATIBLE_AIGROUP
+	// ZHO: never leave the path of an earlier move behind: the early returns below kept it, and a group then
+	// moved along a path that started somewhere else.  (It also leaked when a new path replaced it.)
+	if (m_groundPath)
+	{
+		deleteInstance(m_groundPath);
+		m_groundPath = nullptr;
+	}
+#endif
+
 	std::list<Object *>::iterator i;
 	// compute current centroid of the team
 	Coord3D center;
@@ -1071,11 +1081,129 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 /**
  * Move to given position(s)
  */
-void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType cmdSource )
+void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType cmdSource, const Real *finalFacing )
 {
 	Real dx, dy;
 	Coord3D center;
 	if (!getCenter( &center )) return;
+
+#if !RETAIL_COMPATIBLE_AIGROUP
+	// ZHO: the formation follows the shared group path as a block: every unit gets a waypoint at its own place
+	// next to the path every STEP along it (corners included), so its own path searches stay short and parallel
+	// to the others.  Before, a unit only got its final place (the original code dropped the group path unless
+	// it had two corners far from both ends), and each long search went through the same coarse (hierarchical)
+	// cells and around the same side of each obstacle: the whole group converged on one line and drove there as
+	// a long column.  Where a unit's place next to the path is blocked (a narrow pass), it moves in towards the
+	// path, so the block narrows to get through and widens again after it.
+	struct SpinePoint { Coord3D pos; PathfindLayerEnum layer; };
+	std::vector<SpinePoint> spine;	// the group path (or the straight line) from the group to the goal
+	Coord3D endPoint = *pos;
+	if (m_groundPath) {
+		endPoint = *m_groundPath->getLastNode()->getPosition();
+		for (const PathNode *node = m_groundPath->getFirstNode(); node; node = node->getNextOptimized()) {
+			SpinePoint sp;
+			sp.pos = *node->getPosition();
+			sp.layer = node->getLayer();
+			spine.push_back(sp);
+		}
+		deleteInstance(m_groundPath);
+		m_groundPath = nullptr;
+	} else {
+		SpinePoint sp;
+		sp.pos = center;
+		sp.layer = LAYER_GROUND;
+		spine.push_back(sp);
+		sp.pos = *pos;
+		spine.push_back(sp);
+	}
+	std::vector<SpinePoint> samples;
+	{
+		// 8 cells for groups a player moves (up to ~30 units); longer for very large groups, whose many short path
+		// searches all come due together (400-unit stress test: 1.1 s stalls at 8 cells for every group size)
+		Int members = (Int)m_memberList.size();
+		Int stepCells = members / 4;
+		if (stepCells < 8) stepCells = 8;
+		if (stepCells > 24) stepCells = 24;
+		const Real STEP = stepCells*PATHFIND_CELL_SIZE_F;
+		const Real NEAR_ENDS = 3*PATHFIND_CELL_SIZE_F;
+		Real total = 0.0f;
+		for (size_t k = 1; k < spine.size(); ++k) {
+			dx = spine[k].pos.x - spine[k-1].pos.x;
+			dy = spine[k].pos.y - spine[k-1].pos.y;
+			total += sqrtf(dx*dx + dy*dy);
+		}
+		Real along = 0.0f;
+		for (size_t k = 1; k < spine.size(); ++k) {
+			dx = spine[k].pos.x - spine[k-1].pos.x;
+			dy = spine[k].pos.y - spine[k-1].pos.y;
+			const Real len = sqrtf(dx*dx + dy*dy);
+			const Int steps = (Int)(len / STEP) + 1;	// the corner itself is the last step
+			for (Int n = 1; n <= steps; ++n) {
+				const Real t = (Real)n / (Real)steps;
+				const Real at = along + len * t;
+				if (at < NEAR_ENDS || at > total - NEAR_ENDS)
+					continue;
+				SpinePoint sp;
+				sp.pos.x = spine[k-1].pos.x + dx * t;
+				sp.pos.y = spine[k-1].pos.y + dy * t;
+				sp.pos.z = spine[k-1].pos.z + (spine[k].pos.z - spine[k-1].pos.z) * t;
+				sp.layer = (n == steps) ? spine[k].layer : spine[k-1].layer;
+				samples.push_back(sp);
+			}
+			along += len;
+		}
+	}
+
+	std::list<Object *>::iterator i;
+	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
+	{
+		if ((*i)->isDisabledByType( DISABLED_HELD ) )
+		{
+			continue; // don't bother telling the occupants to move.
+		}
+		Object *theUnit = (*i);
+		AIUpdateInterface *ai = theUnit->getAIUpdateInterface();
+		if (ai == nullptr)
+		{
+			continue;
+		}
+		Coord2D offset;
+		theUnit->getFormationOffset(&offset);
+
+		std::vector<Coord3D> path;
+		for (size_t c = 0; c < samples.size(); ++c) {
+			const Coord3D onPath = samples[c].pos;
+			// (the straight line, without a group path, can cross something: no waypoint there)
+			if (!TheAI->pathfinder()->validMovementPosition(theUnit->getCrusherLevel() > 0, samples[c].layer,
+					ai->getLocomotorSet(), &onPath))
+				continue;
+			Coord3D dest = onPath;
+			// Full offset if the unit can reach it straight from the path; else half of it, else on the path.
+			for (Int quarters = 4; quarters >= 0; quarters -= 2) {
+				dest.x = onPath.x + offset.x * quarters * 0.25f;
+				dest.y = onPath.y + offset.y * quarters * 0.25f;
+				if (quarters == 0)
+					break;
+				if (TheAI->pathfinder()->isLinePassable(theUnit, ai->getLocomotorSet().getValidSurfaces(),
+						samples[c].layer, onPath, dest, false, true))
+					break;
+			}
+			path.push_back( dest );
+		}
+
+		Coord3D dest = endPoint;
+		dest.x += offset.x;
+		dest.y += offset.y;
+		TheAI->pathfinder()->adjustDestination(theUnit, ai->getLocomotorSet(), &dest, nullptr);
+		TheAI->pathfinder()->updateGoal(theUnit, &dest, LAYER_GROUND);
+		path.push_back(dest);
+		if (finalFacing)
+			ai->setNextPathFinalFacing(*finalFacing);
+		ai->aiFollowPath( &path, nullptr, cmdSource );
+		ai->clearNextPathFinalFacing();
+	}
+#else
+
 
 
 	PathNode *startNode = nullptr;
@@ -1171,6 +1299,7 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 		}
 
 	}
+#endif
 }
 //-------------------------------------------------------------------------------------------------
 // Internal function for moving a group of vehicles as a column.
@@ -1816,7 +1945,8 @@ Bool AIGroup::formationLineCenter( const Coord3D *lineStart, const Coord3D *line
  * 'position', with a line its front row is.  Pure function of its inputs: every machine computes the same.
  */
 void AIGroup::computeFormationLayout( const std::vector<Object *> &units, const Coord3D &center, const Coord3D &position,
-	const Coord3D *lineStart, const Coord3D *lineEnd, std::vector<Object *> &outUnits, std::vector<Coord2D> &outOffsets )
+	const Coord3D *lineStart, const Coord3D *lineEnd, std::vector<Object *> &outUnits, std::vector<Coord2D> &outOffsets,
+	Real *outFacing )
 {
 	outUnits.clear();
 	outOffsets.clear();
@@ -1851,6 +1981,8 @@ void AIGroup::computeFormationLayout( const std::vector<Object *> &units, const 
 		}
 		dir = facing;
 	}
+	if (outFacing)
+		*outFacing = atan2f(dir.y, dir.x);	// the way the block faces; every unit turns to it on arrival
 	Coord2D side;
 	side.x = -dir.y;
 	side.y = dir.x;
@@ -1992,7 +2124,8 @@ void AIGroup::groupMoveInFormation( const Coord3D *p_posIn, CommandSourceType cm
 
 	std::vector<Object *> ordered;
 	std::vector<Coord2D> offsets;
-	computeFormationLayout( units, center, position, lineStart, lineEnd, ordered, offsets );
+	Real facing = 0.0f;
+	computeFormationLayout( units, center, position, lineStart, lineEnd, ordered, offsets, &facing );
 	const Int count = (Int)ordered.size();
 
 	const FormationID id = TheAI->getNextFormationID();
@@ -2006,7 +2139,7 @@ void AIGroup::groupMoveInFormation( const Coord3D *p_posIn, CommandSourceType cm
 
 	m_dirty = TRUE;	// group speed is the slowest member's; recomputed on use
 	friend_computeGroundPath( &position, cmdSource );
-	friend_moveFormationToPos( &position, cmdSource );
+	friend_moveFormationToPos( &position, cmdSource, &facing );
 }
 
 //-------------------------------------------------------------------------------------------------

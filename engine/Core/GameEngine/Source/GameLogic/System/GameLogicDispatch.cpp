@@ -254,6 +254,30 @@ static void doStressSpawn(Int unitsPerPlayer, Bool formation)
 		}
 	}
 
+	// ZHO -background test only (mod/test/formation-shots.ps1): ZHO_STRESS_TARGET=<distance>[,<line half width>[,<line
+	// angle>]] sends the group <distance> towards the target instead of all the way, from a looser block (4 wide,
+	// 30 apart). With a line half width > 0 the formation move gets a dragged line (as a right-drag) of that half
+	// width through that point, turned <line angle> degrees from square to the move. Never read in a normal game.
+	static Real s_targetDist = -1.0f;
+	static Real s_lineHalf = 0.0f;
+	static Real s_lineAngle = 0.0f;
+	static Bool s_targetRead = FALSE;
+	if (!s_targetRead)
+	{
+		s_targetRead = TRUE;
+		const char* env = TheGlobalData->m_background ? getenv("ZHO_STRESS_TARGET") : nullptr;
+		if (env && *env)
+		{
+			float d = -1.0f, h = 0.0f, a = 0.0f;
+			if (sscanf(env, "%f,%f,%f", &d, &h, &a) >= 1 && d > 0.0f)
+			{
+				s_targetDist = d;
+				s_lineHalf = h;
+				s_lineAngle = a;
+			}
+		}
+	}
+
 	// players with a command center, in player list order; the first command center in object order
 	Player* players[MAX_PLAYER_COUNT];
 	Coord3D bases[MAX_PLAYER_COUNT];
@@ -303,8 +327,8 @@ static void doStressSpawn(Int unitsPerPlayer, Bool formation)
 			continue;
 		dx /= len;
 		dy /= len;
-		const Real spacing = 14.0f;
-		const Int perRow = 20;
+		const Real spacing = s_targetDist > 0.0f ? 30.0f : 14.0f;
+		const Int perRow = s_targetDist > 0.0f ? 4 : 20;
 
 		AIGroupPtr group = TheAI->createGroup();
 		if (!group)
@@ -338,7 +362,26 @@ static void doStressSpawn(Int unitsPerPlayer, Bool formation)
 			}
 		}
 		Coord3D dest = target;
-		if (formation)
+		if (s_targetDist > 0.0f)
+		{
+			dest.x = base.x + dx * s_targetDist;
+			dest.y = base.y + dy * s_targetDist;
+			dest.z = TheTerrainLogic->getGroundHeight(dest.x, dest.y);
+		}
+		if (formation && s_lineHalf > 0.0f)
+		{
+			// square to the move (dx, dy), turned by s_lineAngle
+			const Real a = s_lineAngle * PI / 180.0f;
+			const Real lx = -dy * cosf(a) - dx * sinf(a);
+			const Real ly = dx * cosf(a) - dy * sinf(a);
+			Coord3D lineStart = dest, lineEnd = dest;
+			lineStart.x -= lx * s_lineHalf;
+			lineStart.y -= ly * s_lineHalf;
+			lineEnd.x += lx * s_lineHalf;
+			lineEnd.y += ly * s_lineHalf;
+			group->groupMoveInFormation(&dest, CMD_FROM_SCRIPT, &lineStart, &lineEnd);
+		}
+		else if (formation)
 			group->groupMoveInFormation(&dest, CMD_FROM_SCRIPT);
 		else
 			group->groupAttackMoveToPosition(&dest, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT);

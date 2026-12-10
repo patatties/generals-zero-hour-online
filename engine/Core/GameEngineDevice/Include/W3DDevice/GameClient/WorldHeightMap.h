@@ -124,6 +124,10 @@ public:
 		NORMAL_DRAW_HEIGHT = 1 + 4*VERTEX_BUFFER_TILE_LENGTH,
 		LOW_ANGLE_DRAW_WIDTH = 1 + (NORMAL_DRAW_WIDTH-1) * 2,
 		LOW_ANGLE_DRAW_HEIGHT = 1 + (NORMAL_DRAW_HEIGHT-1) * 2,
+		// GZHO: the user camera zoomed out to ViewMaxCameraHeightScale 2 sees past the low angle area at the far
+		// corners of the screen; it draws this much, so no terrain edge shows (the far clip plane follows it).
+		FAR_DRAW_WIDTH = 1 + (NORMAL_DRAW_WIDTH-1) * 3,
+		FAR_DRAW_HEIGHT = 1 + (NORMAL_DRAW_HEIGHT-1) * 3,
 	};
 
 protected:
@@ -205,6 +209,7 @@ protected:
 	/// UV mapping data for a cell to map into the terrain texture.
 	void getUVForNdx(Int ndx, float *minU, float *minV, float *maxU, float*maxV);
 	Bool getUVForTileIndex(Int ndx, Short tileNdx, float U[4], float V[4]);
+	Short wangTileNdx(Int ndx, Short tileNdx); ///< GZHO: the tile a Wang texture class shows at this cell
 	Int getTextureClassFromNdx(Int tileNdx);
 	void readTexClass(TXTextureClass *texClass, TileData **tileData);
 	Int updateTileTexturePositions(Int *edgeHeight); ///< Places each tile in the texture.

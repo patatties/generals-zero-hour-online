@@ -1,5 +1,63 @@
 # Changelog and decisions
 
+## 2026-12-10 (terrain repetition broken with Wang tiles)
+- Peter: the repetition in the ground texture is obvious and breaks the illusion. Every texture class repeats one
+  block of 4x4 tiles (8x8 cells); the same pebbles come back on a fixed grid. Now the 116 natural ground files of
+  4x4 tiles (sand, dirt, grass, snow, rock fields) are Wang tile sets made from the texture itself
+  (mod/hdtex/terrain-wang.py): a tile is its original middle, strips from two fixed places of the source along its
+  edges (one place per edge colour, chosen to look like the average ground), joined along minimum-error cuts.
+  Nothing is drawn or invented. The engine picks, per block of 2x2 cells, the tile whose edge colours match a hash of
+  the block's edges (WorldHeightMap::wangTileNdx), so there is no period any more. Drawing only: the map's tile
+  indices are not changed. Cliffs, roads, concrete, asphalt, fields and the 2x2 and bigger files keep their layout.
+- The file stays a seamless 4x4 texture and says it is a Wang set only after its pixels ("ZHOWANG1"), so an exe
+  that predates this draws it as before. terrain-pack.py --wang <dir> writes them; ZHO_NO_WANG=1 turns it off.
+- The large light and dark patches repeated every 31.5 cells: the engine stretches the ground light map (TSNoiseUrb)
+  and the cloud shadow (TSCloudMed) once over that. mod/hdtex/terrain-macro.py makes ZHOMacroNoise/ZHOMacroCloud: 4x4
+  repeats of EA's texture, each bent differently by a smooth shift that repeats once over the whole texture (the light
+  map also times itself at 3x3, turned). Packed with the HD terrain (HDTerrain4\Art\Textures\); the engine stretches
+  them over 126 cells when they are there (TerrainTex.cpp zhoMacroName). A map's own macro texture is left alone.
+  ZHO_NO_MACRO2=1 turns it off. No measurable fps cost (paused 603 vs 568, running 200 vs 197, within run noise).
+
+## 2026-12-10 (HD terrain at 256 texels, camera further out)
+- Peter: the terrain may have a much higher resolution and the camera more distance; next to the units the ground
+  looked coarse because the view is so close. Ground now 256 texels per tile of 2x2 cells, 128 a cell (was 64 with PR 78, EA: 32), the user
+  camera zooms out to 2.0x retail MaxCameraHeight (was 1.6x).
+- Tiles: `terrain-hd.py --out-scale 4` keeps the drawing Peter approved for the 2x set: SDXL gets the same input and
+  seed and draws at the same size (1024 px for EA's 128 and 256 px files, 215 of 250 tiles), and that drawing is now
+  kept at 4x instead of shrunk to 2x. The 35 bigger cliff/field files were drawn at their 2x size (768 or 1280 px),
+  so at 4x they are that drawing enlarged; drawing them at 4x made other pictures (sand turned into pebbles), which
+  is not what Peter wants. Packed as `HDTerrain4\Art\Terrain\` in zh-content-realism-terrain.pak (Real-units).
+- Engine: 256 texels a tile when the device takes an 8192 wide atlas, else 128 (the 4x tiles are scaled down when
+  read) or 64. With HD tiles the atlas is 32 bit (A1R5G5B5 banded the gradients), has a mip level per doubling (5,
+  smallest still 16 texels a tile so the tile borders hold as in EA's 3 levels), and the terrain is sampled
+  trilinear + 8x anisotropic whatever the texture filter option says (default bilinear showed mip bands and blur at
+  the flat top of the screen). An exe that predates this ignores HDTerrain4 (no HD terrain, EA's tiles).
+- Camera: `ViewMaxCameraHeightScale` 2.0. Client side only: GameData.ini is in the INI CRC, so MaxCameraHeight stays
+  310. Zoomed out that far the far corners of a 16:9 view pass the low-angle terrain area, so the user camera draws
+  3x the normal area (`FAR_DRAW_WIDTH`, 385 cells); the far clip plane follows the draw area.
+- Sync: replays recorded with the old and the new build each play back in sync on both (mod/test/build-sync.ps1).
+- Cost (laptop, RTX 4070 8 GB, 1920x1080 uncapped, Twilight Flame, 3 AI + 25 units each, mod/test/terrain-compare.ps1,
+  two runs each): game paused (render only) 470/462 fps before, 422/401 after fully zoomed out, 439 after at the old
+  max height; running 165/165 before, 144/146 after, 149 at the old height. About 1 ms a frame more, of which the
+  larger view is a third. The terrain pak grows from 175 to 703 MB.
+
+## 2026-12-10 (formation move: no more column, face the front)
+- Peter: a group of tanks still squeezed into one long line on the way, and after a formation drag the tanks must
+  turn to face forward, square to the dragged line. Cause of the line: a formation unit only got its final place
+  (the group path was dropped unless it had two corners far from both ends), so every unit searched its own long
+  path; those searches went through the same coarse cells and around the same side of each obstacle, and the
+  whole group converged on one line. Now every unit gets its own waypoint next to the group path (or the straight
+  line) every 8 cells (longer for 30+ units, up to 24 cells, which also keeps 400-unit groups free of stalls);
+  where that place is blocked it moves to half the offset or onto the path, so the block narrows through a pass
+  and widens after it. friend_computeGroundPath no longer keeps the path of an earlier move.
+- At the end of a formation move every unit turns in place to the formation's front (dragged line: square to it,
+  facing the way it was dragged; plain formation move: the move direction). AIFollowPathState end turn, at most
+  3 s, only for units that can turn on the spot.
+- Test: mod/test/formation-shots.ps1 (series of shots of 12 tanks on a formation move or drag; engine:
+  ZHO_STRESS_TARGET and test hook cmd 7, -background only). 12 Crusaders, 900 ahead: before a diagonal snake,
+  single file at the back; after 3-4 columns side by side. LAN 2 x 400 units in formation: 0 desyncs, 0 stalls
+  over 250 ms.
+
 ## 2026-12-08 (group movement, plan step 3)
 - Peter: groups move in formation by default, at the speed of their slowest unit (like AoE2), with an option.
   A player move order for a group of ground units now lines them up in a compact block facing the move

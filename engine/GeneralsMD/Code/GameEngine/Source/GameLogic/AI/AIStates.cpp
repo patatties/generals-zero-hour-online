@@ -3237,6 +3237,11 @@ StateReturnType AIPickUpCrateState::update()
 void AIFollowPathState::crc( Xfer *xfer )
 {
 	AIInternalMoveToState::crc(xfer);
+#if !RETAIL_COMPATIBLE_AIGROUP
+	xfer->xferReal(&m_finalFacing);
+	xfer->xferBool(&m_hasFinalFacing);
+	xfer->xferInt(&m_turnFrames);
+#endif
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3245,7 +3250,11 @@ void AIFollowPathState::crc( Xfer *xfer )
 void AIFollowPathState::xfer( Xfer *xfer )
 {
   // version
+#if RETAIL_COMPATIBLE_XFER_SAVE
   XferVersion currentVersion = 1;
+#else
+  XferVersion currentVersion = 2;
+#endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -3254,6 +3263,13 @@ void AIFollowPathState::xfer( Xfer *xfer )
 	xfer->xferInt(&m_index);
 	xfer->xferBool(&m_adjustFinal);
 	xfer->xferBool(&m_adjustFinalOverride);
+	if (version >= 2)
+	{
+		// ZHO formation move: the facing to turn to at the end of the path
+		xfer->xferReal(&m_finalFacing);
+		xfer->xferBool(&m_hasFinalFacing);
+		xfer->xferInt(&m_turnFrames);
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3271,6 +3287,9 @@ StateReturnType AIFollowPathState::onEnter()
 	AIUpdateInterface *ai = obj->getAI();
 
 	m_index = 0;
+	// ZHO formation move: the command may come with the facing to turn to at the end (setNextPathFinalFacing)
+	m_hasFinalFacing = ai->takeNextPathFinalFacing(&m_finalFacing);
+	m_turnFrames = -1;
 	const Coord3D *pos = ai->friend_getGoalPathPosition( m_index );
 
 	if (pos == nullptr)
@@ -3344,8 +3363,35 @@ void AIFollowPathState::onExit( StateExitType status )
 }
 
 //----------------------------------------------------------------------------------------------------------
+/**
+ * ZHO formation move: at the end of the path, turn in place to the formation's facing (a dragged formation line:
+ * square to the line, facing the way the player dragged it; a plain formation move: the move direction). Gives up
+ * after three seconds, or at once for a unit that can't turn on the spot.
+ */
+StateReturnType AIFollowPathState::updateFinalTurn()
+{
+	Object *obj = getMachineOwner();
+	AIUpdateInterface *ai = obj->getAI();
+	Locomotor *loco = ai->getCurLocomotor();
+	const Real REL_THRESH = 0.035f;	// about 2 degrees, as AIFaceState
+	const Real rel = normalizeAngle(m_finalFacing - obj->getOrientation());
+	if (loco == nullptr || loco->getMinSpeed() != 0.0f || WWMath::Fabs(rel) < REL_THRESH
+		|| ++m_turnFrames > 3 * LOGICFRAMES_PER_SECOND)
+	{
+		m_hasFinalFacing = false;
+		ai->setLocomotorGoalNone();
+		return STATE_SUCCESS;
+	}
+	ai->setLocomotorGoalOrientation(m_finalFacing);
+	return STATE_CONTINUE;
+}
+
+//----------------------------------------------------------------------------------------------------------
 StateReturnType AIFollowPathState::update()
 {
+	if (m_turnFrames >= 0)
+		return updateFinalTurn();
+
 	getMachine()->setGoalPosition(&m_goalPosition);
 	// do movement
 	StateReturnType status = AIInternalMoveToState::update();
@@ -3384,6 +3430,11 @@ StateReturnType AIFollowPathState::update()
 		if (pos == nullptr)
 		{
 			// reached the end of the path
+			if (m_hasFinalFacing && !obj->isEffectivelyDead())
+			{
+				m_turnFrames = 0;
+				return updateFinalTurn();
+			}
 			return STATE_SUCCESS;
 		}
 

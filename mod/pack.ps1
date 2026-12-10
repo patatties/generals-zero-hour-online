@@ -190,16 +190,23 @@ if (-not $NoRealism -and -not $ExtractAll -and (Test-Path $rmSrc)) {
     if (Test-Path $rmPak) { Remove-Item -LiteralPath $rmPak }   # not an old one next to a new exe
 }
 
-# HD terrain (mod/hdtex/terrain-hd.py + terrain-pack.py, outside the repo): EA's terrain tiles recreated at 2x, as
-# HDTerrain\Art\Terrain\x.tga.zl, in zh-content-realism-terrain.pak. Peter wants it under Real-units: the name starts
-# with zh-content-realism, so the game mounts it only while Real-units is on (ZhoRealUnits.h); the engine then draws
-# the terrain at 128 texels a cell (TileData.cpp; also off with the HD switch, ZHO_HDTEX=0).
-if (-not $TerrainDir) { $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out' }
+# HD terrain (mod/hdtex/terrain-hd.py + terrain-pack.py, outside the repo): EA's terrain tiles recreated at 4x, as
+# HDTerrain4\Art\Terrain\x.tga.zl (at 2x: HDTerrain\...), in zh-content-realism-terrain.pak. Peter wants it under
+# Real-units: the name starts with zh-content-realism, so the game mounts it only while Real-units is on
+# (ZhoRealUnits.h); the engine then draws the terrain at 128 (64) texels a cell (TileData.cpp; also off with the HD
+# switch, ZHO_HDTEX=0). Default: terrain\out4wang (4x with the ground as Wang tiles: terrain-pack.py --wang) when it
+# is there, else terrain\out4 (4x), else terrain\out (2x).
+if (-not $TerrainDir) {
+    $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out4wang'
+    if (-not (Test-Path $TerrainDir)) { $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out4' }
+    if (-not (Test-Path $TerrainDir)) { $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out' }
+}
 $trPak = Join-Path $Out 'zh-content-realism-terrain.pak'
 $trLines = New-Object System.Collections.Generic.List[string]
-if (-not $NoRealism -and -not $ExtractAll -and (Test-Path (Join-Path $TerrainDir 'HDTerrain'))) {
+$trSet = if (Test-Path (Join-Path $TerrainDir 'HDTerrain4')) { 'HDTerrain4' } else { 'HDTerrain' }
+if (-not $NoRealism -and -not $ExtractAll -and (Test-Path (Join-Path $TerrainDir $trSet))) {
     $trFirst = $lines.Count
-    Add-Tree 0 (Join-Path $TerrainDir 'HDTerrain') 'HDTerrain\'
+    Add-Tree 0 (Join-Path $TerrainDir $trSet) "$trSet\"
     $trLines.AddRange($lines.GetRange($trFirst, $lines.Count - $trFirst))
     $lines.RemoveRange($trFirst, $lines.Count - $trFirst)
     "HD terrain: $($trLines.Count) from $TerrainDir -> $trPak"

@@ -905,7 +905,8 @@ public:
 	void groupMoveInFormation( const Coord3D *pos, CommandSourceType cmdSource, const Coord3D *lineStart = nullptr, const Coord3D *lineEnd = nullptr );
 	static Bool formationLineCenter( const Coord3D *lineStart, const Coord3D *lineEnd, Coord3D *pos );	///< ZHO: middle of a usable dragged line
 	static void computeFormationLayout( const std::vector<Object *> &units, const Coord3D &center, const Coord3D &position,
-		const Coord3D *lineStart, const Coord3D *lineEnd, std::vector<Object *> &outUnits, std::vector<Coord2D> &outOffsets );	///< ZHO: formation slots (move and drag preview)	///< ZHO: move ground units as a compact formation at the slowest speed; with a line: the front row spans it
+		const Coord3D *lineStart, const Coord3D *lineEnd, std::vector<Object *> &outUnits, std::vector<Coord2D> &outOffsets,
+		Real *outFacing = nullptr );	///< ZHO: formation slots (move and drag preview)	///< ZHO: move ground units as a compact formation at the slowest speed; with a line: the front row spans it
 	void groupMoveToAndEvacuate( const Coord3D *pos, CommandSourceType cmdSource );			///< move to given position(s)
 	void groupMoveToAndEvacuateAndExit( const Coord3D *pos, CommandSourceType cmdSource );			///< move to given position & unload transport.
 	void groupIdle(CommandSourceType cmdSource);						///< Enter idle state.
@@ -1023,7 +1024,7 @@ protected:
 
 	Bool friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cmdSource );
 	Bool friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmdSource );
-	void friend_moveFormationToPos( const Coord3D *pos, CommandSourceType cmdSource );
+	void friend_moveFormationToPos( const Coord3D *pos, CommandSourceType cmdSource, const Real *finalFacing = nullptr );
 	Bool friend_computeGroundPath( const Coord3D *pos, CommandSourceType cmdSource );
 
 private:

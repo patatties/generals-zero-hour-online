@@ -235,20 +235,30 @@ namespace
 	}
 
 	Int s_hdTerrainAliases = 0;
+	Int s_hdTerrainScale = 0;
 
 	/// HD terrain tiles (Art\Terrain\x.tga at twice EA's size) are packed as HDTerrain\Art\Terrain\x.tga. Like the
 	/// HD textures, unless ZHO_HDTEX is "0" each is also found under its normal name, in place of EA's (a loose
 	/// file that is already there is left as it is). The terrain renderer (W3DDevice TileData) then lays its tiles
-	/// out at 128 texels per cell instead of 64 when at least one is in use (ZhoPak::hdTerrainCount).
+	/// out at 64 texels per cell instead of 32 when at least one is in use (ZhoPak::hdTerrainCount).
+	/// HDTerrain4\Art\Terrain\x.tga are the same tiles at four times EA's size (128 texels per cell); when a pak
+	/// has those, they are used and HDTerrain\ is not (an exe that predates them ignores that prefix).
 	void useHdTerrain()
 	{
 		char env[16] = "";
 		GetEnvironmentVariableA("ZHO_HDTEX", env, sizeof(env));
 		Bool enabled = !(env[0] == '0' && env[1] == 0);
 		Int packed = 0;
-		s_hdTerrainAliases = aliasPrefix("hdterrain\\", enabled, &packed);
+		s_hdTerrainScale = 4;
+		s_hdTerrainAliases = aliasPrefix("hdterrain4\\", enabled, &packed);
+		if (packed == 0) {
+			s_hdTerrainScale = 2;
+			s_hdTerrainAliases = aliasPrefix("hdterrain\\", enabled, &packed);
+		}
 		if (packed)
-			ZhoPak::log("HD terrain: %s, %d packed, %d in use (ZHO_HDTEX=%s)", enabled ? "on" : "off", packed, s_hdTerrainAliases, env[0] ? env : "unset");
+			ZhoPak::log("HD terrain: %s, %d packed at %dx, %d in use (ZHO_HDTEX=%s)", enabled ? "on" : "off", packed, s_hdTerrainScale, s_hdTerrainAliases, env[0] ? env : "unset");
+		if (s_hdTerrainAliases == 0)
+			s_hdTerrainScale = 1;
 	}
 
 	void useHdTextures()
@@ -660,6 +670,11 @@ Bool ZhoPak::isActive()
 Int ZhoPak::hdTerrainCount()
 {
 	return s_hdTerrainAliases;
+}
+
+Int ZhoPak::hdTerrainScale()
+{
+	return s_hdTerrainScale > 0 ? s_hdTerrainScale : 1;
 }
 
 File *ZhoPak::openFile(const Char *filename)

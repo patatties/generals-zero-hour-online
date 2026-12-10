@@ -59,6 +59,9 @@ public:
 	int update(WorldHeightMap *htMap); ///< Sets the pixels, and returns the actual height of the texture.
 	Bool updateFlat(WorldHeightMap *htMap, Int xCell, Int yCell, Int cellWidth, Int pixelsPerCell); ///< Sets the pixels.
 	void setLOD(Int LOD);
+	/// GZHO: trilinear + anisotropic sampling of the terrain atlas on this stage when HD terrain tiles are in use
+	/// (no change otherwise). The terrain shaders call it after they set EA's filters.
+	static void applyHdFilter(unsigned int stage);
 };
 
 
@@ -106,6 +109,10 @@ public:
 		LightMapTerrainTextureClass( AsciiString name, MipCountType mipLevelCount = MIP_LEVELS_ALL );
 
 		// just use default destructor.
+
+		/// GZHO: how many times larger the area the light map covers is than EA's 31.5 cells (4 with
+		/// ZHOMacroNoise.tga, terrain-macro.py; else 1).
+		static Int s_zhoScale;
 };
 
 class ScorchTextureClass : public TextureClass
@@ -138,6 +145,9 @@ protected:
 public:
 		// Create texture from a height map.
 		CloudMapTerrainTextureClass( MipCountType mipLevelCount = MIP_LEVELS_ALL );
+
+		/// GZHO: as LightMapTerrainTextureClass::s_zhoScale, for ZHOMacroCloud.tga.
+		static Int s_zhoScale;
 
 		// just use default destructor. ~TerrainTextureClass();
 

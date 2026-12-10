@@ -60,7 +60,9 @@ constexpr const Real ViewDefaultMaxHeightAboveTerrain = 310.0f;
 
 // GZHO @feature The camera can zoom out further than in retail, the same for every player, so
 // multiplayer stays fair. Applied to GlobalData::m_maxCameraHeight wherever the user camera uses it.
-constexpr const Real ViewMaxCameraHeightScale = 1.6f;
+// Client side only: GameData.ini is in the INI CRC, so MaxCameraHeight itself stays EA's 310.
+// 1.6 (0.3.x - 0.9.x), 2.0 since the 256 texel HD terrain: the ground holds up from further away.
+constexpr const Real ViewMaxCameraHeightScale = 2.0f;
 Real getViewMaxCameraHeight(); ///< GlobalData::m_maxCameraHeight * ViewMaxCameraHeightScale
 
 // ------------------------------------------------------------------------------------------------

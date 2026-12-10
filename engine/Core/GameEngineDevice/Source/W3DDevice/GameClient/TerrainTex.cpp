@@ -51,6 +51,7 @@
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/TileData.h"
 #include "Common/GlobalData.h"
+#include "Common/FileSystem.h"
 #include "WW3D2/dx8wrapper.h"
 #include "d3dx8tex.h"
 
@@ -62,14 +63,49 @@
 //-----------------------------------------------------------------------------
 
 //=============================================================================
+// TerrainTextureClass::applyHdFilter
+//=============================================================================
+/** GZHO: with HD terrain tiles the ground is sampled trilinear and anisotropic (up to 8x, as far as the
+	device takes it) whatever the global texture filter option says (default bilinear, which shows mip bands
+	and blurs the ground towards the top of the screen, where it is seen at a flat angle). 8x stays within the
+	tile borders of the atlas (TILE_OFFSET/2 texels on every mip level that is sampled that way). Render only. */
+//=============================================================================
+void TerrainTextureClass::applyHdFilter(unsigned int stage)
+{
+	if (TILE_PIXEL_EXTENT <= TILE_PIXEL_EXTENT_SD)
+		return;
+	static Int s_aniso = -1;
+	if (s_aniso < 0) {
+		s_aniso = 0;
+		if (DX8Wrapper::Is_Initted() && DX8Wrapper::_Get_D3D_Device8()) {
+			const D3DCAPS8 &caps = DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
+			if (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC)
+				s_aniso = caps.MaxAnisotropy < 8 ? (Int)caps.MaxAnisotropy : 8;
+		}
+	}
+	if (s_aniso > 1) {
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, D3DTEXF_ANISOTROPIC);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MAXANISOTROPY, s_aniso);
+	} else {
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	}
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+}
+
+//=============================================================================
 // TerrainTextureClass::TerrainTextureClass
 //=============================================================================
 /** Constructor. Calls parent constructor to create a 16 bit per pixel D3D
-texture of the desired height and mip level. */
+texture of the desired height and mip level. With HD terrain tiles (more than EA's 64 texels a tile) the
+texture is 32 bit, so the recreated ground keeps its colour gradients (5 bits a channel bands them), and it
+has a mip level more per doubling (TileData::atlasMipLevels), so it stays sharp and calm when seen from
+further away or at an angle. */
 //=============================================================================
 TerrainTextureClass::TerrainTextureClass(int height) :
 	TextureClass(TEXTURE_WIDTH, height,
-		WW3D_FORMAT_A1R5G5B5, MIP_LEVELS_3 )
+		TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_SD ? WW3D_FORMAT_A8R8G8B8 : WW3D_FORMAT_A1R5G5B5,
+		(MipCountType)TileData::atlasMipLevels() )
 {
 }
 
@@ -117,7 +153,8 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 	//DEBUG_ASSERTCRASH(tilesPerRow*numRows >= htMap->m_numBitmapTiles, ("Too many tiles."));
 	DEBUG_ASSERTCRASH((Int)surface_desc.Width >= tilePixelExtent*tilesPerRow, ("Bitmap too small."));
 #endif
-	if (surface_desc.Format == D3DFMT_A1R5G5B5) {
+	if (surface_desc.Format == D3DFMT_A1R5G5B5 || surface_desc.Format == D3DFMT_A8R8G8B8 || surface_desc.Format == D3DFMT_X8R8G8B8) {
+		const Bool is32 = surface_desc.Format != D3DFMT_A1R5G5B5;
 #if 0
 		UnsignedInt cellX, cellY;
 		for (cellX = 0; cellX < surface_desc.Width; cellX++) {
@@ -128,7 +165,7 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 		}
 #endif
 		Int tileNdx;
-		Int pixelBytes = 2;
+		Int pixelBytes = is32 ? 4 : 2;
 		for (tileNdx=0; tileNdx < htMap->m_numBitmapTiles; tileNdx++) {
 			TileData *pTile = htMap->getSourceTile(tileNdx);
 			if (!pTile) continue;
@@ -145,10 +182,18 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 
 				Int column = position.x;
 				pBGRX += column*pixelBytes;
-				for (i=0; i<tilePixelExtent; i++) {
-					*((Short*)pBGRX) = 0x8000 + ((pBGR[2]>>3)<<10) + ((pBGR[1]>>3)<<5) + (pBGR[0]>>3);
-					pBGRX +=pixelBytes;
-					pBGR +=TILE_BYTES_PER_PIXEL;
+				if (is32) {
+					for (i=0; i<tilePixelExtent; i++) {
+						*((UnsignedInt*)pBGRX) = 0xFF000000 + (pBGR[2]<<16) + (pBGR[1]<<8) + pBGR[0];
+						pBGRX +=pixelBytes;
+						pBGR +=TILE_BYTES_PER_PIXEL;
+					}
+				} else {
+					for (i=0; i<tilePixelExtent; i++) {
+						*((Short*)pBGRX) = 0x8000 + ((pBGR[2]>>3)<<10) + ((pBGR[1]>>3)<<5) + (pBGR[0]>>3);
+						pBGRX +=pixelBytes;
+						pBGR +=TILE_BYTES_PER_PIXEL;
+					}
 				}
 			}
 		}
@@ -440,6 +485,7 @@ void TerrainTextureClass::Apply(unsigned int stage)
 {
 	// Do the base apply.
 	TextureClass::Apply(stage);
+	applyHdFilter(stage); // GZHO
 #if 0 // obsolete [4/1/2003]
 	if (TheGlobalData && (TheGlobalData->m_bilinearTerrainTex || TheGlobalData->m_trilinearTerrainTex)) {
 		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
@@ -524,6 +570,7 @@ void AlphaTerrainTextureClass::Apply(unsigned int stage)
 	} else {
 		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 	}
+	TerrainTextureClass::applyHdFilter(stage); // GZHO
 	// Since we are using multiple distinct tiles, the textures doesn't wrap, so clamp it.
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -648,8 +695,41 @@ void AlphaTerrainTextureClass::Apply(unsigned int stage)
 //=============================================================================
 /** Constructor. Calls parent constructor to load the .tga texture. */
 //=============================================================================
+// GZHO: the ground light map (TSNoiseUrb) and the cloud shadow (TSCloudMed) are stretched once over 31.5 cells, which
+// zoomed out is a regular grid of light and dark patches. terrain-macro.py makes them as 4x4 repeats of EA's texture,
+// each bent differently (ZHOMacroNoise/ZHOMacroCloud, HD terrain set): when that file is there it is used, stretched
+// over 4 x 31.5 cells, so the pattern repeats only every 126 cells. A map's own macro texture is left as it is.
+// ZHO_NO_MACRO2=1 turns it off. Drawing only.
+Int LightMapTerrainTextureClass::s_zhoScale = 1;
+Int CloudMapTerrainTextureClass::s_zhoScale = 1;
+
+static const char *zhoMacroName(const char *eaName, const char *zhoName, Int *scale)
+{
+	*scale = 1;
+	if (getenv("ZHO_NO_MACRO2") || TheFileSystem == nullptr) return eaName;
+	char path[_MAX_PATH];
+	snprintf(path, sizeof(path), "%s%s", TGA_DIR_PATH, zhoName);
+	if (!TheFileSystem->doesFileExist(path)) return eaName;
+	*scale = 4;
+	return zhoName;
+}
+
+static const char *lightMapName(const AsciiString &name)
+{
+	if (!name.isEmpty() && name.compareNoCase("TSNoiseUrb.tga") != 0) {
+		LightMapTerrainTextureClass::s_zhoScale = 1;
+		return name.str();
+	}
+	return zhoMacroName("TSNoiseUrb.tga", "ZHOMacroNoise.tga", &LightMapTerrainTextureClass::s_zhoScale);
+}
+
+static const char *cloudMapName()
+{
+	return zhoMacroName("TSCloudMed.tga", "ZHOMacroCloud.tga", &CloudMapTerrainTextureClass::s_zhoScale);
+}
+
 LightMapTerrainTextureClass::LightMapTerrainTextureClass(AsciiString name, MipCountType mipLevelCount) :
-TextureClass(name.isEmpty()?"TSNoiseUrb.tga":name.str(),name.isEmpty()?"TSNoiseUrb.tga":name.str(), mipLevelCount )
+TextureClass(lightMapName(name), lightMapName(name), mipLevelCount )
 {
 	Get_Filter().Set_Min_Filter(TextureFilterClass::FILTER_TYPE_BEST);
 	Get_Filter().Set_Mag_Filter(TextureFilterClass::FILTER_TYPE_BEST);
@@ -720,7 +800,7 @@ void LightMapTerrainTextureClass::Apply(unsigned int stage)
 	D3DXMatrixInverse(&inv, &det, &curView);
 
 	D3DXMATRIX scale;
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/s_zhoScale, STRETCH_FACTOR/s_zhoScale,1);
 	inv *=scale;
 	if (stage==0) {
 		DX8Wrapper::_Set_DX8_Transform(D3DTS_TEXTURE0, inv);
@@ -915,7 +995,7 @@ up the "sliding" parameters for the clouds to slide over the terrain. */
 //=============================================================================
 //@todo - Allow adjustment of the cloud slide rate, and lose the hard coded "cloudmap.tga"
 CloudMapTerrainTextureClass::CloudMapTerrainTextureClass(MipCountType mipLevelCount) :
-	TextureClass("TSCloudMed.tga","TSCloudMed.tga", mipLevelCount )
+	TextureClass(cloudMapName(), cloudMapName(), mipLevelCount )
 {
 	Get_Filter().Set_Mip_Mapping( TextureFilterClass::FILTER_TYPE_FAST );
 	m_xSlidePerSecond = -0.02f;
@@ -974,7 +1054,7 @@ void CloudMapTerrainTextureClass::Apply(unsigned int stage)
 	D3DXMatrixInverse(&inv, &det, &curView);
 
 	D3DXMATRIX scale;
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/s_zhoScale, STRETCH_FACTOR/s_zhoScale,1);
 	inv *=scale;
 	D3DXMATRIX offset;
 
@@ -990,7 +1070,7 @@ void CloudMapTerrainTextureClass::Apply(unsigned int stage)
 	if (m_yOffset < -1) m_yOffset += 1;
 
 
-	D3DXMatrixTranslation(&offset, m_xOffset, m_yOffset,0);
+	D3DXMatrixTranslation(&offset, m_xOffset/s_zhoScale, m_yOffset/s_zhoScale,0);
 
 	inv *= offset;
 
