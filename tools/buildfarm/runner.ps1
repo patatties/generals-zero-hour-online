@@ -14,7 +14,7 @@ param(
     [switch]$Once    # handle at most one job, then stop (testing)
 )
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = 3
+$RunnerVersion = 4
 
 # one runner per machine
 $mutex = New-Object Threading.Mutex($false, 'Global\ZHO-buildfarm-runner')
@@ -187,5 +187,5 @@ while ($true) {
         }
     }
     if ($Once -and -not $next) { break }
-    Start-Sleep -Seconds 30
+    Start-Sleep -Seconds 10   # a shared bake's first unit should not wait long
 }
