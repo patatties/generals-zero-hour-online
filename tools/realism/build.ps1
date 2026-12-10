@@ -3,10 +3,12 @@
 # turret, recoil, muzzle flash, smoke and damage bones stay identical).
 #
 #   powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 [-Out <dir>] [-Units abrams,...] [-Size 2048]
-#           [-Samples 48] [-SteamDir <ZH install>] [-Render] [-Keep]
+#           [-Samples 48] [-SteamDir <ZH install>] [-Render] [-Keep] [-Force] [-Jobs 2] [-PlanOnly]
 #
-# -Keep -Units a,b: finish a build that stopped part way: keep the models already in <Out>\out, bake only a,b, then
-# names, cameos, sounds and packs for EVERY unit (each unit's models must be in <Out>\out by then).
+# Bake cache (bakecache.py, README "Bake cache"): a unit whose inputs did not change since its last bake in
+# <Out>\units\<unit> is not baked again (-Force: bake anyway). A build that stopped part way: run it again.
+# -Keep -Units a,b: bake only a,b, then names, cameos, sounds and packs for EVERY unit, the others from their last
+# bake (units\<unit>, or a pre-cache <Out>\out); each unit's models must be there by then.
 #
 # Output (outside the repo, default %USERPROFILE%\GeneralsBuild\realism):
 #   out\Art\W3D\*.w3d, out\Art\Textures\RM_*.dds    the loose files
@@ -28,9 +30,12 @@ param(
     [switch]$CameoKeys,     # with -CameosOnly: like -CameoFit without the search: only *_keys.png (the original model where the keys put it)
     [switch]$CameoFit,      # with -CameosOnly: only fit the original models to EA's portraits (cameo.py --fit only; prints the keys found,
                             # writes realunits\cameo-preview\*_keys.png / *_fit.png) and stop: to derive or check a unit's Cameo keys
-    [switch]$Keep,          # keep <Out>\out (models of the units not in -Units) and pack every unit (see above)
+    [switch]$Keep,          # -Keep -Units a,b: bake only a,b; pack EVERY unit, the others from their last bake (see above)
     [switch]$IfChanged,     # release-full.ps1: only build when the scripts changed since the last build in -Out
-    [switch]$SourceHash     # print the hash of the scripts the build depends on and stop (pack.ps1)
+    [switch]$SourceHash,    # print the hash of the scripts the build depends on and stop (pack.ps1)
+    [switch]$Force,         # bake every unit again, ignoring the per-unit bake cache (bakecache.py)
+    [int]$Jobs = 2,         # bake this many units at once (one Blender each, below normal priority)
+    [switch]$PlanOnly       # print which units the bake cache would bake or skip, and stop
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -44,7 +49,7 @@ $srcHash = ($srcFiles | ForEach-Object { $_.FullName.Substring($here.Length).ToL
 $srcHash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($srcHash))).Replace('-', '').ToLowerInvariant()
 if ($SourceHash) { return $srcHash }
 $stamp = Join-Path $Out 'realism-source.txt'
-if ($IfChanged -and (Test-Path (Join-Path $Out 'zh-content-realism.pak')) -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Trim() -eq $srcHash) {
+if ($IfChanged -and -not $Force -and (Test-Path (Join-Path $Out 'zh-content-realism.pak')) -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Trim() -eq $srcHash) {
     "Real-units: $(Join-Path $Out 'zh-content-realism.pak') is current"
     return
 }
@@ -497,17 +502,22 @@ $orig = Join-Path $Out 'orig'
 $gen = Join-Path $Out 'out'
 if ($CameosOnly) {
     if (-not (Test-Path (Join-Path $gen 'Art\W3D'))) { throw "-CameosOnly: no models in $gen (build them first)" }
-} elseif ((Test-Path $gen) -and -not $Keep) { Remove-Item -Recurse -Force $gen }
+} elseif (-not $PlanOnly -and -not $Keep -and (Test-Path $gen)) { Remove-Item -Recurse -Force $gen }
 
-function Invoke-Blender([string[]]$a, [string]$log) {
+function Start-Blender([string[]]$a, [string]$log) {
     # Cycles bakes on the CPU, below normal priority: the GPU and the desktop stay free
     $p = Start-Process -FilePath $blender -ArgumentList $a -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     try { $p.PriorityClass = 'BelowNormal' } catch { }
+    $null = $p.Handle   # keep the handle, so ExitCode is still there after the process ends
+    $p
+}
+function Complete-Blender($p, [string]$log) {
     $p.WaitForExit()
     # a Python error inside the script does not always end Blender with an error code: look for the traceback too
     $tb = @(Select-String -Path $log, "$log.err" -Pattern '^Traceback \(most recent call last\)' -ErrorAction SilentlyContinue)
     if ($p.ExitCode -or $tb) { Get-Content $log -Tail 30; Get-Content "$log.err" -Tail 30; throw "blender failed ($log)" }
 }
+function Invoke-Blender([string[]]$a, [string]$log) { Complete-Blender (Start-Blender $a $log) $log }
 
 $origW3d = Join-Path $orig 'Art\W3D'
 # EA's pictures and original models for the cameos (cameo.py puts the new unit into EA's picture): read from the
@@ -519,40 +529,119 @@ foreach ($u in $(if ($CameosOnly) { $Units } else { @() })) {
         if (Test-Path $big) { & $python -I (Join-Path $here 'bigtool.py') extract $big $orig @($allUnits[$u].Extract) | Out-Null }
     }
 }
-foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
-    $unit = $allUnits[$u]
-    # 1. the original models, only for their bones (never packed, never committed)
-    # (Generals' W3D.big, then Zero Hour's W3DZH.big, which the game prefers: the SupW_ Aurora is only there)
-    foreach ($big in (Join-Path $SteamDir 'ZH_Generals\W3D.big'), (Join-Path $SteamDir 'W3DZH.big')) {
+# 1. the original models, only for their bones (never packed, never committed)
+# (Generals' W3D.big, then Zero Hour's W3DZH.big, which the game prefers: the SupW_ Aurora is only there)
+$bigs = @((Join-Path $SteamDir 'ZH_Generals\W3D.big'), (Join-Path $SteamDir 'W3DZH.big'))
+# (-Keep: every unit's, the cameos of all of them need them)
+foreach ($u in $(if ($CameosOnly) { @() } elseif ($Keep) { @($allUnits.Keys) } else { $Units })) {
+    foreach ($big in $bigs) {
         if (-not (Test-Path $big)) { continue }
-        & $python -I (Join-Path $here 'bigtool.py') extract $big $orig @($unit.Extract)
+        & $python -I (Join-Path $here 'bigtool.py') extract $big $orig @($allUnits[$u].Extract)
         if ($LASTEXITCODE) { throw "${u}: extracting the original models failed" }
     }
-
-    # 2. the models and textures
-    Invoke-Blender @('-b', '--factory-startup', '--python', "`"$(Join-Path $here $unit.Script)`"", '--',
-        '--orig', "`"$origW3d`"", '--out', "`"$gen`"", '--size', $Size, '--samples', $Samples) (Join-Path $Out "$u.log")
-    Get-ChildItem $gen -Filter 'build-report*.txt' | Get-Content
-
-    # 3. the bones must be the original's
-    $pairs = @()
-    foreach ($n in $unit.Models) { $pairs += (Join-Path $origW3d "$n.w3d"), (Join-Path $gen "Art\W3D\$n.w3d") }
-    & $python -I (Join-Path $here 'bonecheck.py') @pairs
-    if ($LASTEXITCODE) { throw "${u}: bone check failed" }
-
-    # 3b. every shadow-casting mesh must make a clean stencil shadow volume (shadowcheck.py: no streaks to the ground,
-    # no missing shadow pieces); w3dwrite runs shadowfix.py on each mesh, so a failure here is a bug to look at
-    # Infantry: --ini skips models that every object drawing them shadows without SHADOW_VOLUME (EA: SHADOW_DECAL
-    # on all infantry), since the engine builds no volume for them (EA's own flag-raise props are open too)
-    $ini = $(if ($unit.Infantry) { @('--ini', (Join-Path $SteamDir 'INIZH.big')) } else { @() })
-    & $python -I (Join-Path $here 'shadowcheck.py') --quiet @ini @($unit.Models | ForEach-Object { Join-Path $gen "Art\W3D\$_.w3d" })
-    if ($LASTEXITCODE) { throw "${u}: shadow check failed" }
 }
-if ($Keep -and -not $CameosOnly) {
-    # the units baked before (kept in out\) are packed too: every unit's models must be there
-    $missing = @($allUnits.Values | ForEach-Object { $_.Models } | Where-Object { -not (Test-Path (Join-Path $gen "Art\W3D\$_.w3d")) })
-    if ($missing) { throw "-Keep: not in ${gen}: $($missing -join ', ') (bake those units with -Keep -Units)" }
-    $Units = @($allUnits.Keys)
+
+# 2. the models and textures: each unit bakes into <Out>\units\<unit> (its own folder, so units can bake side by
+# side), unless the bake cache (bakecache.py) has its outputs for the same inputs already: then the bake is skipped.
+# The bone and shadow checks run on every unit, baked now or cached.
+if (-not $CameosOnly) {
+    $unitsDir = Join-Path $Out 'units'
+    New-Item -ItemType Directory -Force $unitsDir | Out-Null
+    $bv = Get-Item $blender
+    $plan = [ordered]@{ root = $here; bigs = $bigs; force = [bool]$Force
+        tools = [ordered]@{ blender = "$($bv.VersionInfo.ProductVersion) $($bv.Length)"
+                            pythonExe = "$((Get-Item $python).VersionInfo.ProductVersion)" }
+        args = [ordered]@{ size = $Size; samples = $Samples; cmd = 'blender -b --factory-startup --python <script> -- --orig <dir> --out <dir> --size N --samples N' }
+        units = @($Units | ForEach-Object { [ordered]@{ name = $_; script = $allUnits[$_].Script; entry = $allUnits[$_]
+            extract = @($allUnits[$_].Extract); dir = (Join-Path $unitsDir $_) } }) }
+    $planJson = Join-Path $unitsDir 'plan.json'
+    $planOut = Join-Path $unitsDir 'plan-result.json'
+    [IO.File]::WriteAllText($planJson, (ConvertTo-Json -InputObject $plan -Depth 8), (New-Object Text.UTF8Encoding $false))
+    & $python -I (Join-Path $here 'bakecache.py') plan $planJson $planOut
+    if ($LASTEXITCODE) { throw 'bakecache.py plan failed' }
+    $cache = Get-Content $planOut -Raw | ConvertFrom-Json
+    if ($PlanOnly) { return }
+
+    function Test-Unit([string]$u) {
+        $ud = Join-Path $unitsDir $u
+        # 3. the bones must be the original's
+        $pairs = @()
+        foreach ($n in $allUnits[$u].Models) { $pairs += (Join-Path $origW3d "$n.w3d"), (Join-Path $ud "Art\W3D\$n.w3d") }
+        & $python -I (Join-Path $here 'bonecheck.py') @pairs
+        if ($LASTEXITCODE) { throw "${u}: bone check failed" }
+        # 3b. clean stencil shadow volumes (shadowcheck.py, where the branch has it). Infantry: --ini skips models that
+        # every object drawing them shadows without SHADOW_VOLUME (EA: SHADOW_DECAL on all infantry)
+        if (Test-Path (Join-Path $here 'shadowcheck.py')) {
+            $ini = $(if ($allUnits[$u].Infantry) { @('--ini', (Join-Path $SteamDir 'INIZH.big')) } else { @() })
+            & $python -I (Join-Path $here 'shadowcheck.py') --quiet @ini @($allUnits[$u].Models | ForEach-Object { Join-Path $ud "Art\W3D\$_.w3d" })
+            if ($LASTEXITCODE) { throw "${u}: shadow check failed" }
+        }
+    }
+
+    $queue = New-Object Collections.Queue
+    foreach ($u in $Units) { if (-not $cache.$u.cached) { $queue.Enqueue($u) } }
+    $running = @{}
+    $failed = $null
+    $t0 = Get-Date
+    while ($queue.Count -or $running.Count) {
+        while (-not $failed -and $queue.Count -and $running.Count -lt [Math]::Max(1, $Jobs)) {
+            $u = $queue.Dequeue()
+            $ud = Join-Path $unitsDir $u
+            if (Test-Path $ud) { Remove-Item -Recurse -Force $ud }
+            New-Item -ItemType Directory -Force $ud | Out-Null
+            $a = @('-b', '--factory-startup', '--python',
+                "`"$(Join-Path $here $allUnits[$u].Script)`"", '--', '--orig', "`"$origW3d`"", '--out', "`"$ud`"", '--size', $Size, '--samples', $Samples)
+            "baking $u ($($running.Count + 1) running, $($queue.Count) waiting)"
+            $running[$u] = @{ P = (Start-Blender $a (Join-Path $Out "$u.log")); T = Get-Date }
+        }
+        if ($failed -and -not $running.Count) { break }
+        $done = @($running.Keys | Where-Object { $running[$_].P.HasExited })
+        if (-not $done) { Start-Sleep -Milliseconds 500; continue }
+        foreach ($u in $done) {
+            $r = $running[$u]; $running.Remove($u)
+            $ud = Join-Path $unitsDir $u
+            try {
+                Complete-Blender $r.P (Join-Path $Out "$u.log")
+                Get-ChildItem $ud -Filter 'build-report*.txt' | Get-Content
+                Test-Unit $u
+                $sec = [int]((Get-Date) - $r.T).TotalSeconds
+                $k = Join-Path $ud 'bake-key.json'
+                [IO.File]::WriteAllText($k, (ConvertTo-Json -InputObject ([ordered]@{ key = $cache.$u.key; parts = $cache.$u.parts; seconds = $sec }) -Depth 8),
+                    (New-Object Text.UTF8Encoding $false))
+                & $python -I (Join-Path $here 'bakecache.py') record $ud $k
+                if ($LASTEXITCODE) { throw "${u}: recording the bake failed" }
+                Remove-Item $k
+                "baked $u in $sec s"
+            } catch { if (-not $failed) { $failed = $_ }; Write-Warning "${u}: $_ (waiting for the other bakes to end)" }
+        }
+    }
+    if ($failed) { throw $failed }
+    "bakes: $(@($Units | Where-Object { -not $cache.$_.cached }).Count) baked, $(@($Units | Where-Object { $cache.$_.cached }).Count) cached, $([int]((Get-Date) - $t0).TotalSeconds) s"
+    foreach ($u in $Units) { if ($cache.$u.cached) { Test-Unit $u } }
+
+    # the units' files together in <Out>\out (cameos and packs read them there), in table order. -Keep: also every
+    # other unit's last bake (units\<unit>, whatever its key; or what an older build left in out\)
+    New-Item -ItemType Directory -Force $gen | Out-Null
+    $from = @{}
+    foreach ($u in $(if ($Keep) { @($allUnits.Keys) } else { $Units })) {
+        $art = Join-Path $unitsDir "$u\Art"
+        if ($Units -notcontains $u -and -not (Test-Path (Join-Path $unitsDir "$u\bake-manifest.json"))) { continue }
+        foreach ($f in Get-ChildItem $art -Recurse -File) {
+            $r = $f.FullName.Substring($art.Length + 1)
+            $to = Join-Path $gen "Art\$r"
+            if ($from.ContainsKey($r) -and (Get-FileHash $to).Hash -ne (Get-FileHash $f.FullName).Hash) {
+                Write-Warning "Art\$r is made by $($from[$r]) and $u (they differ): $u's is used"
+            }
+            New-Item -ItemType Directory -Force (Split-Path $to -Parent) | Out-Null
+            Copy-Item $f.FullName $to -Force
+            $from[$r] = $u
+        }
+    }
+    if ($Keep) {
+        $missing = @($allUnits.Values | ForEach-Object { $_.Models } | Where-Object { -not (Test-Path (Join-Path $gen "Art\W3D\$_.w3d")) })
+        if ($missing) { throw "-Keep: not in ${gen}: $($missing -join ', ') (bake those units with -Keep -Units)" }
+        $Units = @($allUnits.Keys)
+    }
 }
 
 # 4. real names and cameos (Real-units only, like the models): realunits.py reads EA's INI (Object, CommandButton,

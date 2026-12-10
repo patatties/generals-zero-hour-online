@@ -40,10 +40,69 @@ older than the scripts). From there it goes the way of every content pak: next t
 GitHub release "content" with `-Publish`. `-Units abrams,f35` (the table `$allUnits`, default all) builds some units only (for trying; such a build
 is not stamped as the release's).
 
+### Bake cache (only changed units bake again)
+
+Each unit bakes into its own folder `units\<unit>` and leaves `units\<unit>\bake-manifest.json` there.
+The next build skips the unit's Blender bake when the manifest's key is the same and every file it lists under
+`units\<unit>\Art` is still there with the same SHA-256 (and nothing else is). `bakecache.py` computes the key
+(SHA-256) from:
+
+* the unit's script and every module it imports, **transitively** (Python's `ast` over every `import` /
+  `from ... import`, also inside functions; resolved in the script's folder, `models\` and `tools\realism`, the
+  folders the scripts put on `sys.path`; CRLF counts as LF, and the Cycles thread-count lines
+  `sc.render.threads(_mode) = ...` are left out: a bake with 3 or 12 threads is byte-identical). So `style.py`, `rmlib.py`, `w3dwrite.py`, `weather.py`, `overlord.py` for
+  the Emperor, and so on are found without a hand list. Data files the sources name with a literal relative path
+  (`"x.json"`, `.png`, `.npz`, ...) next to them or in `tools\realism` are hashed too;
+* `bigtool.py` (it extracts the originals the bake reads);
+* the unit's `$allUnits` entry, without the keys that only the always-run steps after the bake use (`Cameo`,
+  `RealName`, `Labels`, `Images`, `Templates`, `KeepImages`, `TemplateNames`, `Renders`, `Sounds`, `Kind`): any
+  other key, also a new one, re-bakes the unit when it changes;
+* `-Size`, `-Samples` and the Blender command line; Blender's version (and `blender.exe`'s size and date) and
+  Python's version;
+* EA's files the bake reads: every `W3D.big` / `W3DZH.big` entry the entry's `Extract` names (name, size, SHA-256).
+
+`build.ps1` prints per unit `skip` or `BAKE` and why (`key changed: sources[models/style.py]`, `output missing`,
+...); `-PlanOnly` prints only that and stops. `-Force` bakes every unit again (and records new manifests).
+The bone check (`bonecheck.py`) and the shadow check (`shadowcheck.py`, where the branch has it) run on **every**
+unit, cached or not. Real names, cameos, sounds and the packs run on every build (they take minutes): the units'
+`Art` files are copied together into `out\` for them first (a file two units both make: the later unit in the
+table wins, with a warning when they differ).
+
+`-Jobs N` (default 2) bakes N units at once: N Blender processes at below-normal priority, each writing only into
+its own `units\<unit>` folder (and its own `<unit>.log`); they read the extracted originals in `orig\`, which are
+extracted for all units before the first bake starts, and Blender's temporary files are per process. `-Jobs 1` is
+the old one-at-a-time bake. Each Blender still takes the thread count `rmlib.py` sets (`sc.render.threads`,
+today all logical CPUs minus 4; the build farm's setting may be all cores), so `-Jobs N` runs N times that many
+threads: the bakes share the CPU at below-normal priority, and what runs in parallel is mostly the single-threaded
+part of a bake (geometry, numpy painting, DDS and W3D writing) next to the other unit's Cycles bake. On this laptop
+(8 cores / 16 threads) `-Jobs 2` baked 6 units in 940 s against 1403 s for `-Jobs 1`; more than 2-3 mostly costs
+memory (a bake takes 1-3 GB).
+
+A build that stopped part way (a failed check, a reboot) needs nothing special: run it again, the units that
+finished are cached. `-Keep -Units a,b` stays for the other case: bake only `a,b` (the cache applies to them too)
+but pack **every** unit, the others from their last bake in `units\<unit>` whatever its key (or, for an output
+folder from before the cache, what is left in `out\`, which `-Keep` does not wipe); it stops when a unit's models
+are missing. Use it to ship one fixed unit without re-baking units whose scripts changed but were not meant to be
+rebuilt yet. The shadow check gets `--ini INIZH.big` for `Infantry` entries (it skips models that every object
+draws with a non-volume shadow), for cached units as well.
+
+Cache keys and manifests hold no absolute paths: sources are keyed by their path relative to `tools\realism`,
+the EA files by archive and entry name, outputs by their path under `units\<unit>`. A build from another worktree
+or commit, into the same `-Out`, re-uses every unit whose inputs are the same (the build farm's fixed
+`-Out ...\realism-farm` keeps its cache between jobs).
+
+`-IfChanged` (release-full.ps1) stays an outer guard: when the hash of every script in `tools\realism`
+(`realism-source.txt`, the same hash `pack.ps1` checks) is unchanged since the last full build, it stops at once
+(no cameos, no packs). When it differs, the build runs and the bake cache decides per unit what bakes again.
+
+What the key cannot see: a module imported in a way `ast` cannot follow (`__import__`, `importlib`, `exec`: the
+plan prints a warning for such calls), a data file opened through a computed path (`os.path.join(HERE, name)`),
+an EA original a script reads from `orig\` without listing it in its `Extract`, and Blender add-ons or Python
+packages outside Blender's own (the bake scripts use none). When in doubt, `-Force`.
+
 Needs Blender 4.2 LTS, the OpenSAGE W3D plugin and Python 3.12 under `%USERPROFILE%\GeneralsBuild\tools`,
 and a Zero Hour install (found through Steam, or pass `-SteamDir`). Blender bakes with Cycles on the
-**CPU** at below-normal priority, so the GPU and the desktop stay free. A run takes about 10 minutes
-at `-Size 2048`.
+**CPU** at below-normal priority, so the GPU and the desktop stay free. A unit takes 3 to 10 minutes at `-Size 2048`; all of them 2-4 hours when nothing is cached.
 
 Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 
@@ -55,10 +114,9 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `renders\<unit>_*.png` | turntable renders of the exported files (`-Render`) |
 | `realunits\` | names, image INI and cameos: `Data\ZHO\RealUnitNames.txt`, `Data\INI\MappedImages\HandCreated\RM_Cameos.ini`, `Art\Textures\RM_Cameo_*.tga`, `cameo-preview\*.png`, `realunits-report.txt` |
 | `sounds\` | weapon sounds (entries with `Sounds`): `Data\Audio\Sounds\rm_*.wav`, `Data\INI\SoundEffects\RM_RealUnitSounds.ini`, `Data\ZHO\RealUnitSounds.txt` |
-| `out\build-report.txt`, `out\preview\abrams.blend` | triangle counts; the scene, for inspection (the Abrams) |
-| `out\build-report-leopard2.txt`, `out\preview-leopard2\` | the same for the Leopard 2 |
-| `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |
-| `out\build-report-<unit>.txt`, `out\preview-<unit>\` | the same for the batch A units (`hmmwv`, `m997`, `himars`, `mshorad`, `leonidas`, `ugv`, `dozer`) |
+| `units\<unit>\Art\...` | what the unit's bake made (the packed files), and `units\<unit>\bake-manifest.json`: its cache key, what went into it and the SHA-256 of every file under `Art` |
+| `units\<unit>\build-report*.txt`, `units\<unit>\preview*\` | triangle counts, texture PNGs, `bake.npz`, the `.blend` scene: for inspection (before the bake cache these were in `out\`) |
+| `<unit>.log` | the unit's Blender log (from its last bake) |
 
 ## Real names and cameos
 
@@ -358,7 +416,7 @@ a sun bake on bevelled normals with cast shadows, AO and short-range AO; a heigh
 in model space (panel seams with a lit edge, bolts with a highlight and a shadow, plate grids, blow-off panels,
 hatch rims, straps, wheel bolt circles, grille slats, bumper codes, the coalition inverted V); grime runs and
 patches from 3D value noise; dust towards the ground; chipped edges; a tone curve onto the originals' value
-range and a gradient map through their three tones. `python models\abrams_paint.py <out>\preview\bake.npz <dir>`
+range and a gradient map through their three tones. `python models\abrams_paint.py <out>\units\abrams\preview\bake.npz <dir>`
 paints from saved bakes, for tuning without baking again.
 
 ## Weathering (the standard for every realism model)
