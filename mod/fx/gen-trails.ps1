@@ -32,6 +32,9 @@ $trails = @(
     # explosion smoke is dark: almost black where it leaves the fragment, a dark grey when it has spread
     @{ Name = 'ZHO_SpikeTrail';         Life = 135; Size = 0.55; Rate = 0.075; Damp = 0.985; Alpha = 0.92
        Colors = @('R:235 G:150 B:70 0', 'R:42 G:37 B:33 6', 'R:52 G:48 B:44 40', 'R:66 G:62 B:58 120') },
+    # superweapons and the biggest bombs (MOAB, fuel air bomb, SCUD Storm, anthrax bomb, nukes): longer and wider still
+    @{ Name = 'ZHO_SpikeTrailHuge';     Life = 210; Size = 0.85; Rate = 0.110; Damp = 0.987; Alpha = 0.92
+       Colors = @('R:235 G:150 B:70 0', 'R:38 G:33 B:30 8', 'R:48 G:44 B:40 60', 'R:66 G:62 B:58 190') },
     @{ Name = 'ZHO_SpikeTrailBig';      Life = 165; Size = 0.65; Rate = 0.090; Damp = 0.986; Alpha = 0.92
        Colors = @('R:235 G:150 B:70 0', 'R:40 G:35 B:31 7', 'R:50 G:46 B:42 50', 'R:66 G:62 B:58 150') },
     # napalm / inferno: black oily smoke
@@ -41,11 +44,17 @@ $trails = @(
     @{ Name = 'ZHO_SpikeTrailTox';      Life = 135; Size = 0.55; Rate = 0.075; Damp = 0.985; Alpha = 0.78
        Colors = @('R:180 G:240 B:100 0', 'R:92 G:128 B:54 6', 'R:105 G:124 B:90 120') },
     @{ Name = 'ZHO_SpikeTrailAnthrax';  Life = 135; Size = 0.55; Rate = 0.075; Damp = 0.985; Alpha = 0.78
-       Colors = @('R:140 G:135 B:240 0', 'R:72 G:70 B:130 6', 'R:84 G:70 B:125 120') },
-    # shell and missile impacts: shorter, dark smoke too (the rocket's own trail is light; what it blows up is dark)
-    @{ Name = 'ZHO_SpikeTrailDirt';     Life = 80;  Size = 0.45; Rate = 0.060; Damp = 0.980; Alpha = 0.85
-       Colors = @('R:170 G:120 B:70 0', 'R:52 G:47 B:42 5', 'R:72 G:67 B:61 80') }
+       Colors = @('R:140 G:135 B:240 0', 'R:72 G:70 B:130 6', 'R:84 G:70 B:125 120') }
 )
+# Every trail comes in three widths, one per kind of spike (see $kinds below): a thin one that stays longer
+# (behind the fast, far-flying spikes), the normal one, and a thick one that is gone sooner (behind the slow,
+# heavy chunks). One ribbon keeps one width along its length (only growing with age): a random width per point
+# would make the band ragged, so the variety comes from mixing the three kinds in one explosion.
+$trails = foreach ($t in $trails) {
+    @{ Name = "$($t.Name)Thin";  Life = [int]($t.Life * 1.30); Size = $t.Size * 0.60; Rate = $t.Rate * 0.70; Damp = $t.Damp; Alpha = $t.Alpha * 0.92; Colors = $t.Colors }
+    $t
+    @{ Name = "$($t.Name)Thick"; Life = [int]($t.Life * 0.75); Size = $t.Size * 1.60; Rate = $t.Rate * 1.25; Damp = $t.Damp; Alpha = $t.Alpha; Colors = $t.Colors }
+}
 L ''
 L '; ---- trails: one continuous ribbon each (Type = STREAK, a point every frame) ----'
 foreach ($t in $trails) {
@@ -87,39 +96,59 @@ foreach ($t in $trails) {
 # ---- the spikes ---------------------------------------------------------------------------------------------------
 # A flat fan (CYLINDRICAL: random direction around, radial speed out, a lower upward speed), fast and damped hard:
 # with damping d a fragment flies speed / (1 - d) far, most of it in the first 10 frames.
-# name, texture, shader, trail, count, radial speed, up speed, damping, lifetime, size, emission radius, colours
-$spikes = @(
-    @{ Name = 'ZHO_SpikeVeh';        Tex = 'ZHOfx_Spark.tga';    Shader = 'ADDITIVE'; Trail = 'ZHO_SpikeTrail'
-       Count = '5.00 7.00';  Radial = '7.00 10.00';  Up = '2.40 4.20'; Damp = '0.918 0.926'; Life = '22.00 32.00'
-       Size = '2.00 2.60'; SizeRate = '-0.04'; Radius = 3; Grav = '-0.006'
-       Colors = @('R:255 G:240 B:200 0', 'R:255 G:170 B:70 14', 'R:200 G:80 B:20 26', 'R:0 G:0 B:0 34') },
-    @{ Name = 'ZHO_SpikeStruct';     Tex = 'ZHOfx_Spark.tga';    Shader = 'ADDITIVE'; Trail = 'ZHO_SpikeTrailBig'
-       Count = '8.00 11.00'; Radial = '8.50 12.00';  Up = '3.00 5.20'; Damp = '0.922 0.930'; Life = '26.00 40.00'
-       Size = '2.20 2.80'; SizeRate = '-0.04'; Radius = 8; Grav = '-0.006'
-       Colors = @('R:255 G:240 B:200 0', 'R:255 G:170 B:70 16', 'R:200 G:80 B:20 30', 'R:0 G:0 B:0 42') },
-    @{ Name = 'ZHO_SpikeFireVeh';    Tex = 'ZHOfx_Fireball.tga'; Shader = 'ADDITIVE'; Trail = 'ZHO_SpikeTrailFire'
-       Count = '5.00 7.00';  Radial = '7.00 10.00';  Up = '2.40 4.20'; Damp = '0.918 0.926'; Life = '22.00 32.00'
-       Size = '1.80 2.40'; SizeRate = '-0.02'; Radius = 3; Grav = '-0.006'; Spin = $true
-       Colors = @('R:255 G:225 B:160 0', 'R:255 G:130 B:40 8', 'R:160 G:50 B:10 22', 'R:0 G:0 B:0 32') },
-    @{ Name = 'ZHO_SpikeFireStruct'; Tex = 'ZHOfx_Fireball.tga'; Shader = 'ADDITIVE'; Trail = 'ZHO_SpikeTrailFire'
-       Count = '8.00 11.00'; Radial = '8.50 12.00';  Up = '3.00 5.20'; Damp = '0.922 0.930'; Life = '26.00 40.00'
-       Size = '2.20 3.00'; SizeRate = '-0.02'; Radius = 8; Grav = '-0.006'; Spin = $true
-       Colors = @('R:255 G:225 B:160 0', 'R:255 G:130 B:40 10', 'R:160 G:50 B:10 26', 'R:0 G:0 B:0 40') },
-    @{ Name = 'ZHO_SpikeTox';        Tex = 'ZHOfx_Spark.tga';    Shader = 'ADDITIVE'; Trail = 'ZHO_SpikeTrailTox'
-       Count = '5.00 7.00';  Radial = '7.00 10.00';  Up = '2.40 4.20'; Damp = '0.918 0.926'; Life = '22.00 32.00'
-       Size = '1.60 2.20'; SizeRate = '-0.03'; Radius = 3; Grav = '-0.006'
-       Colors = @('R:220 G:255 B:170 0', 'R:120 G:220 B:60 8', 'R:40 G:110 B:20 22', 'R:0 G:0 B:0 32') },
-    @{ Name = 'ZHO_SpikeAnthrax';    Tex = 'ZHOfx_Spark.tga';    Shader = 'ADDITIVE'; Trail = 'ZHO_SpikeTrailAnthrax'
-       Count = '5.00 7.00';  Radial = '7.00 10.00';  Up = '2.40 4.20'; Damp = '0.918 0.926'; Life = '22.00 32.00'
-       Size = '1.60 2.20'; SizeRate = '-0.03'; Radius = 3; Grav = '-0.006'
-       Colors = @('R:165 G:140 B:255 0', 'R:90 G:121 B:220 8', 'R:30 G:60 B:110 22', 'R:0 G:0 B:0 32') },
-    # shell and missile impacts (High and Ultra): dark chunks of dirt and shrapnel, these do drop a little
-    @{ Name = 'ZHO_SpikeSmall';      Tex = 'ZHOfx_Debris.tga';   Shader = 'ALPHA';    Trail = 'ZHO_SpikeTrailDirt'
-       Count = '3.00 5.00';  Radial = '4.50 6.50';   Up = '2.00 3.20'; Damp = '0.920 0.930'; Life = '14.00 20.00'
-       Size = '0.70 1.20'; SizeRate = '0.00'; Radius = 1.5; Grav = '-0.03'; Spin = $true; Solid = $true
-       Colors = @('R:80 G:70 B:60 0') }
+# An explosion is not predictable, so every spike layer is a mix of three kinds, each with its own random count
+# (BurstCount min..max, the fraction is dropped), so the number and the mix differ per explosion:
+#   Fast:  thin ribbon, flies far and flat, very fast at first, burns longest (the long thin streaks)
+#   (mid): the normal spike
+#   Heavy: thick ribbon, slower and steeper, short (heavy chunks)
+# Within a kind every spike still gets its own speed, angle, damping and lifetime. Buildings throw more and
+# bigger spikes than vehicles (Big: counts up, speeds x1.2, lifetimes x1.25, the wider *Big trails).
+$kinds = @(
+    @{ Sfx = 'Fast';  Trail = 'Thin';  Count = @(1, 3); BigCount = @(2, 6); HugeCount = @(5, 10); Radial = @(10.0, 15.0); Up = @(0.8, 3.0)
+       Damp = '0.930 0.942'; Life = @(30, 46); SizeMul = 0.75 },
+    @{ Sfx = '';      Trail = '';      Count = @(1, 3); BigCount = @(2, 4); HugeCount = @(3, 6); HugeTrail = 'Thick'; Radial = @(6.5, 10.0);  Up = @(2.0, 4.5)
+       Damp = '0.915 0.928'; Life = @(20, 32); SizeMul = 1.00 },
+    @{ Sfx = 'Heavy'; Trail = 'Thick'; Count = @(0, 2); BigCount = @(1, 3); HugeCount = @(2, 4); HugeTrail = 'Thick'; Radial = @(4.0, 6.5);   Up = @(2.5, 6.0)
+       Damp = '0.895 0.912'; Life = @(14, 24); SizeMul = 1.30 }
 )
-L ''
+# name, texture, shader, trail, size of the glowing head, emission radius, colours (keys in frames of a 32-frame life)
+$bases = @(
+    @{ Name = 'ZHO_SpikeVeh';        Tex = 'ZHOfx_Spark.tga';    Trail = 'ZHO_SpikeTrail';        Size = @(2.00, 2.60); SizeRate = '-0.04'; Radius = 3
+       Colors = @('R:255 G:240 B:200 0', 'R:255 G:170 B:70 14', 'R:200 G:80 B:20 26', 'R:0 G:0 B:0 34') },
+    @{ Name = 'ZHO_SpikeStruct';     Tex = 'ZHOfx_Spark.tga';    Trail = 'ZHO_SpikeTrailBig';     Size = @(2.20, 2.80); SizeRate = '-0.04'; Radius = 8; Big = $true
+       Colors = @('R:255 G:240 B:200 0', 'R:255 G:170 B:70 14', 'R:200 G:80 B:20 26', 'R:0 G:0 B:0 34') },
+    @{ Name = 'ZHO_SpikeFireVeh';    Tex = 'ZHOfx_Fireball.tga'; Trail = 'ZHO_SpikeTrailFire';    Size = @(1.80, 2.40); SizeRate = '-0.02'; Radius = 3; Spin = $true
+       Colors = @('R:255 G:225 B:160 0', 'R:255 G:130 B:40 8', 'R:160 G:50 B:10 22', 'R:0 G:0 B:0 32') },
+    @{ Name = 'ZHO_SpikeFireStruct'; Tex = 'ZHOfx_Fireball.tga'; Trail = 'ZHO_SpikeTrailFire';    Size = @(2.20, 3.00); SizeRate = '-0.02'; Radius = 8; Spin = $true; Big = $true
+       Colors = @('R:255 G:225 B:160 0', 'R:255 G:130 B:40 8', 'R:160 G:50 B:10 22', 'R:0 G:0 B:0 32') },
+    @{ Name = 'ZHO_SpikeTox';        Tex = 'ZHOfx_Spark.tga';    Trail = 'ZHO_SpikeTrailTox';     Size = @(1.60, 2.20); SizeRate = '-0.03'; Radius = 3
+       Colors = @('R:220 G:255 B:170 0', 'R:120 G:220 B:60 8', 'R:40 G:110 B:20 22', 'R:0 G:0 B:0 32') },
+    @{ Name = 'ZHO_SpikeAnthrax';    Tex = 'ZHOfx_Spark.tga';    Trail = 'ZHO_SpikeTrailAnthrax'; Size = @(1.60, 2.20); SizeRate = '-0.03'; Radius = 3
+       Colors = @('R:165 G:140 B:255 0', 'R:90 G:121 B:220 8', 'R:30 G:60 B:110 22', 'R:0 G:0 B:0 32') }
+)
+# Huge: the same in the size of a superweapon (more spikes, speeds x1.45, lifetimes x1.5). Only the normal kind has
+# its own longer trail; fire, toxin and anthrax move every kind one trail width up (the mid and heavy ones get Thick).
+$bases += foreach ($n in 'ZHO_SpikeStruct', 'ZHO_SpikeFireStruct', 'ZHO_SpikeTox', 'ZHO_SpikeAnthrax') {
+    $bs = ($bases | Where-Object { $_.Name -eq $n })
+    $h = $bs.Clone(); $h.Name = ($n -replace 'Struct$', '') + 'Huge'; $h.Big = $false; $h.Huge = $true; $h.Radius = 14
+    $h.Size = @(($bs.Size[0] * 1.3), ($bs.Size[1] * 1.3))
+    if ($n -eq 'ZHO_SpikeStruct') { $h.Trail = 'ZHO_SpikeTrailHuge' } else { $h.ShiftTrail = $true }
+    $h
+}
+function Rng($r, $m) { "$(F2 ($r[0] * $m)) $(F2 ($r[1] * $m))" }
+$spikes = foreach ($bs in $bases) {
+    foreach ($k in $kinds) {
+        $sp = if ($bs.Huge) { 1.45 } elseif ($bs.Big) { 1.2 } else { 1.0 }; $lf = if ($bs.Huge) { 1.5 } elseif ($bs.Big) { 1.25 } else { 1.0 }
+        $cnt = if ($bs.Huge) { $k.HugeCount } elseif ($bs.Big) { $k.BigCount } else { $k.Count }
+        $tr = if ($bs.ShiftTrail) { if ($k.HugeTrail) { $k.HugeTrail } else { '' } } else { $k.Trail }
+        $lifeMax = $k.Life[1] * $lf
+        $colors = foreach ($c in $bs.Colors) { $q = $c -split ' '; $q[3] = [string][int]([int]$q[3] * $lifeMax / 34.0); $q -join ' ' }
+        @{ Name = "$($bs.Name)$($k.Sfx)"; Tex = $bs.Tex; Shader = 'ADDITIVE'; Trail = "$($bs.Trail)$tr"
+           Count = "$(F2 $cnt[0]) $(F2 ($cnt[1] + 0.99))"; Radial = (Rng $k.Radial $sp); Up = (Rng $k.Up $sp)
+           Damp = $k.Damp; Life = (Rng $k.Life $lf); Size = (Rng $bs.Size $k.SizeMul); SizeRate = $bs.SizeRate
+           Radius = $bs.Radius; Grav = '-0.006'; Spin = $bs.Spin; Colors = $colors }
+    }
+}L ''
 L '; ---- spikes: hot fragments in a flat fan, fast and hard damped; each drags one ribbon ----'
 foreach ($s in $spikes) {
     $lifeMax = [double](($s.Life -split ' ')[1])
