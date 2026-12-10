@@ -10,7 +10,7 @@ units per metre:
         S = 2.80 * (D / 15.0) ** -0.4         game size = 42 * (D / 15) ** 0.6   (anchored on the released F-16)
 
 Every unit stays within +-10 % of its curve value, except two that the owner wants as big as the EA models they
-replace (decision of 9 Dec): the Z-8 (Helix, S 4.80: main rotor 90.7 units, EA's ~91) and the H-6K (carpet bomber,
+replace (decision of 9 Dec): the Mi-17 (Helix, S 4.27: main rotor 91.0 units, EA's ~91; it replaced the Z-8, which had S 4.80 for the same rotor) and the H-6K (carpet bomber,
 S 3.90: span 130.6, EA's 130.3). They follow EA's size, not the curve (2.36 / 2.00). Where the original's bones force something else (wheel bones,
 rotor hub, ramp hinge) it gets as close as the bones allow, inside +-10 % if at all possible, with a note. Bones never
 move: the mesh is scaled around them, weapon parts are lengthened or shortened to reach their bones, wheels stay
@@ -72,6 +72,6 @@ puts them in order, so the big ones shrink against EA's and the small ones grow.
 | `rq4` | RQ-4 Global Hawk | 14.5 x 39.9 | 39.9 | 1.89 | 0.4725 | -75 % (exception) | 6.9 x 18.9 | 9.6 x 12.8 | owner exception (see below): a quarter of the curve; was 1.89 (28.1 x 75.4); orbit circle widened 1.5x (radius 11.1) |
 | `c17` | C-17A Globemaster III | 53.0 x 51.75 | 53.0 | 1.69 | 1.69 | 0 % | 82 (89 with the stabiliser tips) x 90.4 | 91.3 x 111.7 | was 2.0; the ramp hinge at its real station on DOOR01, the contrail bones carried in to the winglet tips |
 | `mig` | J-10C (China MiG, Nuke MiG) | 16.9 x 9.75 | 16.9 | 2.67 | 2.67 | 0 % | 45.1 x 26.0 | 33.0 x 23.2 | scaled about the single nozzle on the BURNERFX bones (nose at x 28.3); contrail bones 0.5 m inboard of the delta tips |
-| `helix` | Z-8 (SA 321 family) | 23.0 (rotors turning) x 18.9 | 23.0 | 2.36 | **4.80** | EA size (owner) | 110 overall (fuselage 93), rotor 90.7 | body ~73, rotor ~91 | **exception: EA's size, not the curve** (main rotor as wide as EA's). Our animation carries PROPELLER01 onto the Z-8 mast (8.3 behind, 0.4 above EA's hub) and PROPELLER02 to the tail rotor; the nose front sits over EA's gun bones, no stretch |
+| `helix` | Mi-17 (Mi-8MTV / Mi-171) | 25.3 (rotors turning) x 21.3 | 25.3 | 2.27 | **4.27** | EA size (owner) | 108 overall (fuselage 81), rotor 91.0 | body ~73, rotor ~91 | **exception: EA's size, not the curve** (main rotor as wide as EA's). Our animation carries PROPELLER01 onto the Mi-17 mast (3.75 ahead of, 3.1 below EA's lower hub) and PROPELLER02 to the tail rotor on the left of the pylon; cockpit stretched 1.08x so the nose reaches EA's gun bones |
 | `h6k` | H-6K (carpet bomber) | 34.8 x 33.0 | 34.8 | 2.00 | **3.90** | EA size (owner) | 137.7 x 130.6 | 121 x 130 | **exception: EA's size, not the curve** (span = EA's; contrail bones now at our tips' span, 1.6 m ahead of the tip). Bomb bay under the Y-20 ramp (EA's bay door, Y-20 unchanged), hinge at station 20.7; healthy engine trails still start at EA's off-airframe bones (no animation in that state) |
 | `y20` | Y-20A Kunpeng (China cargo plane) | 47.0 x 45.0 | 47.0 | 1.77 | 1.77 | 0 % | 84 x 79.7 | 96 x 110 | ramp hinge at its real station on DOOR01, ramp +-2.95 wide so it also fits under the H-6K; fan faces and effect bones carried by its animation |

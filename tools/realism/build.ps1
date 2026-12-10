@@ -358,14 +358,14 @@ $allUnits = [ordered]@{
         Models  = @('nvmig', 'nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4', 'nvmign', 'nvmign_d')
         Renders = [ordered]@{ mig = @('nvmig', 'nvmign'); mig_damaged = @('nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4') }
     }
-    helix = @{   # Z-8, on the Helix and its add-ons (gattling, propaganda speaker, battle bunker)
+    helix = @{   # Mi-17, on the Helix and its add-ons (gattling, propaganda speaker, battle bunker)
         Script  = 'models\helix.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
-        RealName = 'Z-8'
+        RealName = 'Mi-17'
         # OBJECT:Comanche is the name of the rotor debris (HelixBlades, model NVHelix_Prop; the Apache entry renames
         # it); OBJECT:ComancheHull is shared with the Comanche's and Chinook's hulks: keep both here
         Labels  = @{ 'OBJECT:Comanche' = $null; 'OBJECT:ComancheHull' = $null }
-        Cameo   = @{ Name = 'Z8'; Kind = 'air'; Pitch = 14; Bank = 8; Climb = -4; Hide = 'BOMBWING' }   # BOMBWING: napalm upgrade only
+        Cameo   = @{ Name = 'Mi17'; Kind = 'air'; Yaw = -98; Pitch = 18; Bank = 4; Climb = -12; Fill = 1.08; X = 0.10; Hide = 'BOMBWING' }   # EA's view: the right side, nose right; BOMBWING: napalm upgrade only
         Extract = @('art\w3d\nvhelix')   # also NVHelixNG(_D) and NVHelix_D1, which no INI uses
         # _d: REALLYDAMAGED / RUBBLE; _d2: the crashed hull HelixRubbleHull; _prop: the flying rotor (HelixBlades);
         # _g/_gd gattling, _s/_sd propaganda speaker, _b/_bd battle bunker: separate objects on CHASSISBONE

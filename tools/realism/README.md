@@ -817,9 +817,9 @@ Notes common to the batch:
 
 Four units, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch B way: in metres around the
 original's fixed bones (`bonecheck.py`: identical for every file), at the aircraft scale curve
-`2.80 * (D / 15) ** -0.4` (`scale.md`) — except the Z-8 and the H-6K, which are as big as the EA models they
+`2.80 * (D / 15) ** -0.4` (`scale.md`) — except the Mi-17 and the H-6K, which are as big as the EA models they
 replace (owner's decision, see below) — painted with `style.py`: PLAAF blue-grey with dark blotches (J-10C, Y-20A,
-H-6K) and PLA olive (Z-8). Decals are generic and our own: red stars with a yellow rim and bar, red/yellow stripes,
+H-6K) and PLA olive (Mi-17). Decals are generic and our own: red stars with a yellow rim and bar, red/yellow stripes,
 serials that cannot be real ones (a letter prefix: `G-2180`, `G-5180`, `G-4091`; the J-10C carries a red nose
 number "105"), no unit insignia. Team colour is on the fin tops, wingtips and spine panels. The build writes the
 animations the INI asks for itself (w3dwrite writes none): keys computed by the scripts, channels on EA's pivots.
@@ -828,31 +828,32 @@ In-game shots: `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <
 | unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
 |---|---|---|---|---|
 | `mig` | ChinaJetMIG (`NVMig`; Nuke general `NVMigN`) | J-10C Vigorous Dragon | 2.67 | 5044, 4980, 3642, 196 + 64 + 162; Nuke 5044, 4980 |
-| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Z-8 | 4.80 (EA size) | 6552, 6412, crashed hull 2910, flying rotor 784; gattling 1528, 1468; speaker 1216, 1076; bunker 376, 364 |
+| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Mi-17 | 4.27 (EA size) | 6846, 6498, 3168, flying rotor 748; gattling 1528, 1468; speaker 1496, 1356; bunker 376, 364 |
 | `y20` | ChinaJetCargoPlane (`NVCargoPln`) | (keeps "Cargo Plane"; Y-20A Kunpeng) | 1.77 | 6548, 6454, 4292, ramp 184 |
 | `h6k` | ChinaJetCarpetBomber (`NVCBomber`) | (no name or cameo; H-6K) | 3.90 (EA size) | 6150, 5834, 4282 (bay door: the Y-20's ramp) |
 
 The generals' copies (`Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`) use the same files, so they change too
-(`realunits-report.txt` lists them). Only the J-10C and the Z-8 have a name and a cameo (`RM_Cameo_J10C`,
-`RM_Cameo_Z8`); the cargo plane's label `OBJECT:CargoPlane` is shared with the USA and GLA ones and the bomber is
+(`realunits-report.txt` lists them). Only the J-10C and the Mi-17 have a name and a cameo (`RM_Cameo_J10C`,
+`RM_Cameo_Mi17`); the cargo plane's label `OBJECT:CargoPlane` is shared with the USA and GLA ones and the bomber is
 `IGNORED_IN_GUI`.
 
 Notes common to the batch:
 
 * **Animations and states** (W3DModelDraw): every ConditionState starts as a copy of the DefaultConditionState
   (`ANIMS_COPIED_FROM_DEFAULT_STATE`), so a state without an Animation line plays the default state's animation,
-  bound by pivot index. That is how the Y-20's falling hulk and the Z-8's RUBBLE SPECIAL_DAMAGED wreck still play
-  their default loops (checked in game: the crashing Z-8 keeps its rotor on the hub), and why the healthy H-6K plays
+  bound by pivot index. That is how the Y-20's falling hulk and the Helix's RUBBLE SPECIAL_DAMAGED wreck still play
+  their default loops (checked in game: the crashing Helix keeps its rotor on the hub), and why the healthy H-6K plays
   nothing (its default state has no animation).
 * **Effect bones that the rules keep in place**: where an INI effect is bound to a bone that our airframe does not
   reach and nothing animates, it stays at EA's position: the healthy H-6K's engine trails and contrails (see below).
 * **Shared file**: `NVCargoPln_A2` (the Y-20's ramp) is also the H-6K's bomb-bay door; the y20 entry builds it.
-* **Scale, two exceptions (owner's decision)**: the Z-8 and the H-6K follow EA's size, not the curve (which gave
-  2.36 / 2.00: rotor 44.6 against EA's 91, span 67 against EA's 130). Z-8 S 4.80: main rotor 90.7 units (EA's
-  blades sweep ~91-97), 110 long with the tail rotor; H-6K S 3.90: span 130.6 (EA's 130.3), 137.7 long (EA's 121).
+* **Scale, two exceptions (owner's decision)**: the Mi-17 and the H-6K follow EA's size, not the curve (which gave
+  2.27 / 2.00: rotor 48 against EA's 91, span 67 against EA's 130). Mi-17 S 4.27: main rotor 91.0 units (EA's
+  blades sweep ~91-97), fuselage 81 long, 108 with the rotors; H-6K S 3.90: span 130.6 (EA's 130.3), 137.7 long (EA's 121).
   The J-10C and the Y-20A stay on the curve; the J-10C is longer than EA's MiG.
-* **Cameos**: the J-10C entry uses `Fill = 0.85; X = -0.07` (the long nose clear of the frame's right edge), the Z-8
-  entry `Hide = 'BOMBWING'` (the stub wings show only with the napalm upgrade). The Z-8's olive reads a bright
+* **Cameos**: the J-10C entry uses `Fill = 0.85; X = -0.07` (the long nose clear of the frame's right edge), the Mi-17
+  entry `Yaw = -98; Pitch = 18; Bank = 4; Climb = -12; Fill = 1.08; X = 0.10` (EA's cameo shows the Helix's right side, nose right) and
+  `Hide = 'BOMBWING'` (the outriggers show only with the napalm upgrade). The olive reads a bright
   yellow-green at 60x48.
 
 ### What the MiG is made of (J-10C Vigorous Dragon)
@@ -870,28 +871,45 @@ Notes common to the batch:
 * Nuke general's J-10C: the same airframe in its own darker paint (`RM_J10CN`), same cameo.
 * A little chunkier than real (thicker wings and fin, bigger canards).
 
-### What the Helix is made of (Z-8)
+### What the Helix is made of (Mi-17)
+
+The Helix was first drawn as a Z-8 (the Chinese Super Frelon); the owner then chose the Mi-8 family ("als chinese
+heli kunnen we beter de MI-8 pakken"): the PLA flies Mi-171s and Mi-17s. Same rules as the Z-8: EA's size, EA's
+bones, every variant and add-on, rotors on our own animation.
 
 * `NVHelix` (`W3DOverlordAircraftDraw`; base, `Boss_`, `Infa_`, `Nuke_`, `Tank_`): default and MOVING
   `NVHELIX.NVHELIX` LOOP, `SMOKE01/02` exhaust; REALLYDAMAGED and RUBBLE `NVHELIX_D` with `NVHELIX_D.NVHELIX_D`;
   RUBBLE SPECIAL_DAMAGED (the wreck burning for about a second) `NVHELIX_D` with the default loop copied in (see
-  above). `Muzzle03` / `TurretFX03`: the nose minigun. Sub-object `BombWing` hidden until
-  `Upgrade_HelixNapalmBomb` (stub wings, bombs from `WEAPONA01/02`). `_D2`: the crashed hull `HelixRubbleHull` (bone
-  `HULL`); `_PROP`: the flying rotor `HelixBlades` (its own loop). Add-ons (separate objects on `CHASSISBONE`):
-  `_G`/`_GD` chin turret with twin six-barrel gattlings (`TURRET01`, `TURRETEL`, `BARREL01/02` spun by our
-  `NVHELIX_G`), `_S`/`_SD` loudspeaker outriggers with blinking red beacons (`REDLIGHT05/06`), `_B`/`_BD` armoured
+  above). `Muzzle03` / `TurretFX03`: the nose gun. Sub-object `BombWing` hidden until `Upgrade_HelixNapalmBomb`
+  (the armed Mi-8's outriggers, bombs from `WEAPONA01/02`). `_D2`: the crashed hull `HelixRubbleHull` (bone `HULL`);
+  `_PROP`: the flying rotor `HelixBlades` (its own loop). Add-ons (separate objects on `CHASSISBONE`): `_G`/`_GD`
+  chin turret with twin six-barrel gattlings (`TURRET01`, `TURRETEL`, `BARREL01/02` spun by our `NVHELIX_G`),
+  `_S`/`_SD` loudspeaker posts beside the cabin with blinking red beacons (`REDLIGHT05/06`), `_B`/`_BD` armoured
   compartments with firing slits on both cabin sides (`BUNKER01`).
+* The Mi-17 as modelled (Mi-8MTV / Mi-171): five-blade main rotor turning clockwise seen from above, three-blade tail
+  rotor on the LEFT of the pylon (the Mi-17's side), twin engines over the cabin with the round dust filters in front
+  of the intakes and the exhausts turned out to the sides, the oil-cooler fan intake behind the gearbox, an IR jammer
+  pot, round cabin windows, the sliding door at the left front, clamshell doors under the boom, external fuel tanks on
+  both sides (the heater ahead of the right one), tripod main gear, twin nose wheels, flare dispensers on the boom.
+  The napalm upgrade gives it the armed versions' outriggers: a rocket pod inboard and the napalm canister on
+  `WEAPONA01/02` outboard. The gun sits in a ball in the lower nose glazing (the Mi-8's nose gun position).
 * EA's Helix is coaxial (`PROPELLER01` lower hub, `PROPELLER02` upper). Our `NVHELIX` / `NVHELIX_D` (16 frames) carry
-  `PROPELLER01` down onto the Z-8's mast and turn it about the mast (one turn per 16 frames, clockwise from above),
-  and carry `PROPELLER02` to the tail-rotor hub, turned sideways, spinning twice per loop. A tool that plays no
-  animation would show the rotor head on EA's hub (8.3 units ahead of and 0.4 above the mast) and the tail rotor
-  lying flat on EA's upper hub; render.py and cameo.py apply frame 0, and in the game the loop plays (checked: main
-  rotor on the hub, tail rotor on the fin).
-* S = 4.80, EA's size by the owner's decision (the curve gives 2.36 for D = 23.0 m): main rotor 18.9 m = 90.7 units
-  (EA's ~91), fuselage 93, 110 with the tail rotor. The rotor axis is at x -9.0 so the nose front sits over EA's gun
-  bones (minigun x 27.1, gattling turret x 25.7): the minigun in a ball low on the nose front, the gattling chin
-  turret under it (no nose stretch any more). Napalm stub wings from the cabin sides over the windows, speakers on
-  posts beside the front cabin, bunker compartments on the cabin sides ahead of the sponsons.
+  the child bone `NVHELIX_PROPS01` (rotor head and blades) onto the Mi-17's mast (tilted 4.5 degrees forward) and
+  turn it about the mast (one turn per 16 frames, clockwise from above), and carry the child bone `NVHELIX_PROPS02`
+  (tail rotor) to the hub on the left of the pylon, turned sideways, spinning twice per loop; `SMOKE01/02` go to the
+  two exhausts. `PROPELLER01/02` themselves are never animated and carry no mesh: the logic
+  (HelicopterSlowDeathBehavior) spawns the flying blades at `BladeBoneName = Propeller01`'s frame-0 position, so
+  moving that bone desyncs against players without the mod (the cross-played replay check caught it). A tool that plays no animation shows the
+  rotor head on EA's hub; render.py and cameo.py apply frame 0, and in the game the loop plays.
+* S = 4.27, EA's size by the owner's decision (the curve gives 2.27 for D = 25.3 m, rotors turning): main rotor
+  21.3 m = 91.0 units (EA's ~91), fuselage 81 units, 108 overall with the rotors. The rotor axis is at game x +3.0
+  (EA's hub -0.75) and the cockpit is stretched 1.08x ahead of the cockpit bulkhead, so the nose reaches EA's gun
+  bones (minigun x 27.1, gattling turret x 25.7). The outrigger tips (`WEAPONA`, 2.9 m behind the mast) sit just
+  behind the main gear, the speaker posts just ahead of it, the bunker compartments over the fuel tanks.
+* Paint: PLA olive with soft dark green-brown blotches, then a weathering pass (`helix_paint.weather`): painted AO in
+  the recesses, darker panel gaps, worn light edges and chips, oily dirt low on the belly and the tanks, rain
+  streaks, and soot from both exhausts back along the cowling and the boom. Decals: star and bars on the boom, nose
+  number "17", fictional serial "G-1717", yellow boom band, red/white tail rotor.
 * The rotor debris `HelixBlades` is labelled `OBJECT:Comanche` and the hulk `OBJECT:ComancheHull` (shared with the
   USA helicopters): both labels stay.
 
