@@ -566,6 +566,16 @@ Bool AIGroup::friend_computeGroundPath( const Coord3D *pos, CommandSourceType cm
 	if (m_dirty)
 		recompute();
 
+#if !RETAIL_COMPATIBLE_AIGROUP
+	// ZHO: never leave the path of an earlier move behind: the early returns below kept it, and a group then
+	// moved along a path that started somewhere else.  (It also leaked when a new path replaced it.)
+	if (m_groundPath)
+	{
+		deleteInstance(m_groundPath);
+		m_groundPath = nullptr;
+	}
+#endif
+
 	std::list<Object *>::iterator i;
 	// compute current centroid of the team
 	Coord3D center;
@@ -1071,11 +1081,86 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 /**
  * Move to given position(s)
  */
-void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType cmdSource )
+void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType cmdSource, const Real *finalFacing )
 {
 	Real dx, dy;
 	Coord3D center;
 	if (!getCenter( &center )) return;
+
+#if !RETAIL_COMPATIBLE_AIGROUP
+	// ZHO: the formation follows every corner of the shared group path, each unit at its own place next to it.
+	// The original code only used the path from its second corner on (a node more than PATH_DIAMETER_IN_CELLS
+	// from both ends, and a different one for start and end), so a path around a single obstacle was dropped and
+	// every unit found its own way: they all took the same shortest line around the obstacle and strung out into
+	// one long column.  Where a unit's place next to a corner is blocked (a narrow pass), it moves in towards the
+	// path, so the block narrows to get through and widens again after it.
+	std::vector<const PathNode *> corners;
+	Coord3D endPoint = *pos;
+	if (m_groundPath) {
+		const PathNode *first = m_groundPath->getFirstNode();
+		const PathNode *last = m_groundPath->getLastNode();
+		const Coord3D startPoint = *first->getPosition();
+		endPoint = *last->getPosition();
+		const Real nearSqr = sqr(2*PATHFIND_CELL_SIZE_F);
+		for (const PathNode *node = first->getNextOptimized(); node && node != last; node = node->getNextOptimized()) {
+			dx = node->getPosition()->x - startPoint.x;
+			dy = node->getPosition()->y - startPoint.y;
+			if (dx*dx+dy*dy < nearSqr) continue;
+			dx = node->getPosition()->x - endPoint.x;
+			dy = node->getPosition()->y - endPoint.y;
+			if (dx*dx+dy*dy < nearSqr) continue;
+			corners.push_back(node);
+		}
+		deleteInstance(m_groundPath);
+		m_groundPath = nullptr;
+	}
+
+	std::list<Object *>::iterator i;
+	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
+	{
+		if ((*i)->isDisabledByType( DISABLED_HELD ) )
+		{
+			continue; // don't bother telling the occupants to move.
+		}
+		Object *theUnit = (*i);
+		AIUpdateInterface *ai = theUnit->getAIUpdateInterface();
+		if (ai == nullptr)
+		{
+			continue;
+		}
+		Coord2D offset;
+		theUnit->getFormationOffset(&offset);
+
+		std::vector<Coord3D> path;
+		for (size_t c = 0; c < corners.size(); ++c) {
+			const Coord3D corner = *corners[c]->getPosition();
+			Coord3D dest = corner;
+			// Full offset if the unit can stand there and reach it from the corner; else 3/4, 1/2, 1/4, on the path.
+			for (Int quarters = 4; quarters >= 0; --quarters) {
+				dest.x = corner.x + offset.x * quarters * 0.25f;
+				dest.y = corner.y + offset.y * quarters * 0.25f;
+				if (quarters == 0)
+					break;
+				if (TheAI->pathfinder()->isLinePassable(theUnit, ai->getLocomotorSet().getValidSurfaces(),
+						corners[c]->getLayer(), corner, dest, false, true))
+					break;
+			}
+			path.push_back( dest );
+		}
+
+		Coord3D dest = endPoint;
+		dest.x += offset.x;
+		dest.y += offset.y;
+		TheAI->pathfinder()->adjustDestination(theUnit, ai->getLocomotorSet(), &dest, nullptr);
+		TheAI->pathfinder()->updateGoal(theUnit, &dest, LAYER_GROUND);
+		path.push_back(dest);
+		if (finalFacing)
+			ai->setNextPathFinalFacing(*finalFacing);
+		ai->aiFollowPath( &path, nullptr, cmdSource );
+		ai->clearNextPathFinalFacing();
+	}
+#else
+
 
 
 	PathNode *startNode = nullptr;
@@ -1171,6 +1256,7 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 		}
 
 	}
+#endif
 }
 //-------------------------------------------------------------------------------------------------
 // Internal function for moving a group of vehicles as a column.
@@ -1816,7 +1902,8 @@ Bool AIGroup::formationLineCenter( const Coord3D *lineStart, const Coord3D *line
  * 'position', with a line its front row is.  Pure function of its inputs: every machine computes the same.
  */
 void AIGroup::computeFormationLayout( const std::vector<Object *> &units, const Coord3D &center, const Coord3D &position,
-	const Coord3D *lineStart, const Coord3D *lineEnd, std::vector<Object *> &outUnits, std::vector<Coord2D> &outOffsets )
+	const Coord3D *lineStart, const Coord3D *lineEnd, std::vector<Object *> &outUnits, std::vector<Coord2D> &outOffsets,
+	Real *outFacing )
 {
 	outUnits.clear();
 	outOffsets.clear();
@@ -1851,6 +1938,8 @@ void AIGroup::computeFormationLayout( const std::vector<Object *> &units, const 
 		}
 		dir = facing;
 	}
+	if (outFacing)
+		*outFacing = atan2f(dir.y, dir.x);	// the way the block faces; every unit turns to it on arrival
 	Coord2D side;
 	side.x = -dir.y;
 	side.y = dir.x;
@@ -1992,7 +2081,8 @@ void AIGroup::groupMoveInFormation( const Coord3D *p_posIn, CommandSourceType cm
 
 	std::vector<Object *> ordered;
 	std::vector<Coord2D> offsets;
-	computeFormationLayout( units, center, position, lineStart, lineEnd, ordered, offsets );
+	Real facing = 0.0f;
+	computeFormationLayout( units, center, position, lineStart, lineEnd, ordered, offsets, &facing );
 	const Int count = (Int)ordered.size();
 
 	const FormationID id = TheAI->getNextFormationID();
@@ -2006,7 +2096,7 @@ void AIGroup::groupMoveInFormation( const Coord3D *p_posIn, CommandSourceType cm
 
 	m_dirty = TRUE;	// group speed is the slowest member's; recomputed on use
 	friend_computeGroundPath( &position, cmdSource );
-	friend_moveFormationToPos( &position, cmdSource );
+	friend_moveFormationToPos( &position, cmdSource, &facing );
 }
 
 //-------------------------------------------------------------------------------------------------
