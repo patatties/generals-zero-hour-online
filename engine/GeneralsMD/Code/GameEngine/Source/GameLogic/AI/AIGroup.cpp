@@ -1088,31 +1088,64 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 	if (!getCenter( &center )) return;
 
 #if !RETAIL_COMPATIBLE_AIGROUP
-	// ZHO: the formation follows every corner of the shared group path, each unit at its own place next to it.
-	// The original code only used the path from its second corner on (a node more than PATH_DIAMETER_IN_CELLS
-	// from both ends, and a different one for start and end), so a path around a single obstacle was dropped and
-	// every unit found its own way: they all took the same shortest line around the obstacle and strung out into
-	// one long column.  Where a unit's place next to a corner is blocked (a narrow pass), it moves in towards the
+	// ZHO: the formation follows the shared group path as a block: every unit gets a waypoint at its own place
+	// next to the path every STEP along it (corners included), so its own path searches stay short and parallel
+	// to the others.  Before, a unit only got its final place (the original code dropped the group path unless
+	// it had two corners far from both ends), and each long search went through the same coarse (hierarchical)
+	// cells and around the same side of each obstacle: the whole group converged on one line and drove there as
+	// a long column.  Where a unit's place next to the path is blocked (a narrow pass), it moves in towards the
 	// path, so the block narrows to get through and widens again after it.
-	std::vector<const PathNode *> corners;
+	struct SpinePoint { Coord3D pos; PathfindLayerEnum layer; };
+	std::vector<SpinePoint> spine;	// the group path (or the straight line) from the group to the goal
 	Coord3D endPoint = *pos;
 	if (m_groundPath) {
-		const PathNode *first = m_groundPath->getFirstNode();
-		const PathNode *last = m_groundPath->getLastNode();
-		const Coord3D startPoint = *first->getPosition();
-		endPoint = *last->getPosition();
-		const Real nearSqr = sqr(2*PATHFIND_CELL_SIZE_F);
-		for (const PathNode *node = first->getNextOptimized(); node && node != last; node = node->getNextOptimized()) {
-			dx = node->getPosition()->x - startPoint.x;
-			dy = node->getPosition()->y - startPoint.y;
-			if (dx*dx+dy*dy < nearSqr) continue;
-			dx = node->getPosition()->x - endPoint.x;
-			dy = node->getPosition()->y - endPoint.y;
-			if (dx*dx+dy*dy < nearSqr) continue;
-			corners.push_back(node);
+		endPoint = *m_groundPath->getLastNode()->getPosition();
+		for (const PathNode *node = m_groundPath->getFirstNode(); node; node = node->getNextOptimized()) {
+			SpinePoint sp;
+			sp.pos = *node->getPosition();
+			sp.layer = node->getLayer();
+			spine.push_back(sp);
 		}
 		deleteInstance(m_groundPath);
 		m_groundPath = nullptr;
+	} else {
+		SpinePoint sp;
+		sp.pos = center;
+		sp.layer = LAYER_GROUND;
+		spine.push_back(sp);
+		sp.pos = *pos;
+		spine.push_back(sp);
+	}
+	std::vector<SpinePoint> samples;
+	{
+		const Real STEP = 8*PATHFIND_CELL_SIZE_F;
+		const Real NEAR_ENDS = 3*PATHFIND_CELL_SIZE_F;
+		Real total = 0.0f;
+		for (size_t k = 1; k < spine.size(); ++k) {
+			dx = spine[k].pos.x - spine[k-1].pos.x;
+			dy = spine[k].pos.y - spine[k-1].pos.y;
+			total += sqrtf(dx*dx + dy*dy);
+		}
+		Real along = 0.0f;
+		for (size_t k = 1; k < spine.size(); ++k) {
+			dx = spine[k].pos.x - spine[k-1].pos.x;
+			dy = spine[k].pos.y - spine[k-1].pos.y;
+			const Real len = sqrtf(dx*dx + dy*dy);
+			const Int steps = (Int)(len / STEP) + 1;	// the corner itself is the last step
+			for (Int n = 1; n <= steps; ++n) {
+				const Real t = (Real)n / (Real)steps;
+				const Real at = along + len * t;
+				if (at < NEAR_ENDS || at > total - NEAR_ENDS)
+					continue;
+				SpinePoint sp;
+				sp.pos.x = spine[k-1].pos.x + dx * t;
+				sp.pos.y = spine[k-1].pos.y + dy * t;
+				sp.pos.z = spine[k-1].pos.z + (spine[k].pos.z - spine[k-1].pos.z) * t;
+				sp.layer = (n == steps) ? spine[k].layer : spine[k-1].layer;
+				samples.push_back(sp);
+			}
+			along += len;
+		}
 	}
 
 	std::list<Object *>::iterator i;
@@ -1132,17 +1165,21 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 		theUnit->getFormationOffset(&offset);
 
 		std::vector<Coord3D> path;
-		for (size_t c = 0; c < corners.size(); ++c) {
-			const Coord3D corner = *corners[c]->getPosition();
-			Coord3D dest = corner;
-			// Full offset if the unit can stand there and reach it from the corner; else 3/4, 1/2, 1/4, on the path.
+		for (size_t c = 0; c < samples.size(); ++c) {
+			const Coord3D onPath = samples[c].pos;
+			// (the straight line, without a group path, can cross something: no waypoint there)
+			if (!TheAI->pathfinder()->validMovementPosition(theUnit->getCrusherLevel() > 0, samples[c].layer,
+					ai->getLocomotorSet(), &onPath))
+				continue;
+			Coord3D dest = onPath;
+			// Full offset if the unit can reach it straight from the path; else 3/4, 1/2, 1/4, on the path.
 			for (Int quarters = 4; quarters >= 0; --quarters) {
-				dest.x = corner.x + offset.x * quarters * 0.25f;
-				dest.y = corner.y + offset.y * quarters * 0.25f;
+				dest.x = onPath.x + offset.x * quarters * 0.25f;
+				dest.y = onPath.y + offset.y * quarters * 0.25f;
 				if (quarters == 0)
 					break;
 				if (TheAI->pathfinder()->isLinePassable(theUnit, ai->getLocomotorSet().getValidSurfaces(),
-						corners[c]->getLayer(), corner, dest, false, true))
+						samples[c].layer, onPath, dest, false, true))
 					break;
 			}
 			path.push_back( dest );
