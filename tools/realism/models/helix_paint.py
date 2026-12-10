@@ -11,13 +11,14 @@ prefix: cannot be a real one) on the boom, a yellow boom band, red / white tail 
 tips, hazard stripes on the tail bumper, NO STEP on the cockpit roof, FUEL on the tanks; the napalm canisters with a
 red band.
 
-Weathering (weather()): painted ambient occlusion in the recesses (short-range bake), panel gaps darker still,
-light worn edges and paint chips on raised edges, oily dirt low on the belly, the tanks and the gear, rain streaks down
-the sides, and soot streaks from the two exhausts back along the cowling sides and the tail boom.
+Weathering: the shared standard (weather.py, aircraft settings), as on every realism unit: painted light, AO,
+outlines, grime, streaks, edges, chips and EA-style damage. (It replaces this unit's own earlier weather() pass.)
 """
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust=0.0, streak_len=0.35, fade=0.6, light=0.45, mottle=0.6)   # aircraft: no ground dust, short exhaust / oil streaks
 from style import Canvas, _nearest, _periodic, _vnoise
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -220,65 +221,6 @@ def extra(c, col, s):
     return col
 
 
-def weather(c, img, variant):
-    """Depth and wear on top of the style's paint (EA's textures have this painted in): AO in the recesses, darker
-    panel gaps, worn light edges and chips, oily dirt low down, rain streaks, exhaust soot along the cowling and the
-    boom. Team-colour textures get the AO, gaps and dirt at half strength (they must stay light)."""
-    g = c.geo
-    cov = c.cov
-    hc = variant.startswith("hc")
-    k = 0.5 if hc else 1.0
-    paintable = cov & np.isin(c.paint, [BODY, TARP, METAL, RUBBER, GRILLE])
-    body = cov & np.isin(c.paint, [BODY, TARP])
-    out = img.copy()
-    # painted AO: short-range occlusion (corners, under lips, round the tanks) and a little of the long range
-    ao = 1 - k * (0.42 * (1 - c.aos) ** 1.15 + 0.12 * (1 - c.ao))
-    out = np.where(paintable[..., None], out * ao[..., None], out)
-    # panel gaps darker (the seams' dark core)
-    gap = np.clip(c.dark, 0, 1) * k
-    out = np.where(body[..., None], out * (1 - 0.30 * gap)[..., None], out)
-    if not hc:
-        # worn edges: raised edges facing up get lighter (paint rubbed thin), some chips to the bare metal
-        up = np.clip((c.nz + 0.3) / 0.8, 0, 1)
-        edge = np.clip((c.edge - 0.25) / 0.4, 0, 1) * up
-        out = np.where(body[..., None], out + (0.16 * edge)[..., None] * (1.0 - out), out)
-        chip_n = _vnoise(c.x, c.y, c.z, 9.0, 2, seed=21)
-        chips = body & (c.edge > 0.30) & (chip_n > 0.70) & (c.speck > 0.55)
-        chips |= body & (c.speck > 0.985) & (c.hz < 1.6)
-        metal = np.array((0.50, 0.50, 0.47), np.float32)
-        lit = (0.7 + 0.3 * np.clip(c.light, 0, 1))[..., None]
-        out = np.where(chips[..., None], out * 0.35 + metal * 0.65 * lit, out)
-    # oily dirt low down: belly, tanks, the lower sides and the gear
-    low = np.clip(1 - c.hz / 1.45, 0, 1) ** 1.4
-    belly = np.clip((-c.nz - 0.2) / 0.6, 0, 1)
-    dn = _vnoise(c.x, c.y, c.z, 1.6, 3, seed=31)
-    dirt = np.clip((0.55 * low + 0.35 * belly) * (0.55 + 0.9 * dn), 0, 0.75) * k
-    dirt_rgb = np.array((0.17, 0.14, 0.10), np.float32)
-    out = np.where(paintable[..., None], out * (1 - dirt[..., None]) + dirt_rgb * dirt[..., None], out)
-    # rain streaks down the vertical faces (noise squashed along z)
-    vert = np.clip(1 - np.abs(c.nz) * 1.6, 0, 1)
-    rn = _vnoise(c.x, c.y, c.z, 6.0, 2, seed=41, sz=0.08)
-    rain = np.clip((rn - 0.58) * 3.0, 0, 1) * vert * 0.22 * k
-    out = np.where(body[..., None], out * (1 - rain[..., None]), out)
-    # exhaust soot: from each exhaust back along the cowling side, then the boom side, fading with distance
-    xr, y, z = c.x, c.y, c.z
-    soot = np.zeros(cov.shape, np.float32)
-    sn = _vnoise(c.x * 0.12, c.y, c.z, 7.0, 3, seed=51)             # streaks running along x
-    for sx, sy, sz in g["smoke"]:
-        s = np.sign(sy)
-        d = sx - xr
-        on = (d > -0.05) & (s * y > 0.05) & (c.obj == OBJ_CH)
-        zc = sz - 0.04 * np.clip(d, 0, None) - 0.10
-        hw = 0.20 + 0.055 * np.clip(d, 0, None)
-        lat = np.clip(1 - np.abs(z - zc) / hw, 0, 1)
-        fade = np.clip(1 - d / 10.5, 0, 1) ** 1.2
-        near = np.clip(1 - np.abs(np.abs(y) - abs(sy)) / 1.6, 0, 1)
-        soot = np.maximum(soot, on * lat * fade * (0.45 + 0.75 * sn) * (0.4 + 0.6 * near))
-    soot = np.clip(soot, 0, 0.85) * k
-    soot_rgb = np.array((0.045, 0.040, 0.035), np.float32)
-    out = np.where(paintable[..., None], out * (1 - soot[..., None]) + soot_rgb * soot[..., None], out)
-    return np.clip(out, 0, 1)
-
 
 def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', 'hc', 'hc_damaged'."""
@@ -286,8 +228,9 @@ def paint(maps, geo, variant="new"):
     detail(c)
     body = c.cov & np.isin(c.paint, [BODY, TARP])
     w_base, w_brown = style.camo_weights(c, [0.30], sel=body & (c.obj == OBJ_CH), scale=0.75, seed=47, soft=0.02)
-    img, c = style.compose(c, variant, layers=[("mi17_olive", w_base), ("mi17_brown", w_brown)], extra=extra)
-    return weather(c, img, variant), c
+    img, c = style.compose(c, variant, layers=[("mi17_olive", w_base), ("mi17_brown", w_brown)], extra=extra,
+                           weather=WEATHER)
+    return img, c
 
 
 if __name__ == "__main__":
