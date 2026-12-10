@@ -51,6 +51,7 @@
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/TileData.h"
 #include "Common/GlobalData.h"
+#include "Common/FileSystem.h"
 #include "WW3D2/dx8wrapper.h"
 #include "d3dx8tex.h"
 
@@ -694,8 +695,41 @@ void AlphaTerrainTextureClass::Apply(unsigned int stage)
 //=============================================================================
 /** Constructor. Calls parent constructor to load the .tga texture. */
 //=============================================================================
+// GZHO: the ground light map (TSNoiseUrb) and the cloud shadow (TSCloudMed) are stretched once over 31.5 cells, which
+// zoomed out is a regular grid of light and dark patches. terrain-macro.py makes them as 4x4 repeats of EA's texture,
+// each bent differently (ZHOMacroNoise/ZHOMacroCloud, HD terrain set): when that file is there it is used, stretched
+// over 4 x 31.5 cells, so the pattern repeats only every 126 cells. A map's own macro texture is left as it is.
+// ZHO_NO_MACRO2=1 turns it off. Drawing only.
+Int LightMapTerrainTextureClass::s_zhoScale = 1;
+Int CloudMapTerrainTextureClass::s_zhoScale = 1;
+
+static const char *zhoMacroName(const char *eaName, const char *zhoName, Int *scale)
+{
+	*scale = 1;
+	if (getenv("ZHO_NO_MACRO2") || TheFileSystem == nullptr) return eaName;
+	char path[_MAX_PATH];
+	snprintf(path, sizeof(path), "%s%s", TGA_DIR_PATH, zhoName);
+	if (!TheFileSystem->doesFileExist(path)) return eaName;
+	*scale = 4;
+	return zhoName;
+}
+
+static const char *lightMapName(const AsciiString &name)
+{
+	if (!name.isEmpty() && name.compareNoCase("TSNoiseUrb.tga") != 0) {
+		LightMapTerrainTextureClass::s_zhoScale = 1;
+		return name.str();
+	}
+	return zhoMacroName("TSNoiseUrb.tga", "ZHOMacroNoise.tga", &LightMapTerrainTextureClass::s_zhoScale);
+}
+
+static const char *cloudMapName()
+{
+	return zhoMacroName("TSCloudMed.tga", "ZHOMacroCloud.tga", &CloudMapTerrainTextureClass::s_zhoScale);
+}
+
 LightMapTerrainTextureClass::LightMapTerrainTextureClass(AsciiString name, MipCountType mipLevelCount) :
-TextureClass(name.isEmpty()?"TSNoiseUrb.tga":name.str(),name.isEmpty()?"TSNoiseUrb.tga":name.str(), mipLevelCount )
+TextureClass(lightMapName(name), lightMapName(name), mipLevelCount )
 {
 	Get_Filter().Set_Min_Filter(TextureFilterClass::FILTER_TYPE_BEST);
 	Get_Filter().Set_Mag_Filter(TextureFilterClass::FILTER_TYPE_BEST);
@@ -766,7 +800,7 @@ void LightMapTerrainTextureClass::Apply(unsigned int stage)
 	D3DXMatrixInverse(&inv, &det, &curView);
 
 	D3DXMATRIX scale;
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/s_zhoScale, STRETCH_FACTOR/s_zhoScale,1);
 	inv *=scale;
 	if (stage==0) {
 		DX8Wrapper::_Set_DX8_Transform(D3DTS_TEXTURE0, inv);
@@ -961,7 +995,7 @@ up the "sliding" parameters for the clouds to slide over the terrain. */
 //=============================================================================
 //@todo - Allow adjustment of the cloud slide rate, and lose the hard coded "cloudmap.tga"
 CloudMapTerrainTextureClass::CloudMapTerrainTextureClass(MipCountType mipLevelCount) :
-	TextureClass("TSCloudMed.tga","TSCloudMed.tga", mipLevelCount )
+	TextureClass(cloudMapName(), cloudMapName(), mipLevelCount )
 {
 	Get_Filter().Set_Mip_Mapping( TextureFilterClass::FILTER_TYPE_FAST );
 	m_xSlidePerSecond = -0.02f;
@@ -1020,7 +1054,7 @@ void CloudMapTerrainTextureClass::Apply(unsigned int stage)
 	D3DXMatrixInverse(&inv, &det, &curView);
 
 	D3DXMATRIX scale;
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/s_zhoScale, STRETCH_FACTOR/s_zhoScale,1);
 	inv *=scale;
 	D3DXMATRIX offset;
 
@@ -1036,7 +1070,7 @@ void CloudMapTerrainTextureClass::Apply(unsigned int stage)
 	if (m_yOffset < -1) m_yOffset += 1;
 
 
-	D3DXMatrixTranslation(&offset, m_xOffset, m_yOffset,0);
+	D3DXMatrixTranslation(&offset, m_xOffset/s_zhoScale, m_yOffset/s_zhoScale,0);
 
 	inv *= offset;
 

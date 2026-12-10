@@ -1634,11 +1634,12 @@ void TerrainShader2Stage::updateNoise1(D3DXMATRIX *destMatrix,D3DXMATRIX *curVie
 
 	D3DXMATRIX scale;
 
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	const Real cs = (Real)CloudMapTerrainTextureClass::s_zhoScale; // GZHO: two-scale cloud texture (TerrainTex.cpp)
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/cs, STRETCH_FACTOR/cs,1);
 	*destMatrix = *curViewInverse * scale;
 
 	D3DXMATRIX offset;
-	D3DXMatrixTranslation(&offset, m_xOffset, m_yOffset,0);
+	D3DXMatrixTranslation(&offset, m_xOffset/cs, m_yOffset/cs,0);
 	*destMatrix *= offset;
 }
 
@@ -1647,7 +1648,8 @@ void TerrainShader2Stage::updateNoise2(D3DXMATRIX *destMatrix,D3DXMATRIX *curVie
 
 	D3DXMATRIX scale;
 
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	const Real ls = (Real)LightMapTerrainTextureClass::s_zhoScale; // GZHO: two-scale light map (TerrainTex.cpp)
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/ls, STRETCH_FACTOR/ls,1);
 	*destMatrix = *curViewInverse * scale;
 }
 

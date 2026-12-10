@@ -194,9 +194,11 @@ if (-not $NoRealism -and -not $ExtractAll -and (Test-Path $rmSrc)) {
 # HDTerrain4\Art\Terrain\x.tga.zl (at 2x: HDTerrain\...), in zh-content-realism-terrain.pak. Peter wants it under
 # Real-units: the name starts with zh-content-realism, so the game mounts it only while Real-units is on
 # (ZhoRealUnits.h); the engine then draws the terrain at 128 (64) texels a cell (TileData.cpp; also off with the HD
-# switch, ZHO_HDTEX=0). Default: terrain\out4 (4x) when it is there, else terrain\out (2x).
+# switch, ZHO_HDTEX=0). Default: terrain\out4wang (4x with the ground as Wang tiles: terrain-pack.py --wang) when it
+# is there, else terrain\out4 (4x), else terrain\out (2x).
 if (-not $TerrainDir) {
-    $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out4'
+    $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out4wang'
+    if (-not (Test-Path $TerrainDir)) { $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out4' }
     if (-not (Test-Path $TerrainDir)) { $TerrainDir = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\terrain\out' }
 }
 $trPak = Join-Path $Out 'zh-content-realism-terrain.pak'

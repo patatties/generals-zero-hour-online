@@ -41,6 +41,7 @@ TileData::TileData(Int extent)
 	if (extent <= 0) extent = TILE_PIXEL_EXTENT;
 	if (extent > TILE_PIXEL_EXTENT_MAX) extent = TILE_PIXEL_EXTENT_MAX;
 	m_extent = extent;
+	m_wangPos = -1;
 	Int total = 0;
 	Int w;
 	m_numLevels = 0;

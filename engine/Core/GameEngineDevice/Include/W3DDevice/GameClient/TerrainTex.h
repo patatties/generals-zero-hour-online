@@ -109,6 +109,10 @@ public:
 		LightMapTerrainTextureClass( AsciiString name, MipCountType mipLevelCount = MIP_LEVELS_ALL );
 
 		// just use default destructor.
+
+		/// GZHO: how many times larger the area the light map covers is than EA's 31.5 cells (4 with
+		/// ZHOMacroNoise.tga, terrain-macro.py; else 1).
+		static Int s_zhoScale;
 };
 
 class ScorchTextureClass : public TextureClass
@@ -141,6 +145,9 @@ protected:
 public:
 		// Create texture from a height map.
 		CloudMapTerrainTextureClass( MipCountType mipLevelCount = MIP_LEVELS_ALL );
+
+		/// GZHO: as LightMapTerrainTextureClass::s_zhoScale, for ZHOMacroCloud.tga.
+		static Int s_zhoScale;
 
 		// just use default destructor. ~TerrainTextureClass();
 

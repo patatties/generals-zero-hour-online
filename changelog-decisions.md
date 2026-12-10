@@ -1,5 +1,23 @@
 # Changelog and decisions
 
+## 2026-12-10 (terrain repetition broken with Wang tiles)
+- Peter: the repetition in the ground texture is obvious and breaks the illusion. Every texture class repeats one
+  block of 4x4 tiles (8x8 cells); the same pebbles come back on a fixed grid. Now the 116 natural ground files of
+  4x4 tiles (sand, dirt, grass, snow, rock fields) are Wang tile sets made from the texture itself
+  (mod/hdtex/terrain-wang.py): a tile is its original middle, strips from two fixed places of the source along its
+  edges (one place per edge colour, chosen to look like the average ground), joined along minimum-error cuts.
+  Nothing is drawn or invented. The engine picks, per block of 2x2 cells, the tile whose edge colours match a hash of
+  the block's edges (WorldHeightMap::wangTileNdx), so there is no period any more. Drawing only: the map's tile
+  indices are not changed. Cliffs, roads, concrete, asphalt, fields and the 2x2 and bigger files keep their layout.
+- The file stays a seamless 4x4 texture and says it is a Wang set only after its pixels ("ZHOWANG1"), so an exe
+  that predates this draws it as before. terrain-pack.py --wang <dir> writes them; ZHO_NO_WANG=1 turns it off.
+- The large light and dark patches repeated every 31.5 cells: the engine stretches the ground light map (TSNoiseUrb)
+  and the cloud shadow (TSCloudMed) once over that. mod/hdtex/terrain-macro.py makes ZHOMacroNoise/ZHOMacroCloud: 4x4
+  repeats of EA's texture, each bent differently by a smooth shift that repeats once over the whole texture (the light
+  map also times itself at 3x3, turned). Packed with the HD terrain (HDTerrain4\Art\Textures\); the engine stretches
+  them over 126 cells when they are there (TerrainTex.cpp zhoMacroName). A map's own macro texture is left alone.
+  ZHO_NO_MACRO2=1 turns it off. No measurable fps cost (paused 603 vs 568, running 200 vs 197, within run noise).
+
 ## 2026-12-10 (HD terrain at 256 texels, camera further out)
 - Peter: the terrain may have a much higher resolution and the camera more distance; next to the units the ground
   looked coarse because the view is so close. Ground now 256 texels per tile of 2x2 cells, 128 a cell (was 64 with PR 78, EA: 32), the user
