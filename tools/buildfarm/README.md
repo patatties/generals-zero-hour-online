@@ -51,6 +51,7 @@ powershell -ExecutionPolicy Bypass -File tools\buildfarm\submit.ps1 -Script mod\
 ## Setting up a host
 
 Tools as on the laptop, under `%USERPROFILE%\GeneralsBuild\tools`: `blender-4.2.9-windows-x64` (the zip from
-download.blender.org), `python` (the Python 3.12 embeddable zip from python.org), `OpenSAGE.BlenderPlugin` (the
-GitHub repo, master). Zero Hour installed through Steam. Then `install.ps1` (once; again after `runner.ps1`
+download.blender.org), `python` (the Python 3.12 embeddable zip from python.org), `OpenSAGE.BlenderPlugin`
+(`git clone --recurse-submodules https://github.com/OpenSAGE/OpenSAGE.BlenderPlugin.git`: the GitHub zip lacks the
+`blender_addon_updater` submodule and the cameos then fail on `import io_mesh_w3d`). Zero Hour installed through Steam. Then `install.ps1` (once; again after `runner.ps1`
 changes; `-Uninstall` removes the task).
