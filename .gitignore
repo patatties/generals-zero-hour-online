@@ -5,3 +5,6 @@
 build/
 zho_feedback.h
 feedback-webhook.txt
+# generated or EA models anywhere (tracked engine assets stay tracked), and folders a mistyped -Out makes
+*.[wW]3[dD]
+/-*/

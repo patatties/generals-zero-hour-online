@@ -40,10 +40,69 @@ older than the scripts). From there it goes the way of every content pak: next t
 GitHub release "content" with `-Publish`. `-Units abrams,f35` (the table `$allUnits`, default all) builds some units only (for trying; such a build
 is not stamped as the release's).
 
+### Bake cache (only changed units bake again)
+
+Each unit bakes into its own folder `units\<unit>` and leaves `units\<unit>\bake-manifest.json` there.
+The next build skips the unit's Blender bake when the manifest's key is the same and every file it lists under
+`units\<unit>\Art` is still there with the same SHA-256 (and nothing else is). `bakecache.py` computes the key
+(SHA-256) from:
+
+* the unit's script and every module it imports, **transitively** (Python's `ast` over every `import` /
+  `from ... import`, also inside functions; resolved in the script's folder, `models\` and `tools\realism`, the
+  folders the scripts put on `sys.path`; CRLF counts as LF, and the Cycles thread-count lines
+  `sc.render.threads(_mode) = ...` are left out: a bake with 3 or 12 threads is byte-identical). So `style.py`, `rmlib.py`, `w3dwrite.py`, `weather.py`, `overlord.py` for
+  the Emperor, and so on are found without a hand list. Data files the sources name with a literal relative path
+  (`"x.json"`, `.png`, `.npz`, ...) next to them or in `tools\realism` are hashed too;
+* `bigtool.py` (it extracts the originals the bake reads);
+* the unit's `$allUnits` entry, without the keys that only the always-run steps after the bake use (`Cameo`,
+  `RealName`, `Labels`, `Images`, `Templates`, `KeepImages`, `TemplateNames`, `Renders`, `Sounds`, `Kind`): any
+  other key, also a new one, re-bakes the unit when it changes;
+* `-Size`, `-Samples` and the Blender command line; Blender's version (and `blender.exe`'s size and date) and
+  Python's version;
+* EA's files the bake reads: every `W3D.big` / `W3DZH.big` entry the entry's `Extract` names (name, size, SHA-256).
+
+`build.ps1` prints per unit `skip` or `BAKE` and why (`key changed: sources[models/style.py]`, `output missing`,
+...); `-PlanOnly` prints only that and stops. `-Force` bakes every unit again (and records new manifests).
+The bone check (`bonecheck.py`) and the shadow check (`shadowcheck.py`, where the branch has it) run on **every**
+unit, cached or not. Real names, cameos, sounds and the packs run on every build (they take minutes): the units'
+`Art` files are copied together into `out\` for them first (a file two units both make: the later unit in the
+table wins, with a warning when they differ).
+
+`-Jobs N` (default 2) bakes N units at once: N Blender processes at below-normal priority, each writing only into
+its own `units\<unit>` folder (and its own `<unit>.log`); they read the extracted originals in `orig\`, which are
+extracted for all units before the first bake starts, and Blender's temporary files are per process. `-Jobs 1` is
+the old one-at-a-time bake. Each Blender still takes the thread count `rmlib.py` sets (`sc.render.threads`,
+today all logical CPUs minus 4; the build farm's setting may be all cores), so `-Jobs N` runs N times that many
+threads: the bakes share the CPU at below-normal priority, and what runs in parallel is mostly the single-threaded
+part of a bake (geometry, numpy painting, DDS and W3D writing) next to the other unit's Cycles bake. On this laptop
+(8 cores / 16 threads) `-Jobs 2` baked 6 units in 940 s against 1403 s for `-Jobs 1`; more than 2-3 mostly costs
+memory (a bake takes 1-3 GB).
+
+A build that stopped part way (a failed check, a reboot) needs nothing special: run it again, the units that
+finished are cached. `-Keep -Units a,b` stays for the other case: bake only `a,b` (the cache applies to them too)
+but pack **every** unit, the others from their last bake in `units\<unit>` whatever its key (or, for an output
+folder from before the cache, what is left in `out\`, which `-Keep` does not wipe); it stops when a unit's models
+are missing. Use it to ship one fixed unit without re-baking units whose scripts changed but were not meant to be
+rebuilt yet. The shadow check gets `--ini INIZH.big` for `Infantry` entries (it skips models that every object
+draws with a non-volume shadow), for cached units as well.
+
+Cache keys and manifests hold no absolute paths: sources are keyed by their path relative to `tools\realism`,
+the EA files by archive and entry name, outputs by their path under `units\<unit>`. A build from another worktree
+or commit, into the same `-Out`, re-uses every unit whose inputs are the same (the build farm's fixed
+`-Out ...\realism-farm` keeps its cache between jobs).
+
+`-IfChanged` (release-full.ps1) stays an outer guard: when the hash of every script in `tools\realism`
+(`realism-source.txt`, the same hash `pack.ps1` checks) is unchanged since the last full build, it stops at once
+(no cameos, no packs). When it differs, the build runs and the bake cache decides per unit what bakes again.
+
+What the key cannot see: a module imported in a way `ast` cannot follow (`__import__`, `importlib`, `exec`: the
+plan prints a warning for such calls), a data file opened through a computed path (`os.path.join(HERE, name)`),
+an EA original a script reads from `orig\` without listing it in its `Extract`, and Blender add-ons or Python
+packages outside Blender's own (the bake scripts use none). When in doubt, `-Force`.
+
 Needs Blender 4.2 LTS, the OpenSAGE W3D plugin and Python 3.12 under `%USERPROFILE%\GeneralsBuild\tools`,
 and a Zero Hour install (found through Steam, or pass `-SteamDir`). Blender bakes with Cycles on the
-**CPU** at below-normal priority, so the GPU and the desktop stay free. A run takes about 10 minutes
-at `-Size 2048`.
+**CPU** at below-normal priority, so the GPU and the desktop stay free. A unit takes 3 to 10 minutes at `-Size 2048`; all of them 2-4 hours when nothing is cached.
 
 Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 
@@ -55,10 +114,9 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `renders\<unit>_*.png` | turntable renders of the exported files (`-Render`) |
 | `realunits\` | names, image INI and cameos: `Data\ZHO\RealUnitNames.txt`, `Data\INI\MappedImages\HandCreated\RM_Cameos.ini`, `Art\Textures\RM_Cameo_*.tga`, `cameo-preview\*.png`, `realunits-report.txt` |
 | `sounds\` | weapon sounds (entries with `Sounds`): `Data\Audio\Sounds\rm_*.wav`, `Data\INI\SoundEffects\RM_RealUnitSounds.ini`, `Data\ZHO\RealUnitSounds.txt` |
-| `out\build-report.txt`, `out\preview\abrams.blend` | triangle counts; the scene, for inspection (the Abrams) |
-| `out\build-report-leopard2.txt`, `out\preview-leopard2\` | the same for the Leopard 2 |
-| `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |
-| `out\build-report-<unit>.txt`, `out\preview-<unit>\` | the same for the batch A units (`hmmwv`, `m997`, `himars`, `mshorad`, `leonidas`, `ugv`, `dozer`) |
+| `units\<unit>\Art\...` | what the unit's bake made (the packed files), and `units\<unit>\bake-manifest.json`: its cache key, what went into it and the SHA-256 of every file under `Art` |
+| `units\<unit>\build-report*.txt`, `units\<unit>\preview*\` | triangle counts, texture PNGs, `bake.npz`, the `.blend` scene: for inspection (before the bake cache these were in `out\`) |
+| `<unit>.log` | the unit's Blender log (from its last bake) |
 
 ## Real names and cameos
 
@@ -358,7 +416,7 @@ a sun bake on bevelled normals with cast shadows, AO and short-range AO; a heigh
 in model space (panel seams with a lit edge, bolts with a highlight and a shadow, plate grids, blow-off panels,
 hatch rims, straps, wheel bolt circles, grille slats, bumper codes, the coalition inverted V); grime runs and
 patches from 3D value noise; dust towards the ground; chipped edges; a tone curve onto the originals' value
-range and a gradient map through their three tones. `python models\abrams_paint.py <out>\preview\bake.npz <dir>`
+range and a gradient map through their three tones. `python models\abrams_paint.py <out>\units\abrams\preview\bake.npz <dir>`
 paints from saved bakes, for tuning without baking again.
 
 ## Weathering (the standard for every realism model)
@@ -440,11 +498,11 @@ if variant in ("damaged", "hulk", "hc_damaged"):
 | units | `WEATHER` |
 |---|---|
 | US desert tan: HMMWV, M997, HIMARS, M-SHORAD, Leonidas, UGV, dozer (and the Abrams) | `dust_rgb=(0.58, 0.48, 0.34)`, `grime_rgb=(0.22, 0.17, 0.11)`: desert earth darker than the paint |
-| PLA green: ZTZ-99A (Overlord, Emperor), PGZ-09, ZBD-04A (Dragon, ECM), PLZ-05, 2S7, ZBL-08 (Troop crawler, Listening outpost), SX2190, GCZ-110 | `dust_rgb=(0.64, 0.58, 0.45)`, `grime_rgb=(0.17, 0.16, 0.11)`: light dust (the Leopard 2 has the same) |
-| aircraft: F-22, AH-64E, CH-47F, A-10C, AC-130J, C-17, RQ-4, J-10C, H-6K, Y-20A | `dust=0`, `streak_len=0.35`, `fade=0.6`, `light=0.45`, `mottle=0.6`: no ground dust, short exhaust / oil streaks, a softer painted light (a fuselage has no ground to darken towards) |
+| PLA green: T-62A (Battlemaster), ZTZ-99A (Overlord, Emperor), PGZ-09, ZBD-04A (Dragon, ECM), PLZ-05, 2S7, ZBL-08 (Troop crawler, Listening outpost), SX2190, GCZ-110 | `dust_rgb=(0.64, 0.58, 0.45)`, `grime_rgb=(0.17, 0.16, 0.11)`: light dust (the Leopard 2 has the same) |
+| aircraft: F-22, F-35A, AH-64E, CH-47F, Mi-17 (Helix), A-10C, AC-130J, C-17, RQ-4, J-10C, H-6K, Y-20A | `dust=0`, `streak_len=0.35`, `fade=0.6`, `light=0.45`, `mottle=0.6`: no ground dust, short exhaust / oil streaks, a softer painted light (a fuselage has no ground to darken towards) |
 
-Not here, on their own branches: the Z-8 (`helix`, replaced by the Mi-17 on realism/mi8), the ZTZ-96B (`battlemaster`,
-replaced by the T-62A on realism/t62a), the F-35 and the F-16 (realism/jetswap). They need the same line there.
+The T-62A and the Mi-17 got it once they were on main (realism/weather-t62a-mi17); the Mi-17's own earlier
+`weather()` pass went with it. The F-35 (Aurora, Alpha Aurora) got it in realism/weather-f35, so every Real-units unit has it now.
 Per unit only the colours need a thought: `dust_rgb` (desert units a warm brown earth darker than the paint, green
 and grey units a light dust), `grime_rgb`, and for very light schemes `fade` lower (the Abrams has 0.5: its tops are
 already cream). Tune from the saved bakes without baking again:
@@ -471,18 +529,20 @@ already cream). Tune from the saved bakes without baking again:
   mesh along every edge the engine cannot link cleanly (the split points move 0.0002 units, far below a pixel), checks
   the result with the engine's own rules for many light directions, and flags a mesh that is really open as two-sided
   (`W3D_MESH_FLAG_TWO_SIDED`), so its back closes the volume. `shadowcheck.py` runs on every built file (build step
-  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a moving mesh's volume is drawn
-  through a shared buffer of 4096 vertices / 8192 indices and is skipped when bigger). The INI is unchanged. EA's own
+  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a volume over 4096 vertices or 4096
+  indices is not drawn at all, see Size below). The INI is unchanged. EA's own
   models have open edges too, but none of the unbalanced silhouettes.
   **What a new unit must do to pass step 3b**: nothing special, as long as every mesh is written with
   `w3dwrite.write` (directly or through `rmlib.export_w3d`): the writer repairs each opaque mesh itself (blended and
   alpha-tested kinds such as `fx` cast no shadow and are left alone; `shadow=False` in a mesh dict skips the repair (the check still applies),
   only for meshes the INI never shows). A script that writes mesh chunks some other way must run `shadowfix.fix` on
-  them. Size: one moving mesh (a rotor, a turret, or any mesh of a unit that turns, banks or pitches) is drawn
-  through the engine's shared dynamic shadow buffer (4096 vertices / 8192 indices) and gets no shadow at all when its
-  volume is bigger (`dynbuf`; the first Leopard 2 chassis was). `w3dwrite` therefore cuts a mesh whose worst volume
-  is over 6800 indices into parts on the same bone, `<name>`, `<name>_2`, ... (the build log says so; both sides
-  drawn). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
+  them. Size: a mesh that is not turning (a hovering helicopter's hull, a parked tank's chassis) keeps its volume in
+  a static slot of the engine's `W3DBufferManager`, which has slots of at most 128 x 32 = 4096 vertices and 4096
+  indices (6 per silhouette edge); a bigger volume gets no slot and no shadow at all (`volbuf`: the AH-64E's and
+  CH-47F's hulls cast none, only their rotors did). A turning mesh uses the shared dynamic buffer (4096 vertices / 8192
+  indices). `w3dwrite` therefore cuts a mesh whose worst volume is over 3960 indices into parts on the same bone,
+  `<name>`, `<name>_2`, ... (the build log says so; both sides drawn). A plain debris file (no bones, one mesh) cannot be cut: the check
+  allows it the dynamic limit and prints a `note` when it is over 4096 indices (no shadow once the piece lies still). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
   (`HideSubObject`, `ShowSubObject`, upgrade parts) must stay small enough not to be cut: check the log line. Run
   `python shadowcheck.py <out>\Art\W3D` to see the silhouette sizes (`sil`, `vol`) per mesh.
 * **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
@@ -1191,9 +1251,8 @@ bones, every variant and add-on, rotors on our own animation.
   (EA's hub -0.75) and the cockpit is stretched 1.08x ahead of the cockpit bulkhead, so the nose reaches EA's gun
   bones (minigun x 27.1, gattling turret x 25.7). The outrigger tips (`WEAPONA`, 2.9 m behind the mast) sit just
   behind the main gear, the speaker posts just ahead of it, the bunker compartments over the fuel tanks.
-* Paint: PLA olive with soft dark green-brown blotches, then a weathering pass (`helix_paint.weather`): painted AO in
-  the recesses, darker panel gaps, worn light edges and chips, oily dirt low on the belly and the tanks, rain
-  streaks, and soot from both exhausts back along the cowling and the boom. Decals: star and bars on the boom, nose
+* Paint: PLA olive with soft dark green-brown blotches, then the shared weathering standard (`weather.py`, aircraft
+  settings): painted light, AO in the recesses, outlines, worn edges and chips, grime and short streaks. Decals: star and bars on the boom, nose
   number "17", fictional serial "G-1717", yellow boom band, red/white tail rotor.
 * The rotor debris `HelixBlades` is labelled `OBJECT:Comanche` and the hulk `OBJECT:ComancheHull` (shared with the
   USA helicopters): both labels stay.

@@ -15,6 +15,8 @@ import math
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
 from style import Canvas, _nearest, _periodic
 from battlemaster_paint import trefoil
 from abrams_paint import _vnoise
@@ -268,7 +270,7 @@ def paint(maps, geo, variant="new", ng=False):
     style.GRIME, style.DUST, style.CHIPS = 0.70, 0.55, 0.45
     try:
         return style.compose(c, variant, layers=[(SCHEME, None)],
-                             extra=lambda c, col, s: col * (1 - c.post[..., None]))
+                             extra=lambda c, col, s: col * (1 - c.post[..., None]), weather=WEATHER)
     finally:
         style.GRIME, style.DUST, style.CHIPS = keep
 
