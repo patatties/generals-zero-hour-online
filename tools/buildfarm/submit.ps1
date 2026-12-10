@@ -29,25 +29,27 @@ $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $type = if ($Script) { 'script' } else { 'realism' }
 $id = '{0:yyyyMMdd-HHmmss}-{1}-{2}' -f (Get-Date), $env:COMPUTERNAME.ToLowerInvariant(), ([guid]::NewGuid().ToString('N').Substring(0, 6))
 if (-not $Dest) { $Dest = Join-Path $env:USERPROFILE "GeneralsBuild\farm-results\$id" }
-$head = (& git -C $repo rev-parse HEAD).Trim()
-if (-not $Ref) { $Ref = $head }
 . (Join-Path $PSScriptRoot 'farmlib.ps1')
+$head = (Invoke-FarmGit $repo @('rev-parse', 'HEAD') | Select-Object -First 1).Trim()
+if (-not $Ref) { $Ref = $head }
 if (-not $Farm) { $Farm = Resolve-FarmShare }
+$script:FarmShare = $Farm
+$script:FarmStaleMinutes = $StaleMinutes
 
 function Invoke-Local([string]$why) {
     if ($NoFallback) { Write-Warning "farm: $why"; exit 3 }
     Write-Warning "farm: $why; running on $env:COMPUTERNAME"
     # exactly the commit asked for: this checkout when it is at that commit, else a temporary worktree of it
     $root = $repo; $wt = $null
-    & git -C $repo fetch --quiet origin 2>$null
+    Invoke-FarmGit $repo @('fetch', '--quiet', 'origin') | Out-Null   # git's warnings on stderr are no failure
     # a branch name means GitHub's branch (as on the farm), not a local branch of the same name
-    $sha = & git -C $repo rev-parse --verify --quiet "origin/$Ref^{commit}" 2>$null
-    if (-not $sha) { $sha = & git -C $repo rev-parse --verify --quiet "$Ref^{commit}" 2>$null }
+    $sha = Invoke-FarmGit $repo @('rev-parse', '--verify', '--quiet', "origin/$Ref^{commit}") | Select-Object -First 1
+    if (-not $sha) { $sha = Invoke-FarmGit $repo @('rev-parse', '--verify', '--quiet', "$Ref^{commit}") | Select-Object -First 1 }
     if (-not $sha) { Write-Warning "farm: commit $Ref not found here"; exit 1 }
     $sha = $sha.Trim()
     if ($sha -ne $head) {
         $wt = Join-Path $env:TEMP "zho-farm-$id"
-        & git -C $repo worktree add --quiet --detach $wt $sha 2>&1 | Out-Null
+        Invoke-FarmGit $repo @('worktree', 'add', '--quiet', '--detach', $wt, $sha) | Out-Null
         if ($LASTEXITCODE) { Write-Warning "farm: could not check out $sha"; exit 1 }
         $root = $wt
         "building $($sha.Substring(0, 8)) in $wt (this checkout is at $($head.Substring(0, 8)))"
@@ -67,27 +69,15 @@ function Invoke-Local([string]$why) {
         foreach ($c in $Collect) { $path = if ([IO.Path]::IsPathRooted($c)) { $c } else { Join-Path $root $c }; if (Test-Path $path) { Copy-Item -Recurse -Force $path $Dest } }
     }
     } catch { Write-Warning "$_"; exit 1 }
-    finally { if ($wt) { & git -C $repo worktree remove --force $wt 2>&1 | Out-Null } }
+    finally { if ($wt) { Invoke-FarmGit $repo @('worktree', 'remove', '--force', $wt) | Out-Null } }
     "done here: $Dest"
     exit 0
 }
 
-function Get-FreshHost {
-    $hosts = Join-Path $Farm 'hosts'
-    if (-not (Test-Path $hosts)) { return $null }
-    foreach ($f in Get-ChildItem $hosts -Filter '*.json' -ErrorAction SilentlyContinue) {
-        try {
-            $h = Get-Content $f.FullName -Raw | ConvertFrom-Json
-            $age = ((Get-Date).ToUniversalTime() - [datetime]::Parse($h.utc).ToUniversalTime()).TotalMinutes
-            if ($age -lt $StaleMinutes -and $h.host -ne $env:COMPUTERNAME) { return $h }
-        } catch { }
-    }
-    $null
-}
 
 # 1. is a host up?
 if (-not $Farm -or -not (Test-Path $Farm)) { Invoke-Local "the farm share is not reachable ($(if ($Farm) { $Farm } else { 'W:\ZHO-buildfarm' }))" }
-if (-not (Get-FreshHost)) { Invoke-Local 'no build-farm host is on' }
+if (-not (Get-FarmHost)) { Invoke-Local 'no build-farm host is on' }
 
 # 2. the job
 $job = [ordered]@{ id = $id; type = $type; ref = $Ref; from = $env:COMPUTERNAME; utc = (Get-Date).ToUniversalTime().ToString('o') }
@@ -97,8 +87,7 @@ if ($type -eq 'realism') {
     if ($Render) { $job.render = $true }; if ($CameosOnly) { $job.cameosOnly = $true }
 } else { $job.script = $Script; $job.args = @($ScriptArgs); $job.collect = @($Collect) }
 $q = Join-Path $Farm "queue\$id.json"
-$job | ConvertTo-Json -Depth 5 | Set-Content -Path "$q.tmp" -Encoding utf8
-Move-Item -Force "$q.tmp" $q
+Write-FarmJson $q $job
 $running = Join-Path $Farm "running\$id.json"
 $resDir = Join-Path $Farm "results\$id"
 $result = Join-Path $resDir 'result.json'
@@ -118,7 +107,7 @@ $h = $null
 while (-not (Test-Path $result)) {
     Start-Sleep 20
     if (Test-Path $result) { break }
-    $h = Get-FreshHost
+    $h = Get-FarmHost
     if (-not $h) {
         Remove-Item -Force $running -ErrorAction SilentlyContinue   # the host stops the job when it comes back
         Invoke-Local 'the build-farm host went away during the job'
@@ -126,7 +115,7 @@ while (-not (Test-Path $result)) {
 }
 
 # 5. the results
-$r = Get-Content $result -Raw | ConvertFrom-Json
+$r = Read-FarmJson $result
 New-Item -ItemType Directory -Force $Dest | Out-Null
 & robocopy.exe $resDir $Dest /E /NFL /NDL /NJH /NJS /NP /R:2 /W:5 | Out-Null
 "farm: $($r.status) on $($r.host) in $($r.minutes) min (commit $($r.sha)); results in $Dest"

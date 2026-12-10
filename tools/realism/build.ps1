@@ -584,23 +584,22 @@ if (-not $CameosOnly) {
     # the build farm (tools\buildfarm): when Peter's gaming pc is on, it bakes along, taking units from the front of
     # the list while this machine takes them from the back, so both finish together. Off, or -Local: all here.
     $farm = $null
+    $remote = @{}
+    $queue = New-Object Collections.Queue
+    try {
     $farmLib = Join-Path $repo 'tools\buildfarm\farmlib.ps1'
     if ($toBake.Count -ge 2 -and -not $Local -and -not $env:ZHO_FARM_JOB -and (Test-Path $farmLib)) {
         . $farmLib
-        $farm = @(New-FarmBatch $repo $toBake $Size $Samples)
-        $farm | Where-Object { $_ -is [string] }
-        $farm = $farm | Where-Object { $_ -isnot [string] } | Select-Object -First 1
-        if ($farm) { [array]::Reverse($toBake) }
+        $farm = New-FarmBatch $repo $toBake $Size $Samples
+        if ($farm -is [string]) { $farm; $farm = $null } else { [array]::Reverse($toBake) }
     }
-    $remote = @{}
-    $queue = New-Object Collections.Queue
     foreach ($u in $toBake) { $queue.Enqueue($u) }
     $running = @{}
     $failed = $null
     $t0 = Get-Date
     $farmCheck = Get-Date
-    try {
     while ($queue.Count -or $running.Count -or $remote.Count) {
+        if ($farm) { Update-FarmBatch $farm }   # this machine is still there: the host keeps the batch
         while (-not $failed -and $queue.Count -and $running.Count -lt [Math]::Max(1, $Jobs)) {
             $u = $queue.Dequeue()
             if ($farm -and -not (Request-FarmUnit $farm $u)) { $remote[$u] = Get-Date; "$u bakes on $($farm.Host)"; continue }

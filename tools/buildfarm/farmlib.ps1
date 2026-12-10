@@ -1,11 +1,12 @@
-# Build-farm helpers for tools\realism\build.ps1 (dot-sourced): share the units to bake with a build-farm host (the
-# gaming pc), so both machines bake at the same time and finish together. See README.md.
+# Build-farm helpers for tools\realism\build.ps1 and submit.ps1 (dot-sourced): share the units to bake with a
+# build-farm host (the gaming pc), so both machines bake at the same time and finish together. See README.md.
 #
 # Work stealing: every unit to bake becomes a 'bake' job in the farm queue, in table order. The host takes them from
 # the front (oldest name first), this machine from the back, each claiming a job by taking its file out of the queue.
 # Whatever machine is faster simply bakes more units; they meet in the middle. A unit the host took comes back as
 # units\<unit> (bake outputs and manifest) and is checked here like a local bake. When the host goes away, its unit
-# is taken back and baked here.
+# is taken back and baked here. batches\<batch>.alive is touched while this machine waits: the host drops the jobs
+# of a batch whose requester is gone.
 
 # the queue share: $env:ZHO_FARM when set, else the W: drive (as Peter's machines map \\172.16.1.198\public, with
 # the credentials saved for that name), else the NAS by address
@@ -23,52 +24,95 @@ function Resolve-FarmShare {
 $script:FarmShare = Resolve-FarmShare
 $script:FarmStaleMinutes = 4
 
+# git without PowerShell 5.1 turning its harmless stderr (warnings) into a terminating error under
+# $ErrorActionPreference = 'Stop': the exit code decides. Returns stdout lines; $LASTEXITCODE as git left it.
+function Invoke-FarmGit([string]$repo, [string[]]$a) {
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $out = & git -C $repo @a 2>$null } finally { $ErrorActionPreference = $eap }
+    @($out | Where-Object { $_ -is [string] })
+}
+
+# a JSON file another machine rewrites now and then (tmp + rename): read again when it is between versions
+function Read-FarmJson([string]$path) {
+    for ($i = 0; $i -lt 5; $i++) {
+        try { return (Get-Content $path -Raw -ErrorAction Stop | ConvertFrom-Json) } catch { Start-Sleep -Milliseconds 400 }
+    }
+    $null
+}
+
+# writes a JSON file whole: tmp, then rename over the old one (retried: SMB refuses while a reader has it open)
+function Write-FarmJson([string]$path, $obj) {
+    $tmp = "$path.$PID.tmp"
+    [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $obj -Depth 6), (New-Object Text.UTF8Encoding $false))
+    for ($i = 0; ; $i++) {
+        try { Move-Item -Force $tmp $path -ErrorAction Stop; return }
+        catch {
+            if ($i -ge 9) { Remove-Item -Force $tmp -ErrorAction SilentlyContinue; throw }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+}
+
 function Get-FarmHost {
+    if (-not $script:FarmShare) { return $null }
     $hosts = Join-Path $script:FarmShare 'hosts'
-    if (-not (Test-Path $hosts)) { return $null }
-    foreach ($f in Get-ChildItem $hosts -Filter '*.json' -ErrorAction SilentlyContinue) {
-        try {
-            $h = Get-Content $f.FullName -Raw | ConvertFrom-Json
-            $age = ((Get-Date).ToUniversalTime() - ([datetime]$h.utc).ToUniversalTime()).TotalMinutes
+    for ($try = 0; $try -lt 2; $try++) {
+        foreach ($f in Get-ChildItem $hosts -Filter '*.json' -ErrorAction SilentlyContinue) {
+            $h = Read-FarmJson $f.FullName
+            if (-not $h) { continue }
+            try { $age = ((Get-Date).ToUniversalTime() - ([datetime]$h.utc).ToUniversalTime()).TotalMinutes } catch { continue }
             if ($age -lt $script:FarmStaleMinutes -and $h.host -ne $env:COMPUTERNAME) { return $h }
-        } catch { }
+        }
+        Start-Sleep -Seconds 1   # a heartbeat being rewritten right now (only its .tmp there): look once more
     }
     $null
 }
 
 # the commit the host would build: only when tools\realism has no local changes and HEAD is on GitHub
 function Get-FarmCommit([string]$repo) {
-    $dirty = & git -C $repo status --porcelain -- tools/realism 2>$null
+    $dirty = Invoke-FarmGit $repo @('status', '--porcelain', '--', 'tools/realism')
     if ($LASTEXITCODE) { return @{ why = 'not a git checkout' } }
     if ($dirty) { return @{ why = 'tools\realism has changes that are not committed' } }
-    $sha = (& git -C $repo rev-parse HEAD).Trim()
-    & git -C $repo fetch --quiet origin 2>$null
-    $on = & git -C $repo branch -r --contains $sha 2>$null
+    $sha = (Invoke-FarmGit $repo @('rev-parse', 'HEAD') | Select-Object -First 1)
+    if (-not $sha) { return @{ why = 'no commit' } }
+    $sha = $sha.Trim()
+    Invoke-FarmGit $repo @('fetch', '--quiet', 'origin') | Out-Null   # its exit code does not matter: branch -r decides
+    $on = Invoke-FarmGit $repo @('branch', '-r', '--contains', $sha)
     if (-not $on) { return @{ why = "commit $($sha.Substring(0, 8)) is not pushed" } }
     @{ sha = $sha }
 }
 
-# queues one 'bake' job per unit; $null (and why) when the farm is not used
+# queues one 'bake' job per unit; returns the batch, or a string saying why the farm is not used
 function New-FarmBatch([string]$repo, [string[]]$units, [int]$size, [int]$samples) {
-    if (-not $script:FarmShare) { 'farm: the farm share (W:\ZHO-buildfarm) is not reachable, baking here only'; return }
+    if (-not $script:FarmShare) { return 'farm: the farm share (W:\ZHO-buildfarm) is not reachable, baking here only' }
     $h = Get-FarmHost
-    if (-not $h) { "farm: no build-farm host is on, baking here only"; return }
+    if (-not $h) { return 'farm: no build-farm host is on, baking here only' }
     $c = Get-FarmCommit $repo
-    if (-not $c.sha) { "farm: $($c.why): baking here only (push it to share the bake with $($h.host))"; return }
+    if (-not $c.sha) { return "farm: $($c.why): baking here only (push it to share the bake with $($h.host))" }
     $batch = '{0:yyyyMMdd-HHmmss}-{1}' -f (Get-Date), $env:COMPUTERNAME.ToLowerInvariant()
-    $jobs = [ordered]@{}
+    $b = [pscustomobject]@{ Host = $h.host; Batch = $batch; Jobs = [ordered]@{}; Taken = @{}; Alive = [datetime]::MinValue }
+    New-Item -ItemType Directory -Force (Join-Path $script:FarmShare 'batches') | Out-Null
+    Update-FarmBatch $b
     $i = 0
     foreach ($u in $units) {
         $id = '{0}-{1:D3}-{2}' -f $batch, $i++, $u
-        $job = [ordered]@{ id = $id; type = 'bake'; ref = $c.sha; unit = $u; size = $size; samples = $samples
-                           from = $env:COMPUTERNAME; utc = (Get-Date).ToUniversalTime().ToString('o') }
-        $q = Join-Path $script:FarmShare "queue\$id.json"
-        $job | ConvertTo-Json | Set-Content -Path "$q.tmp" -Encoding utf8
-        Move-Item -Force "$q.tmp" $q
-        $jobs[$u] = $id
+        Write-FarmJson (Join-Path $script:FarmShare "queue\$id.json") ([ordered]@{ id = $id; type = 'bake'; batch = $batch
+            ref = $c.sha; unit = $u; size = $size; samples = $samples; from = $env:COMPUTERNAME
+            utc = (Get-Date).ToUniversalTime().ToString('o') })
+        $b.Jobs[$u] = $id
     }
-    "farm: sharing $($units.Count) bakes with $($h.host) (commit $($c.sha.Substring(0, 8)))"
-    [pscustomobject]@{ Host = $h.host; Jobs = $jobs; Taken = @{} }
+    Write-Host "farm: sharing $($units.Count) bakes with $($h.host) (commit $($c.sha.Substring(0, 8)))"
+    $b
+}
+
+# this machine is still there (at most every 20 s)
+function Update-FarmBatch($b) {
+    if (((Get-Date) - $b.Alive).TotalSeconds -lt 20) { return }
+    try {
+        Write-FarmJson (Join-Path $script:FarmShare "batches\$($b.Batch).alive") ([ordered]@{ batch = $b.Batch; from = $env:COMPUTERNAME
+            utc = (Get-Date).ToUniversalTime().ToString('o') })
+        $b.Alive = Get-Date
+    } catch { }
 }
 
 # $true: this machine bakes $u (it took the job out of the queue, or there is no job); $false: the host has it
@@ -83,11 +127,13 @@ function Request-FarmUnit($b, [string]$u) {
 # a unit the host has: 'wait', 'ok' (its units\<unit> copied to $dest), 'lost' (the host went away: bake it here)
 # or throws when the bake failed there
 function Receive-FarmUnit($b, [string]$u, [string]$dest, [string]$log) {
+    Update-FarmBatch $b
     $id = $b.Jobs[$u]
     $res = Join-Path $script:FarmShare "results\$id"
     $rj = Join-Path $res 'result.json'
     if (Test-Path $rj) {
-        $r = Get-Content $rj -Raw | ConvertFrom-Json
+        $r = Read-FarmJson $rj
+        if (-not $r) { return @{ state = 'wait' } }
         foreach ($f in 'job.log', 'job.log.err') { if (Test-Path (Join-Path $res $f)) { Copy-Item (Join-Path $res $f) "$log$($f.Substring(7))" -Force } }
         if ($r.status -ne 'ok') {
             Get-Content (Join-Path $res 'job.log') -Tail 30 -ErrorAction SilentlyContinue
@@ -109,10 +155,12 @@ function Receive-FarmUnit($b, [string]$u, [string]$dest, [string]$log) {
 
 # the end (or an error): jobs nobody took yet leave the queue, jobs the host is on are taken back
 function Stop-FarmBatch($b) {
-    if (-not $b) { return }
+    if (-not $b -or $b -is [string]) { return }
     foreach ($id in @($b.Jobs.Values)) {
         Remove-Item -Force (Join-Path $script:FarmShare "queue\$id.json") -ErrorAction SilentlyContinue
         Remove-Item -Force (Join-Path $script:FarmShare "running\$id.json") -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force (Join-Path $script:FarmShare "results\$id") -ErrorAction SilentlyContinue
     }
     $b.Jobs.Clear()
+    Remove-Item -Force (Join-Path $script:FarmShare "batches\$($b.Batch).alive") -ErrorAction SilentlyContinue
 }
