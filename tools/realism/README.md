@@ -499,10 +499,10 @@ if variant in ("damaged", "hulk", "hc_damaged"):
 |---|---|
 | US desert tan: HMMWV, M997, HIMARS, M-SHORAD, Leonidas, UGV, dozer (and the Abrams) | `dust_rgb=(0.58, 0.48, 0.34)`, `grime_rgb=(0.22, 0.17, 0.11)`: desert earth darker than the paint |
 | PLA green: T-62A (Battlemaster), ZTZ-99A (Overlord, Emperor), PGZ-09, ZBD-04A (Dragon, ECM), PLZ-05, 2S7, ZBL-08 (Troop crawler, Listening outpost), SX2190, GCZ-110 | `dust_rgb=(0.64, 0.58, 0.45)`, `grime_rgb=(0.17, 0.16, 0.11)`: light dust (the Leopard 2 has the same) |
-| aircraft: F-22, AH-64E, CH-47F, Mi-17 (Helix), A-10C, AC-130J, C-17, RQ-4, J-10C, H-6K, Y-20A | `dust=0`, `streak_len=0.35`, `fade=0.6`, `light=0.45`, `mottle=0.6`: no ground dust, short exhaust / oil streaks, a softer painted light (a fuselage has no ground to darken towards) |
+| aircraft: F-22, F-35A, AH-64E, CH-47F, Mi-17 (Helix), A-10C, AC-130J, C-17, RQ-4, J-10C, H-6K, Y-20A | `dust=0`, `streak_len=0.35`, `fade=0.6`, `light=0.45`, `mottle=0.6`: no ground dust, short exhaust / oil streaks, a softer painted light (a fuselage has no ground to darken towards) |
 
 The T-62A and the Mi-17 got it once they were on main (realism/weather-t62a-mi17); the Mi-17's own earlier
-`weather()` pass went with it. Not here: the F-35 and the F-16 (realism/jetswap); they need the same line there.
+`weather()` pass went with it. The F-35 (Aurora, Alpha Aurora) got it in realism/weather-f35, so every Real-units unit has it now.
 Per unit only the colours need a thought: `dust_rgb` (desert units a warm brown earth darker than the paint, green
 and grey units a light dust), `grime_rgb`, and for very light schemes `fade` lower (the Abrams has 0.5: its tops are
 already cream). Tune from the saved bakes without baking again:
