@@ -14,6 +14,8 @@ the spine, and its AIM-120s white with a yellow and a brown band.
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust=0.0, streak_len=0.35, fade=0.6, light=0.45, mottle=0.6)   # aircraft: no ground dust, short exhaust / oil streaks
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -162,7 +164,7 @@ def paint(maps, geo, variant="new"):
     detail(c, ag)
     w_lo, w_dk = style.camo_weights(c, [0.50 if ag else 0.36], scale=0.30, seed=71, soft=0.010)
     return style.compose(c, base, layers=[("air_grey", w_lo), ("air_dark", w_dk)], extra=extras,
-                         other={GLASS: GOLD})
+                         other={GLASS: GOLD}, weather=WEATHER)
 
 
 if __name__ == "__main__":
