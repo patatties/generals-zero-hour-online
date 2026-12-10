@@ -16,6 +16,8 @@ import math
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust_rgb=(0.58, 0.48, 0.34), grime_rgb=(0.22, 0.17, 0.11))   # desert earth
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -133,7 +135,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)])
+    return style.compose(c, variant, layers=[(SCHEME, None)], weather=WEATHER)
 
 
 if __name__ == "__main__":

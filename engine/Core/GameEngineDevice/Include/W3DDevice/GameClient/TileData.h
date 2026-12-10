@@ -45,17 +45,23 @@ typedef struct {
 
 #define INVERTED_MASK	0x1		//AND this with TBlendTileInfo.inverted to get actual inverted state
 #define FLIPPED_MASK	0x2		//AND this with TBlendTileInfo.inverted to get forced flip state (for horizontal/vertical flips).
-#define TILE_PIXEL_EXTENT 64
+
+// Texels per terrain tile (a tile covers 2x2 height map cells). EA's tiles are 64; with HD terrain tiles
+// (ZhoPak::hdTerrainCount, Art\Terrain\x.tga at twice EA's size) the renderer uses 128. The value is decided
+// once, when the first map loads (TileData::pixelExtent), and everything that derives from it (tile layout in
+// the terrain texture atlas, its width, the tile borders, UVs, mips) follows it. Render only: the game logic
+// never reads tile pixels.
+#define TILE_PIXEL_EXTENT_SD 64
+#define TILE_PIXEL_EXTENT_HD 128
+#define TILE_PIXEL_EXTENT_MAX TILE_PIXEL_EXTENT_HD
+#define TILE_PIXEL_EXTENT (TileData::pixelExtent())
 #define TILE_BYTES_PER_PIXEL 4
-#define DATA_LEN_BYTES TILE_PIXEL_EXTENT*TILE_PIXEL_EXTENT*TILE_BYTES_PER_PIXEL
-#define DATA_LEN_PIXELS TILE_PIXEL_EXTENT*TILE_PIXEL_EXTENT
-#define TILE_PIXEL_EXTENT_MIP1 32
-#define TILE_PIXEL_EXTENT_MIP2 16
-#define TILE_PIXEL_EXTENT_MIP3 8
-#define TILE_PIXEL_EXTENT_MIP4 4
-#define TILE_PIXEL_EXTENT_MIP5 2
-#define TILE_PIXEL_EXTENT_MIP6 1
-#define TEXTURE_WIDTH 2048 // was 1024 jba
+/// big enough for a tile of any extent (static buffers)
+#define DATA_LEN_BYTES (TILE_PIXEL_EXTENT_MAX*TILE_PIXEL_EXTENT_MAX*TILE_BYTES_PER_PIXEL)
+#define DATA_LEN_PIXELS (TILE_PIXEL_EXTENT_MAX*TILE_PIXEL_EXTENT_MAX)
+/// Width of the terrain texture atlas: 2048 for EA's 64 texel tiles (was 1024 jba), 4096 for 128, so a
+/// map's tiles fit exactly as before.
+#define TEXTURE_WIDTH (TileData::atlasWidth())
 
 /** This class holds the bitmap data from the .tga texture files.  It is used to
 create the D3D texture in the game and 3d windows, and to create DIB data for the
@@ -63,18 +69,16 @@ create the D3D texture in the game and 3d windows, and to create DIB data for th
 class TileData : public RefCountClass
 {
 protected:
+	enum { MAX_LEVELS = 8 };	///< 128, 64, ... 1
 
+	Int m_extent;			///< texels per side of the full size tile
+	Int m_numLevels;	///< m_extent and its mips down to 1x1
 	// data is bgrabgrabgra to be compatible with windows blt. jba.
 	// Also, first byte is lower left pixel, not upper left pixel.
 	// so 0,0 is lower left, not upper left.
-	UnsignedByte m_tileData[DATA_LEN_BYTES];
-	/// Mipped down copies of the tile data.
-	UnsignedByte m_tileDataMip32[TILE_PIXEL_EXTENT_MIP1*TILE_PIXEL_EXTENT_MIP1*TILE_BYTES_PER_PIXEL];
-	UnsignedByte m_tileDataMip16[TILE_PIXEL_EXTENT_MIP2*TILE_PIXEL_EXTENT_MIP2*TILE_BYTES_PER_PIXEL];
-	UnsignedByte m_tileDataMip8[TILE_PIXEL_EXTENT_MIP3*TILE_PIXEL_EXTENT_MIP3*TILE_BYTES_PER_PIXEL];
-	UnsignedByte m_tileDataMip4[TILE_PIXEL_EXTENT_MIP4*TILE_PIXEL_EXTENT_MIP4*TILE_BYTES_PER_PIXEL];
-	UnsignedByte m_tileDataMip2[TILE_PIXEL_EXTENT_MIP5*TILE_PIXEL_EXTENT_MIP5*TILE_BYTES_PER_PIXEL];
-	UnsignedByte m_tileDataMip1[TILE_PIXEL_EXTENT_MIP6*TILE_PIXEL_EXTENT_MIP6*TILE_BYTES_PER_PIXEL];
+	UnsignedByte *m_tileData;	///< all levels, full size first
+	/// m_level[0] is m_tileData, m_level[n] the mipped down copy of m_extent>>n texels.
+	UnsignedByte *m_level[MAX_LEVELS];
 
 public:
 	ICoord2D	m_tileLocationInTexture;
@@ -88,14 +92,23 @@ protected:
 
 
 public:
-	TileData();
+	/// extent: texels per side; 0 means TILE_PIXEL_EXTENT (terrain tiles).
+	TileData(Int extent = 0);
+	virtual ~TileData() override;
 
 public:
 	UnsignedByte *getDataPtr() {return(m_tileData);};
-	static Int dataLen() {return(DATA_LEN_BYTES);};
+	Int getExtent() const {return m_extent;}
+	Int dataLen() const {return(m_extent*m_extent*TILE_BYTES_PER_PIXEL);};
 
 	void updateMips();
 
 	Bool hasRGBDataForWidth(Int width);
 	UnsignedByte *getRGBDataForWidth(Int width);
+
+	/// Texels per terrain tile: TILE_PIXEL_EXTENT_HD when HD terrain tiles are in use and the device takes
+	/// a texture atlas of 32 tiles wide, else TILE_PIXEL_EXTENT_SD. Decided on the first call, then fixed.
+	static Int pixelExtent();
+	/// Width of the terrain texture atlas (and the blend edge texture): 32 tiles.
+	static Int atlasWidth() {return 32*pixelExtent();}
 };

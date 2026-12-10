@@ -24,8 +24,11 @@ param(
     [int]$Scale = 2,
     [int]$MaxSize = 2048,
     [string]$Only = '',
+    [string]$Redraw = '',
     [switch]$Clean
 )
+# -Redraw <dir>: the output of regen.py (textures redrawn by Stable Diffusion from the upscaler's output). Where it has
+# a texture, that one is encoded instead of the upscaler's; the rest (UI atlases, very small textures) stays upscaled.
 $ErrorActionPreference = 'Stop'
 if (-not $Out)  { $Out  = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\out' }
 if (-not $Work) { $Work = Join-Path $env:USERPROFILE 'GeneralsBuild\hdtex\work' }
@@ -96,6 +99,22 @@ if ($Upscaler) {
         "upscaled in $([int]((Get-Date) - $t0).TotalMinutes) min"
     }
     Remove-Item -Recurse -Force $todo
+}
+
+if ($Redraw -and $upDir -ne '-') {
+    if (-not (Test-Path $Redraw)) { throw "$Redraw not found" }
+    # one folder with, per texture, the redrawn version when there is one (hard links: no copies of 20 GB)
+    $merged = Join-Path $Work 'up-merged'
+    if (Test-Path $merged) { Remove-Item -Recurse -Force $merged }
+    New-Item -ItemType Directory -Force $merged | Out-Null
+    $r = 0
+    Get-ChildItem $upDir -Filter *.rgb.png | ForEach-Object {
+        $re = Join-Path $Redraw $_.Name
+        $from = if (Test-Path $re) { ++$r; $re } else { $_.FullName }
+        New-Item -ItemType HardLink -Path (Join-Path $merged $_.Name) -Target $from | Out-Null
+    }
+    "$r textures redrawn, the rest upscaled"
+    $upDir = $merged
 }
 
 # ---- 3. the HD DDS files, zlib-packed

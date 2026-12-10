@@ -6,7 +6,10 @@
 "realName": "M1A2 Abrams", "templates": [...] (optional, added to the derived ones), "labels": {...} (optional,
 extra label -> text), "images": [...] (optional, images to replace although other buttons use them too, e.g. a
 general's science button that shows this unit), "keepImages": true (optional: rename only, EA's pictures stay),
-"cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional)}}.
+"cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional), "views": {"avaurorasw":
+{...camera...}} (optional: the camera keys of that model's own cameo, which shows another EA picture)},
+"templateNames": true (optional: every template of the unit shows the real name itself, also where its DisplayName
+label is shared with units that keep theirs; list that label as null in labels)}.
 
 Reads EA's INI (Object, CommandButton, Science) from INIZH.big, never copies it. A unit's object templates are those
 that draw with one of its models (first Model of the object, ObjectReskin included; not KindOf IGNORED_IN_GUI objects
@@ -22,9 +25,13 @@ must then list the template or drop the label (labels: {"X": null}).
 
 Writes into <out dir>:
   Data\\ZHO\\RealUnitNames.txt                        LABEL = real name (engine GameText.cpp, Real-units only)
+  Data\\ZHO\\RealUnitTemplateNames.txt                Template = real name, for units with templateNames (engine
+                                                     ThingFactory.cpp: set after the INI is loaded, client-side)
   Data\\INI\\MappedImages\\HandCreated\\RM_Cameos.ini   the images again, now on RM_Cameo_<name>.tga (loaded after
                                                      EA's TextureSize_512 files, so they replace them)
-  cameo-jobs.json                                    what cameo.py renders: one texture per (unit, model)
+  cameo-jobs.json                                    what cameo.py renders: one texture per (unit, model), with EA's
+                                                     pictures it replaces (texture and coordinates, from EA's MappedImage
+                                                     INI) for cameo.py's match mode
   realunits-report.txt                               which templates, labels and images, for the build log
 
 Cameo texture layout (cameo.py draws it): 512 x 256 pixels, declared as 256 x 128 in the INI so the coordinates are
@@ -90,6 +97,31 @@ def parse_objects(texts):
     return objs
 
 
+def parse_mapped(texts):
+    """{image (lower case): {"texture": file, "coords": [l, t, r, b], "size": [w, h]}} from EA's MappedImage INI"""
+    out = {}
+    for txt in texts.values():
+        cur = None
+        for raw in txt.splitlines():
+            s = strip(raw)
+            m = re.match(r"^MappedImage\s+(\S+)", s, re.I)
+            if m:
+                cur = out[m.group(1).lower()] = {}
+                continue
+            if cur is None:
+                continue
+            m = re.match(r"Texture\s*=\s*(\S+)", s, re.I)
+            if m:
+                cur["texture"] = m.group(1)
+            m = re.match(r"Texture(Width|Height)\s*=\s*(\d+)", s, re.I)
+            if m:
+                cur.setdefault("size", [512, 512])[0 if m.group(1).lower() == "width" else 1] = int(m.group(2))
+            m = re.match(r"Coords\s*=\s*Left:\s*(\d+)\s*Top:\s*(\d+)\s*Right:\s*(\d+)\s*Bottom:\s*(\d+)", s, re.I)
+            if m:
+                cur["coords"] = [int(v) for v in m.groups()]
+    return {k: v for k, v in out.items() if "texture" in v and "coords" in v}
+
+
 def parse_blocks(txt, kind):
     """{name: {field: value}} for top-level '<kind> <name> ... End' blocks (CommandButton, Science)"""
     out, cur = {}, None
@@ -112,11 +144,22 @@ def parse_blocks(txt, kind):
     return out
 
 
+def camera_for(cam, model):
+    """The camera keys of one model's cameo: the unit's, with views[model] (that model's own EA picture) on top."""
+    out = {k: v for k, v in cam.items() if k not in ("name", "models", "views")}
+    for m, keys in (cam.get("views") or {}).items():
+        if m.lower() == model:
+            out.update({k[:1].lower() + k[1:]: v for k, v in keys.items()})
+    return out
+
+
 def main(units_json, ini_big, out_dir):
     units = json.load(open(units_json, encoding="utf-8-sig"))
     if isinstance(units, dict):
         units = [units]
-    texts = read_big_texts(ini_big, ["data\\ini\\object\\", "data\\ini\\commandbutton.ini", "data\\ini\\science.ini"])
+    texts = read_big_texts(ini_big, ["data\\ini\\object\\", "data\\ini\\commandbutton.ini", "data\\ini\\science.ini",
+                                     "data\\ini\\mappedimages\\"])
+    mapped = parse_mapped({k: v for k, v in texts.items() if k.lower().startswith("data\\ini\\mappedimages\\")})
     objs = parse_objects({k: v for k, v in texts.items() if k.lower().startswith("data\\ini\\object\\")})
     buttons = parse_blocks(next(v for k, v in texts.items() if k.lower() == "data\\ini\\commandbutton.ini"), "CommandButton")
     sciences = parse_blocks(next(v for k, v in texts.items() if k.lower() == "data\\ini\\science.ini"), "Science")
@@ -139,8 +182,9 @@ def main(units_json, ini_big, out_dir):
             label_users.setdefault(d["DisplayName"].lower(), set()).add("science " + sname)
 
     names, images, jobs, report, errors = {}, {}, [], [], []
+    tnames = {}     # template -> real name (templateNames)
     for u in units:
-        key, real = u["key"], u["realName"]
+        key, real = u["key"], u.get("realName")     # none: the names stay EA's (infantry), only the cameos change
         models = [m.lower() for m in u["models"]]
         cam = dict(u.get("cameo") or {})
         temps = sorted(t for t, o in objs.items() if (o.get("model") or "").lower() in models and (o.get("display") or o.get("button"))
@@ -181,6 +225,8 @@ def main(units_json, ini_big, out_dir):
                         mine = mine | {"science " + sname}
             if d.get("ButtonImage"):
                 imgs.setdefault(d["ButtonImage"], ("button", model))
+        if not real:
+            labels = {}
         if u.get("keepImages"):   # renamed only: its pictures are shared with another unit and stay EA's
             imgs = {}
         for lab, text in (u.get("labels") or {}).items():
@@ -210,12 +256,24 @@ def main(units_json, ini_big, out_dir):
             suffix = m[len(models[0]):].upper() if m.startswith(models[0]) else m.upper()
             tex = "RM_Cameo_" + (per_model.get(m) or (base + suffix))
             tex_of[m] = tex
-            jobs.append({"unit": key, "model": m, "texture": tex, "camera": {k: v for k, v in cam.items() if k not in ("name", "models")}})
+            # EA's pictures this texture replaces (the first portrait and button of that model): cameo.py takes their
+            # composition and background (read from the player's own install at build time, never committed)
+            orig = {}
+            for img, (kind, mm) in imgs.items():
+                if mm == m and kind not in orig and img.lower() in mapped:
+                    orig[kind] = dict(mapped[img.lower()], image=img)
+            jobs.append({"unit": key, "model": m, "texture": tex, "orig": orig,
+                         "camera": camera_for(cam, m)})
         for img, (kind, m) in imgs.items():
             images[img] = (tex_of[m], kind)
-        report.append(f"[{key}] {real}")
+        if u.get("templateNames") and real:
+            for t in temps:
+                tnames[t] = real
+        report.append(f"[{key}] {real or '(names kept)'}")
         report.append("  templates: " + ", ".join(temps))
         report.append("  labels:    " + ", ".join(f"{lab} ({why})" for lab, why in labels.items()))
+        if u.get("templateNames"):
+            report.append("  template names: " + ", ".join(temps))
         report.append("  images:    " + ", ".join(f"{i} ({k}, {tex_of[m]})" for i, (k, m) in imgs.items()))
     if errors:
         for e in errors:
@@ -228,6 +286,12 @@ def main(units_json, ini_big, out_dir):
         f.write("# The hotkey of a label stays the original's (GameText.cpp).\n")
         for lab in sorted(names):
             f.write(f"{lab} = {names[lab]}\n")
+    if tnames:
+        with open(os.path.join(out_dir, "Data", "ZHO", "RealUnitTemplateNames.txt"), "w", encoding="utf-8", newline="\r\n") as f:
+            f.write("# Real-units template names (tools/realism/realunits.py): Template = text. Read by the engine only with\n")
+            f.write("# Real-units on (ThingFactory.cpp), for units whose DisplayName label other units share.\n")
+            for t in sorted(tnames):
+                f.write(f"{t} = {tnames[t]}\n")
     ini_dir = os.path.join(out_dir, "Data", "INI", "MappedImages", "HandCreated")
     os.makedirs(ini_dir, exist_ok=True)
     with open(os.path.join(ini_dir, "RM_Cameos.ini"), "w", encoding="latin-1", newline="\r\n") as f:
@@ -243,7 +307,7 @@ def main(units_json, ini_big, out_dir):
     with open(os.path.join(out_dir, "realunits-report.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(report) + "\n")
     print("\n".join(report))
-    print(f"realunits: {len(names)} names, {len(images)} images, {len(jobs)} cameo textures")
+    print(f"realunits: {len(names)} names, {len(tnames)} template names, {len(images)} images, {len(jobs)} cameo textures")
 
 
 if __name__ == "__main__":

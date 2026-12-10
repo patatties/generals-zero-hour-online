@@ -18,6 +18,8 @@ import math
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust=0.0, streak_len=0.35, fade=0.6, light=0.45, mottle=0.6)   # aircraft: no ground dust, short exhaust / oil streaks
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -113,8 +115,9 @@ def detail(c: Canvas):
     inside = under & (s > hinge + 0.02) & (s < bend - 0.05) & (ay < bw - 0.02)
     c.decal(inside, (0.035, 0.035, 0.04))
     c.seam(s - (hinge - 0.1), bayo & (np.abs(s - hinge + 0.1) < 0.1), w=0.03)
-    c.seam(_nearest(s, [14.6, 15.8]), bayo & (s < hinge - 0.2), w=0.025)
-    style.vent(c, s - 15.4, y, 0.30, 0.45, bayo & (c.nz < -0.5) & (np.abs(s - 15.4) < 0.4) & (ay < 0.55), n=4)
+    c.seam(_nearest(s, [hinge - 2.4, hinge - 1.2]), bayo & (s < hinge - 0.2), w=0.025)
+    style.vent(c, s - (hinge - 1.6), y, 0.30, 0.45, bayo & (c.nz < -0.5) & (np.abs(s - hinge + 1.6) < 0.4) & (ay < 0.55),
+               n=4)
 
     # ---- wings: slats, flaps, ailerons, panel breaks, rivets, fences are plain
     wt = wing & (np.abs(c.nz) > 0.5) & (ay > 3.2)
@@ -219,7 +222,7 @@ def paint(maps, geo, variant="new"):
     grime = style.GRIME
     style.GRIME = 0.08
     try:
-        return style.compose(c, variant, layers=[("h6k_grey", 1.0 - wd), ("h6k_dark", wd)], extra=extras)
+        return style.compose(c, variant, layers=[("h6k_grey", 1.0 - wd), ("h6k_dark", wd)], extra=extras, weather=WEATHER)
     finally:
         style.GRIME = grime
 

@@ -354,3 +354,10 @@
   the shroud) and the quality is a run-time filter: every player loads the same INI, so the INI CRC matches.
   Our layers drop first near the particle cap or at low dynamic LOD. Hard edges where big smoke billboards
   meet the ground are EA's too (no soft particles in the D3D8 renderer); a possible later renderer job.
+- Realism infantry: EA's soldiers refined (2026-12-10, owner's choice "EA verfijnd", proposal A of the review
+  page, after first picking B): Real-units infantry are EA's own models, subdivided (hands, feet and props keep
+  EA's shape), with EA's texture at 512 from mod/hdtex's 4x upscale (team colour exactly on EA's team texels) and
+  real weapons where the unit has one. Every other EA sub-object (flags, packs, Toxin tanks, the mob's props) stays
+  EA's. Built by `tools/realism/models/infantry_hd.py` on this machine only (LocalOnly: the upscales are local);
+  EA's textures are read from the install, never packed or committed. Proposal B (EA's design modelled anew) is kept
+  on branch realism/infantry-hd-b. Skeletons, animations, pick boxes and the simulation are EA's.

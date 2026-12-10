@@ -16,6 +16,8 @@ import numpy as np
 
 import china_style
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -27,7 +29,7 @@ CODE = "3-07"
 G_SKIRT_L, G_SKIRT_R = (10, 11, 12, 13), (20, 21, 22, 23)
 G_BOX_L, G_BOX_R = 30, 31
 G_LOCK = 45
-BLOTCH = 0.22                  # share of darker green blotches (china_style; EA's China guns have no sand/brown)
+BLOTCH = 0.22                  # share of darker green blotches (china_style; EA's China units have no sand/brown)
 
 
 def detail(c: Canvas):
@@ -154,7 +156,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return china_style.compose(c, variant, blotch=BLOTCH)
+    return china_style.compose(c, variant, blotch=BLOTCH, weather=WEATHER)
 
 
 if __name__ == "__main__":

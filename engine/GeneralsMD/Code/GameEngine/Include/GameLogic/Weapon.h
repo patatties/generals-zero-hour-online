@@ -873,6 +873,8 @@ protected:
 	void resetWeaponTemplates();
 	void setDelayedDamage(const WeaponTemplate *weapon, const Coord3D* pos, UnsignedInt whichFrame, ObjectID sourceID, ObjectID victimID, const WeaponBonus& bonus);
 
+	void applyRealUnitSounds();	///< ZHO Real-units: fire sounds from Data\ZHO\RealUnitSounds.txt (client-side audio only)
+
 private:
 
 	/**
