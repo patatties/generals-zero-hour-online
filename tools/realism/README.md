@@ -562,7 +562,7 @@ the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -U
 |---|---|---|---|---|
 | `hmmwv` | AmericaVehicleHumvee (`AVHummer`) | HMMWV M1151 | 357 / 37 | 5572, 5412, 1480, 412 + 64 |
 | `m997` | AmericaVehicleMedic (`AVAmbulance`) | M997 Ambulance | 266 / 29 | 3384, 3312, 2724, 380 + 68 |
-| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5296, 5220, 2816, 128 + 380 + 1620 |
+| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5896, 5696, 3272, 208 + 664 + 980 |
 | `mshorad` | AmericaTankAvenger (`AVAvnger`, turret `AVAvnger_G`) | M-SHORAD Stryker | 365 / 26 (turret 219 / 9) | 5832, 5716, 4720; turret 1556, 1352 |
 | `leonidas` | AmericaTankMicrowave (`AVThundrblt`) | Stryker Leonidas HPM | 345 / 18 | 5592, 5544, 2568, 216 + 48 + 404 |
 | `ugv` | AmericaVehicleSentryDrone (`AVSentry`) | Robotic Combat Vehicle | 473 / 19 | 4860, 4764, 3452, 132 + 292 + 312 |
@@ -602,17 +602,31 @@ change too (`realunits-report.txt` lists them).
   `TurretPitch`: up to 70 degrees about its rear end) and a radar box (`RADAR`); the missile on the rail is the
   sub-object `MISSILE` (hidden after the shot until reloaded; its fins `HOUSECOLOR03` hang on a child bone), the shot
   leaves at `WEAPONA01`. `_D2`-`_D4`: debris of `OCL_AmericaVehicleTomahawkDie`. The projectile `avtomahawk_m` stays.
-* An FMTV 6x6 with the armoured cab, S = 4.57 (the ground curve's value for 7.0 m, `scale.md`: 32 units long, as
-  long as the 7 m Stryker; EA's Tomahawk is 26), the launcher module's hinge on the `TURRETEL` pivot, so the extra
-  length goes forward (the truck runs x = -9.9 to 22.1, EA's -12.3 to 13.9); a bit chunkier than real for the
-  Generals look (2.64 m wide, 1.20 m tyres, pod 1.32 x 1.00 m). Cab and launcher are separate pieces: a gap behind
-  the cab, the module 0.4 m higher than the cab roof, the module an open frame on a turntable in a dark deck recess,
-  the pod on its own rails, olive drab against the tan truck, with yellow ammunition bands and white stencils.
-  `TURRET` = turntable, base frame and a bin, `TURRETEL` = the launcher-loader module frame, `CRANE` = the reload
-  booms, `MISSILE` = the six-cell pod (it disappears after the salvo and comes back when reloaded: the HIMARS reloads
-  by pods); team colour on the pod bands and cell caps. The pod's lower row and right column sit on `WEAPONA01`
-  (0.13 m off the cell's axis), which puts module and pod 0.30 m right of the centre line; the turret bone's axis is
-  0.27 m left of it (EA's rail is 1.2 m off it). Hulk: the burnt truck, the launcher flies off as `_D3`/`_D4`.
+* Remodelled after reference photos (side, front, rear, raised; owner's photo): an FMTV 6x6 at the full real length,
+  7.6 m (34.7 units, S = 4.57; owner: not kept small, see `scale.md`), 2.4 m wide, cab roof 2.73 m, 1.18 m tyres,
+  axles 3.75 m and 1.40 m apart; the truck's centre line 0.25 m right of the bones' y, under the pod. The LSAC
+  armoured cab: a faceted box whose near-vertical front is a wide hexagon (big upper, small lower chamfers) running
+  into chamfered side facets, flat roof with 5 amber marker lights, hatch ring and camera, two small separate
+  windscreens with wipers, a small side window and a slot window, big round bolts on every panel (painted), grab
+  rails, steps, mirrors on tube arms; the mesh grille low in the cab front and the separate heavy bumper (headlights,
+  indicators, tow shackles); the air-intake box on the cab's right rear corner, the exhaust on the left; stowage
+  boxes, fuel tank and the battery box between the cab and the tandem. The truck is three meshes on `CHASSIS`
+  (`CHASSIS`, `CAB`, `WHEELS`), each under 3960 shadow-volume indices.
+* The launcher-loader module is one 4.2 m olive box against the tan truck, **split** (owner decision): EA's bones put
+  the muzzle only 1.57 m ahead of the `TURRETEL` hinge (the real one is ~4 m), and a whole module tilting on that
+  hinge would swing 2.3 m into the ground at `FirePitch` 70. So `TURRETEL` = the module's front 1.57 m (floor, the
+  wide left housing, the right-hand machinery, the beam over the face, trunnions), `MISSILE` = the pod in it (six
+  tubes 3 x 2 with caps, two blown off; the upper tube of the vehicle's right column is centred exactly on
+  `WEAPONA01`, its mouth in the face: the rockets leave from the tube), `CRANE` (on `TURRETEL`) = the reload booms
+  with the U-frame arching over the face; `TURRET` = turntable, base frame, hinge brackets and the module's rear
+  2.3 m with the pod's aft caps, which turns with the launcher and never tilts. Stowed (nearly always, and the cameo)
+  it reads as the real one-piece box; firing, the front part rises out of it about the hinge: its rear top edge
+  swings up to 0.95 m back into the rear part, hidden inside it (`himars.py` checks 0..70 degrees: nothing pokes out,
+  nothing reaches the deck; `--check` runs only that). Team colour: cab roof panel and side bands, bumper strip
+  (`HOUSECOLOR01`), a band round the rear part and a top strip (`HOUSECOLOR02`), the pod's top band and the cap rims
+  (`HOUSECOLOR03`, hidden with the pod after the salvo). Damaged: scorched, left mirror, a mud flap and the roof
+  lights gone, the right windscreen cracked. Hulk: the burnt truck without boxes, intake and exhaust; the launcher
+  flies off as `_D3` (turntable and rear part) and `_D4` (front part with the pod), the crane as `_D2`.
 
 ### What the Avenger is made of (M-SHORAD Stryker)
 
