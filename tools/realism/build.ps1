@@ -444,6 +444,11 @@ foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
     foreach ($n in $unit.Models) { $pairs += (Join-Path $origW3d "$n.w3d"), (Join-Path $gen "Art\W3D\$n.w3d") }
     & $python -I (Join-Path $here 'bonecheck.py') @pairs
     if ($LASTEXITCODE) { throw "${u}: bone check failed" }
+
+    # 3b. every shadow-casting mesh must make a clean stencil shadow volume (shadowcheck.py: no streaks to the ground,
+    # no missing shadow pieces); w3dwrite runs shadowfix.py on each mesh, so a failure here is a bug to look at
+    & $python -I (Join-Path $here 'shadowcheck.py') --quiet @($unit.Models | ForEach-Object { Join-Path $gen "Art\W3D\$_.w3d" })
+    if ($LASTEXITCODE) { throw "${u}: shadow check failed" }
 }
 
 # 4. real names and cameos (Real-units only, like the models): realunits.py reads EA's INI (Object, CommandButton,
