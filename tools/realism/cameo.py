@@ -57,6 +57,10 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
   grain     match: 0..1, the background's grain (sand, gravel) put back into the filled hole (default 0: smooth fill;
             use it with a big Erase, where a smooth patch shows)
   pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 6, and camfill takes 2 more)
+  sky       match: frame height (portrait fractions from the centre, +y up) above which EA's picture is a plain sky:
+            the hole there is rebuilt from a smooth fit of the sky around it (no smear), e.g. Sky = 0.1
+  texture   match: 0..1, how much of the fill's detail is copied from patches of EA's picture nearby (default 0.35;
+            0 where those patches are a fence or a pattern that must not repeat: grain only)
   erase     match: more of EA's picture to cut out and fill: 'x0,y0,x1,y1[;...]' rectangles in the portrait's frame
             fractions (+y up), for parts of the old unit its model does not cover (a raised gun, a painted shadow)
   buttonFill  v1: the same for the build button, which is smaller and wants the unit bigger (default fill * 1.08)
@@ -1231,7 +1235,11 @@ def do_match(job, c, kind, P_ea, B_ea):
         ref = bg[erode(old_union > 0.9, 1)]
         if not border:                          # for tools (camfill tests): EA's portrait and the hole
             np.savez_compressed(os.path.join(prev_out, job["texture"] + "_fill.npz"), bg=bg.astype(np.float32), hole=hole)
-        out = camfill.fill(bg, hole)            # EA's picture rebuilt where the old unit was (exemplar inpainting)
+        # Sky: the frame height (portrait fractions, +y up) above which the hole is a plain sky, rebuilt by a fit
+        sky = None
+        if c.get("sky") is not None:
+            sky = int(round((0.5 - (float(c["sky"]) - vy) / vs) * h_))
+        out = camfill.fill(bg, hole, sky=sky, texture=float(c.get("texture", 0.35)))   # EA's picture rebuilt (camfill.py)
         if float(c.get("grain", 0)) > 0:
             out = regrain(bg, out, hole, float(c.get("grain", 0)))
         g = float(c.get("grade", 0.5))
