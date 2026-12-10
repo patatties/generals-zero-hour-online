@@ -37,8 +37,13 @@ What breaks it, and how it looks in game:
             so every direction counts) is not a closed loop: in-degree != out-degree at a vertex. This is the direct
             cause of a streak.
   silbuf    silhouette indices exceed the engine's buffer (5 x welded vertex count): memory overrun.
-  dynbuf    a moving mesh (rotor, turret, anything on a rotating aircraft) is drawn through a shared dynamic buffer
-            of 4096 vertices / 8192 indices; a volume bigger than that is not drawn at all (missing blocks).
+  volbuf    the volume does not fit the engine's buffers, so it is not drawn at all (missing blocks: the AH-64E's
+            and CH-47F's hulls cast no shadow, only their rotors). A mesh that is not turning (a hovering helicopter,
+            a parked tank) keeps its volume in a static slot of W3DBufferManager: at most MAX_VB_SIZES x MIN_SLOT_SIZE
+            = 128 x 32 = 4096 vertices and MAX_IB_SIZES x MIN_SLOT_SIZE = 4096 indices (W3DBufferManager.h; getSlot()
+            returns no slot for a bigger one and constructVolumeVB() then draws nothing). A turning mesh goes through
+            the shared dynamic buffer (SHADOW_VERTEX_SIZE 4096 / SHADOW_INDEX_SIZE 8192, W3DVolumetricShadow.cpp).
+            So the limit for every mesh is 4096 vertices and 4096 indices (6 indices per silhouette edge).
   verts     more than 16384 vertices in one mesh: no shadow for the whole model.
 
 A mesh passes when it is a closed, consistently wound 2-manifold after the engine's weld, with no degenerate
@@ -51,7 +56,9 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from w3d import chunks, cstr  # noqa: E402
 
-DYN_VERTS, DYN_INDICES, MAX_VERTS, MAX_MESHES = 4096, 8192, 16384, 160
+# static slot (W3DBufferManager: 128 sizes x 32) and dynamic buffer (W3DVolumetricShadow.cpp: 4096 / 8192):
+# the smaller of the two counts, since a mesh can be drawn either way
+VOL_VERTS, VOL_INDICES, MAX_VERTS, MAX_MESHES = 4096, 4096, 16384, 160
 F32 = struct.Struct("<f")
 
 
@@ -295,7 +302,7 @@ def directions(n):
     return out
 
 
-def check_mesh(m, ndirs=48):
+def check_mesh(m, ndirs=48, limits=None):
     """Problems of one casting mesh: dict(kind -> count/detail)."""
     verts = [tuple(_f(c) for c in v) for v in m["verts"]]
     sm = ShadowMesh(verts, m["tris"])
@@ -346,8 +353,9 @@ def check_mesh(m, ndirs=48):
         prob["unbal"] = worst_unbal
     if worst_sil >= 5 * sm.nweld:
         prob["silbuf"] = f"{worst_sil}/{5 * sm.nweld}"
-    if worst_v > DYN_VERTS or worst_i > DYN_INDICES:
-        prob["dynbuf"] = f"{worst_v}v/{worst_i}i"
+    lv, li = limits or (VOL_VERTS, VOL_INDICES)
+    if worst_v > lv or worst_i > li:
+        prob["volbuf"] = f"{worst_v}v/{worst_i}i"
     return prob, dict(tris=len(m["tris"]), weld=sm.nweld, cuts=openn - holes, holes=holes, sil=worst_sil // 2, vol=(worst_v, worst_i))
 
 
@@ -430,6 +438,10 @@ def check_file(path, ndirs=48, quiet=False, shadows=None):
     meshes = read_meshes(path)
     bad = 0
     lines = []
+    # a plain mesh file (no hierarchy, no HLOD: some of EA's debris) is one mesh and cannot be cut; debris tumbles,
+    # so its volume goes through the dynamic buffer (4096 v / 8192 i) and only a debris piece at rest needs the
+    # static slot (4096 i): over that it is reported (note), not failed
+    plain = not any(cid == 0x0700 for cid, _a, _b, _s in chunks(open(path, "rb").read()))
     if len(meshes) > MAX_MESHES:
         lines.append(f"  {len(meshes)} meshes > {MAX_MESHES}")
         bad += 1
@@ -438,15 +450,16 @@ def check_file(path, ndirs=48, quiet=False, shadows=None):
             if not quiet:
                 lines.append(f"  -    {m['name']:<28} no shadow ({m['why']})")
             continue
-        prob, info = check_mesh(m, ndirs)
+        prob, info = check_mesh(m, ndirs, (VOL_VERTS, 8192) if plain else None)
+        note = "  note: no shadow once at rest (static slot 4096 i)" if plain and info["vol"][1] > VOL_INDICES else ""
         tag = "FAIL" if prob else "ok"
         bad += bool(prob)
-        if prob or not quiet:
+        if prob or note or not quiet:
             p = " ".join(f"{k}={v}" for k, v in prob.items())
             lines.append(f"  {tag:<4} {m['name']:<28} tris {info['tris']:5d} weld {info['weld']:5d} "
                          f"sil<={info['sil']:4d} vol<={info['vol'][0]}v/{info['vol'][1]}i"
                          + (" 2-sided" if m["attr"] & 0x2000 else "")
-                         + (f"{' hidden' if m['hidden'] else ''}  {p}" if p or m["hidden"] else ""))
+                         + (f"{' hidden' if m['hidden'] else ''}  {p}" if p or m["hidden"] else "") + note)
     print(f"{'FAIL' if bad else 'ok  '} {path}")
     for l in lines:
         print(l)
