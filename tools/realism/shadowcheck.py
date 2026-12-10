@@ -1,6 +1,11 @@
 """Shadow-volume check for W3D unit models: does each mesh make a clean stencil shadow in Zero Hour?
 
-  python shadowcheck.py [--quiet] [--dirs 48] <file.w3d|dir> [...]     exit code 1 when a file fails
+  python shadowcheck.py [--quiet] [--dirs 48] [--ini INIZH.big] <file.w3d|dir> [...]     exit code 1 when a file fails
+
+--ini: skip a file when every object (and CreateDebris) in EA's INI that draws it has a Shadow type without
+SHADOW_VOLUME (infantry: SHADOW_DECAL), because the engine then never builds a volume for it (W3DShadowManager::
+addShadow). A file nothing in the INI draws, or that one volume user draws, is checked as usual. build.ps1 passes it
+for infantry only: EA's flag-raise props in AIRngr_F_SKN (BIGPOLE, FLAG) are themselves open / non-manifold.
 
 Zero Hour draws unit shadows (INI Shadow = SHADOW_VOLUME) with stencil shadow volumes built per mesh at run time
 (engine: W3DVolumetricShadow.cpp). This script repeats exactly what that code does with each mesh and reports the
@@ -346,7 +351,82 @@ def check_mesh(m, ndirs=48):
     return prob, dict(tris=len(m["tris"]), weld=sm.nweld, cuts=openn - holes, holes=holes, sil=worst_sil // 2, vol=(worst_v, worst_i))
 
 
-def check_file(path, ndirs=48, quiet=False):
+def ini_shadows(big):
+    """{model (lower case): {shadow types of everything that draws it}} from EA's INI in INIZH.big.
+
+    The engine builds stencil volumes only for SHADOW_VOLUME (W3DShadowManager::addShadow; the type is the Object's
+    Shadow = field, ThingTemplate::getShadowType, for every model its W3DModelDraw modules draw, or a CreateDebris
+    nugget's Shadow = for its ModelNames). Object/ObjectReskin/ChildObject inherit what they do not set."""
+    import re
+    import bigtool
+    objs, ocl = {}, []
+    with open(big, "rb") as f:
+        for name, off, size in bigtool.read_index(big):
+            low = name.lower()
+            if not (low.startswith("data\\ini\\object\\") or low == "data\\ini\\objectcreationlist.ini"):
+                continue
+            f.seek(off)
+            cur = None
+            for raw in f.read(size).decode("latin-1").splitlines():
+                s = re.split(r";|//", raw, 1)[0].strip()
+                if not s:
+                    continue
+                if low.startswith("data\\ini\\object\\"):
+                    m = re.match(r"^(Object|ObjectReskin|ChildObject)\s+(\S+)(?:\s+(\S+))?", s)
+                    if m and not raw[:1].isspace():
+                        cur = objs.setdefault(m.group(2), dict(models=set(), shadow=None, base=None))
+                        if m.group(1) != "Object":
+                            cur["base"] = m.group(3)
+                        continue
+                    if cur is None:
+                        continue
+                    mm = re.match(r"Model\s*=\s*(\S+)", s, re.I)
+                    if mm:
+                        cur["models"].add(mm.group(1).lower())
+                    mm = re.match(r"Shadow\s*=\s*(.*)", s, re.I)
+                    if mm:
+                        cur["shadow"] = mm.group(1).strip().upper() or "NONE"
+                else:
+                    if re.match(r"Create\w+\b", s):
+                        cur = dict(models=set(), shadow="SHADOW_NONE")
+                        ocl.append(cur)
+                    elif cur is not None:
+                        mm = re.match(r"ModelNames\s*=\s*(.*)", s, re.I)
+                        if mm:
+                            cur["models"] |= {x.lower() for x in mm.group(1).split()}
+                        mm = re.match(r"Shadow\s*=\s*(.*)", s, re.I)
+                        if mm:
+                            cur["shadow"] = mm.group(1).strip().upper()
+    out = {}
+    for t, o in objs.items():
+        models, shadow, base, seen = set(o["models"]), o["shadow"], o["base"], set()
+        while base and base in objs and base not in seen:     # inherited from the template it reskins / copies
+            seen.add(base)
+            models |= objs[base]["models"]
+            shadow = shadow or objs[base]["shadow"]
+            base = objs[base]["base"]
+        for m in models:
+            out.setdefault(m, set()).add(shadow or "SHADOW_NONE")    # ThingTemplate default: SHADOW_NONE
+    for o in ocl:
+        for m in o["models"]:
+            out.setdefault(m, set()).add(o["shadow"])
+    return out
+
+
+def volume_free(path, shadows):
+    """Why the engine never builds a shadow volume for this file (every user's Shadow type lacks SHADOW_VOLUME), or
+    None: checked as usual (a volume user, or no user found in the INI)."""
+    types = shadows.get(os.path.splitext(os.path.basename(path))[0].lower())
+    if not types or any("SHADOW_VOLUME" in t.split() for t in types):
+        return None
+    return "/".join(sorted(types))
+
+
+def check_file(path, ndirs=48, quiet=False, shadows=None):
+    why = volume_free(path, shadows) if shadows else None
+    if why:
+        print(f"skip {path}: no shadow volume (INI Shadow = {why} on every object that draws it)")
+        return True
     meshes = read_meshes(path)
     bad = 0
     lines = []
@@ -374,11 +454,13 @@ def check_file(path, ndirs=48, quiet=False):
 
 
 def main(argv):
-    ndirs, quiet, files = 48, False, []
+    ndirs, quiet, files, shadows = 48, False, [], None
     it = iter(argv)
     for a in it:
         if a == "--dirs":
             ndirs = int(next(it))
+        elif a == "--ini":
+            shadows = ini_shadows(next(it))
         elif a == "--quiet":
             quiet = True
         elif os.path.isdir(a):
@@ -387,7 +469,7 @@ def main(argv):
             files.append(a)
     ok = True
     for f in files:
-        ok &= check_file(f, ndirs, quiet)
+        ok &= check_file(f, ndirs, quiet, shadows)
     return 0 if ok else 1
 
 
