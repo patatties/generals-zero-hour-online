@@ -1118,7 +1118,13 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 	}
 	std::vector<SpinePoint> samples;
 	{
-		const Real STEP = 8*PATHFIND_CELL_SIZE_F;
+		// 8 cells for groups a player moves (up to ~30 units); longer for very large groups, whose many short path
+		// searches all come due together (400-unit stress test: 1.1 s stalls at 8 cells for every group size)
+		Int members = (Int)m_memberList.size();
+		Int stepCells = members / 4;
+		if (stepCells < 8) stepCells = 8;
+		if (stepCells > 24) stepCells = 24;
+		const Real STEP = stepCells*PATHFIND_CELL_SIZE_F;
 		const Real NEAR_ENDS = 3*PATHFIND_CELL_SIZE_F;
 		Real total = 0.0f;
 		for (size_t k = 1; k < spine.size(); ++k) {
@@ -1172,8 +1178,8 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 					ai->getLocomotorSet(), &onPath))
 				continue;
 			Coord3D dest = onPath;
-			// Full offset if the unit can reach it straight from the path; else 3/4, 1/2, 1/4, on the path.
-			for (Int quarters = 4; quarters >= 0; --quarters) {
+			// Full offset if the unit can reach it straight from the path; else half of it, else on the path.
+			for (Int quarters = 4; quarters >= 0; quarters -= 2) {
 				dest.x = onPath.x + offset.x * quarters * 0.25f;
 				dest.y = onPath.y + offset.y * quarters * 0.25f;
 				if (quarters == 0)
