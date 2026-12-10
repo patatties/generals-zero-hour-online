@@ -14,7 +14,7 @@ param(
     [switch]$Once    # handle at most one job, then stop (testing)
 )
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = 2
+$RunnerVersion = 3
 
 # one runner per machine
 $mutex = New-Object Threading.Mutex($false, 'Global\ZHO-buildfarm-runner')
@@ -106,6 +106,13 @@ function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
             if ($job.render) { $a += '-Render' }
             if ($job.cameosOnly) { $a += '-CameosOnly' }
         }
+        'bake' {
+            # one unit of a bake a requester shares with this host (farmlib.ps1): only the bake and its checks
+            $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $src 'tools\realism\build.ps1')`"", '-Out', "`"$realismOut`"",
+                    '-Units', [string]$job.unit, '-BakeOnly', '-Local')
+            if ($job.size) { $a += @('-Size', [int]$job.size) }
+            if ($job.samples) { $a += @('-Samples', [int]$job.samples) }
+        }
         'script' {
             # any script in the repo (code only ever comes from the GitHub commit above), arguments passed as-is
             $rel = [string]$job.script
@@ -115,6 +122,7 @@ function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
         }
         default { throw "unknown job type '$($job.type)'" }
     }
+    $env:ZHO_FARM_JOB = $job.id   # build.ps1: never share this job's bakes again
     $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WorkingDirectory $src -NoNewWindow -PassThru `
         -RedirectStandardOutput $jobLog -RedirectStandardError "$jobLog.err"
     $handle = $p.Handle   # keeps ExitCode readable
@@ -131,6 +139,10 @@ function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
     $code = $p.ExitCode
 
     # 3. the results next to the log (the realism dir minus EA's extracted models and the preview scenes)
+    if ($job.type -eq 'bake') {
+        $ud = Join-Path $realismOut "units\$($job.unit)"
+        if (-not $code -and (Test-Path $ud)) { & robocopy.exe $ud (Join-Path $resDir "units\$($job.unit)") /E /NFL /NDL /NJH /NJS /NP /R:2 /W:5 /XF '*.blend' | Out-Null }
+    }
     if ($job.type -eq 'realism' -and (Test-Path $realismOut)) {
         & robocopy.exe $realismOut $resDir /E /NFL /NDL /NJH /NJS /NP /R:2 /W:5 /XD orig preview 'preview-*' /XF '*.blend' '*.npz' | Out-Null
     }
@@ -148,7 +160,7 @@ while ($true) {
     $online = Send-Heartbeat
     $next = $null
     if ($online) {
-        $next = Get-ChildItem $dirs.queue -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc | Select-Object -First 1
+        $next = Get-ChildItem $dirs.queue -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1   # bake batches: in table order
     }
     if ($next) {
         $runningFile = Join-Path $dirs.running $next.Name
