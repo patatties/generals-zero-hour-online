@@ -95,7 +95,8 @@ this is loaded (it all lives in the realism pak).
   meshes on the hidden mesh's bone's descendant bones go too; muzzle flashes, afterburners and headlight beams are
   never drawn), `Extra` (more models drawn at the same origin, e.g. `@('nvloutpost_b')`). Match the side EA's cameo shows: `Yaw = 42` puts the front to
   the left (Crusader, Humvee, Ambulance, Avenger, Microwave tank), `-42` to the right (Paladin, Tomahawk, Sentry Drone).
-  Optional `Templates` (more templates) and `Labels` (`@{ 'OBJECT:X' = 'text' }`, `$null` keeps one). Entry keys
+  Optional `Templates` (more templates) and `Labels` (`@{ 'OBJECT:X' = 'text' }`, `$null` keeps one), `TemplateNames =
+  $true` (the unit's templates show `RealName` themselves, for a shared `OBJECT:` label: `RealUnitTemplateNames.txt`). Entry keys
   added with the aircraft: `Images = @('SACRaptor')` (images this unit may take over although other buttons show them
   too: they show this unit), `KeepImages = $true` (rename only, the pictures stay EA's), `Kind = 'air'` (the renders
   get `render.py --ground auto`: the ground plane goes just under each group's lowest point, so the bellies show).
@@ -136,6 +137,8 @@ this is loaded (it all lives in the realism pak).
 | `dds.py` | DXT1 encoder with a full mip chain (numpy) |
 | `bigtool.py` | BIG archive list, extract and pack |
 | `bonecheck.py` | compares bones of original and new files (name, parent, position, rotation; tolerance 0.001) |
+| `shadowfix.py` | makes every shadow-casting mesh clean for the engine's stencil shadow volumes (run by `w3dwrite.py`; see Shadows) |
+| `shadowcheck.py` | repeats the engine's shadow-volume code on a W3D file and reports meshes that would streak or lose shadow pieces (`build.ps1` step 3b; `python shadowcheck.py <file or dir>`) |
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
@@ -224,6 +227,33 @@ paints from saved bakes, for tuning without baking again.
   the bone table (names, order, parents, transforms) is copied byte for byte from the original and the
   vertex-material/shader flags for team colour and scrolling treads are exactly what the engine expects.
   The OpenSAGE plugin is only used to **import** for the renders.
+* **Shadows**: units with `Shadow = SHADOW_VOLUME` get stencil shadow volumes, built per mesh at run time
+  (engine `W3DVolumetricShadow.cpp`): vertices are welded only when their positions are bit-for-bit equal,
+  triangles are neighbours when they share an edge in opposite directions (at most 3 each), and the silhouette
+  between lit and unlit neighbours (plus the free edges of lit triangles) is extruded away from the sun, for aircraft
+  all the way down to the lowest point of the map. The volume is drawn z-pass without caps, so it is only right when
+  (1) the silhouette is a closed loop and (2) the mesh itself closes the volume from every side the camera can see.
+  Our first models broke both: primitives welded along an edge (3+ triangles on one edge), touching parts with
+  opposite winding and zero-area triangles gave loose extruded quads (the black bar from an aircraft down to its
+  shadow, and missing pieces in the shadow where a quad subtracted), and one-sided or open parts let the camera look
+  into the volume. `shadowfix.py` (called by `w3dwrite.py` for every opaque mesh) drops degenerate triangles, splits the
+  mesh along every edge the engine cannot link cleanly (the split points move 0.0002 units, far below a pixel), checks
+  the result with the engine's own rules for many light directions, and flags a mesh that is really open as two-sided
+  (`W3D_MESH_FLAG_TWO_SIDED`), so its back closes the volume. `shadowcheck.py` runs on every built file (build step
+  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a moving mesh's volume is drawn
+  through a shared buffer of 4096 vertices / 8192 indices and is skipped when bigger). The INI is unchanged. EA's own
+  models have open edges too, but none of the unbalanced silhouettes.
+  **What a new unit must do to pass step 3b**: nothing special, as long as every mesh is written with
+  `w3dwrite.write` (directly or through `rmlib.export_w3d`): the writer repairs each opaque mesh itself (blended and
+  alpha-tested kinds such as `fx` cast no shadow and are left alone; `shadow=False` in a mesh dict skips the repair (the check still applies),
+  only for meshes the INI never shows). A script that writes mesh chunks some other way must run `shadowfix.fix` on
+  them. Size: one moving mesh (a rotor, a turret, or any mesh of a unit that turns, banks or pitches) is drawn
+  through the engine's shared dynamic shadow buffer (4096 vertices / 8192 indices) and gets no shadow at all when its
+  volume is bigger (`dynbuf`; the first Leopard 2 chassis was). `w3dwrite` therefore cuts a mesh whose worst volume
+  is over 6800 indices into parts on the same bone, `<name>`, `<name>_2`, ... (the build log says so; both sides
+  drawn). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
+  (`HideSubObject`, `ShowSubObject`, upgrade parts) must stay small enough not to be cut: check the log line. Run
+  `python shadowcheck.py <out>\Art\W3D` to see the silhouette sizes (`sil`, `vol`) per mesh.
 * **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
   rendering the original through the plugin.
 * **Damage**: `_D` loses two skirt panels and gets a scorched texture; the hulk `_D1` loses more panels,
@@ -405,7 +435,7 @@ change too (`realunits-report.txt` lists them).
 Eight aircraft, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch A way: in metres, fitted to
 the original's fixed bones (`bonecheck.py`: identical for every file), painted with `style.py`. All are at the common
 aircraft scale (`scale.md`: S = 2.80 * (D / 15) ** -0.4, D = the larger of length and span / rotor diameter), so the
-C-17 is now the biggest aircraft and the Spy drone a large one. In-game shots: `stillshots.ps1 -StressUnits
+C-17 is now the biggest aircraft (the Spy drone is the exception: a quarter of its curve, see `scale.md`). In-game shots: `stillshots.ps1 -StressUnits
 <template> -Unit <template> -Label <unit>`; `build.ps1` passes `--ground auto` to `render.py` for `Kind = 'air'`
 entries, so the renders show the bellies.
 
@@ -418,7 +448,7 @@ entries, so the renders show the bellies.
 | `a10` | AmericaJetA10Thunderbolt (`AVWarthog`) | A-10C Thunderbolt II | 2.5 | 6888, 6448, 2172, 496 + 544 |
 | `ac130` | AmericaJetSpectreGunship (`AVSGunship`, gun `AVSGunship_Gun`) | AC-130J Ghostrider | 1.89 | 6924, 6230, 3500; gun 364 |
 | `c17` | AmericaJetCargoPlane (`AVCargoPln`, ramp `AVCargoPln_A2`) | C-17A Globemaster III (no name/cameo) | 1.69 | 6650, 6496, 4238; ramp 160 |
-| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 1.89 | 3796 |
+| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 0.4725 (a quarter of the curve, owner decision) | 3796 |
 
 Notes common to the batch:
 
@@ -538,11 +568,12 @@ Notes common to the batch:
 
 * `AVSpyDrone` (`AmericaVehicleSpyDrone` and the generals' copies; no damaged model). A 91-frame loop in the file
   flies `CHASSIS` round a circle (radius 7.4 units) about the object, turning and banking, and spins `PROPELLER`.
-  Ours keeps the turn and bank values, widens the circle 3 times (radius 22.9) so the much bigger airframe still
-  flies round the object instead of pivoting on its wing, writes the translation for every frame (no jump in the
-  loop), and spins the engine's fan in the intake on `PROPELLER`.
-* S = 1.89 (was 0.62): 27 units long and the full real span, 75 units (EA's Predator-like drone 10 x 13): the Global
-  Hawk really is as big as the AC-130. The effect bones stay EA's, now on the bigger airframe.
+  Ours keeps the turn and bank values, widens the circle 1.5 times (radius 11.1) so the airframe flies round the
+  object instead of pivoting on its wing, writes the translation for every frame (no jump in the loop), and spins the
+  engine's fan in the intake on `PROPELLER`.
+* S = 0.4725, a quarter of the aircraft curve (owner decision, `scale.md`): at the curve's 1.89 it was as big as the
+  AC-130 and looked ridiculous at the drone's low flight height. Now 6.9 units long with an 18.9 unit span (EA's
+  Predator-like drone 10 x 13). The effect bones stay EA's.
 * Renamed, pictures kept (`KeepImages`): its cameo is shared with other buttons.
 
 ## Batch C: the China ground vehicles (style 2)
@@ -571,7 +602,7 @@ no characters, no unit insignia. Team colour is big `HOUSECOLOR*` meshes where E
 | `listeningoutpost` | ChinaVehicleListeningOutpost (`NVLOutpost`, mast `NVLOutpost_A/_B/_C`) | ZBL-08 Recon | 4.39 | 3948, 3756, 2864, rubble 5020; mast 1664 (damaged 1468) each; 200 + 204 + 360 |
 | `ecm` | ChinaTankECM (`NVBanshee`) | ZBD-04 EW | 4.5 | 6680, 6104, 4292, 832 |
 | `supplytruck` | ChinaVehicleSupplyTruck (`NVSSupplyTk`) | (keeps "Supply Truck"; new cameo) | 4.4 | 6124, 5876, 2840, 168 + 368 + 48 + 132 |
-| `chinadozer` | ChinaVehicleDozer (`NVConstDoz_A`) | (keeps "Dozer"; no cameo) | 4.57 | 6792, 6380, 5136, 412 + 84 + 56 |
+| `forklift` | ChinaVehicleDozer (`NVConstDoz_A`) | Lishi CPCD-70 (China dozers only: `TemplateNames`; new cameo) | 5.0 | 4886, 4622, 3958, 320 + 120 + 96 |
 
 The generals' copies (`Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`) use the same files, so they change too
 (`realunits-report.txt` lists them).
@@ -588,7 +619,7 @@ Notes common to the batch:
   `@('SNNukeCannon')`: the generals' science buttons ("Battlemaster Training" etc.) share those pictures and now show
   the new cameos. EA's Dragon hulk carries `OBJECT:Overlord`, so the Dragon entry keeps that label (`$null`) and the
   Overlord's renames it. The supply truck's and the dozer's labels are shared with the GLA (and USA) ones, so their
-  names stay; the supply truck's cameo `SNSupplyTruck` is its own and is replaced, the dozer's `SNDozer` is not.
+  names stay; the supply truck's cameo `SNSupplyTruck` is its own and is replaced, the dozer's `SNDozer` now shows the forklift and the China dozers get their name per template (`TemplateNames`).
 * **Shared files**: the troop crawler's loose tyres `_D2`-`_D5` are also the Listening outpost's debris; the
   Overlord's hulk `_D1` and debris `_D2`-`_D4` are also the Emperor's.
 * **Tracks and wheels**: EA's China tread bones are wider than the real vehicles' tracks; the tread meshes hang on
@@ -771,20 +802,32 @@ Notes common to the batch:
   rail (EA's red rails, team colour). Two exhaust stacks for EA's two `EXHAUST` bones (the real truck has one).
   No brand. The name stays "Supply Truck" (`OBJECT:SupplyTruck` is shared with the GLA trucks); the cameo is new.
 
-### What the China dozer is made of (GCZ-110-style engineering vehicle)
+### What the China dozer is made of (Lishi CPCD-70, a 7-tonne rough-terrain forklift)
 
-* `NVConstDoz_A` (`W3DTankDraw`, no turret; base, `Infa_`, `Nuke_`, `Tank_`): `TREADSL01`/`TREADSR01`, `EXHAUST01`
-  (smoke), `ARMS` and `BUCKET` turned by `NVCONSTDOZ_A` (151 frames, played once when it builds or repairs; `_AD` the
-  same), `DIRTFX01/02` (children of `BUCKET`), `HEADLIGHT01`, `HOUSECOLOR01`. `_AD`: REALLYDAMAGED and RUBBLE; `_D1`:
-  the hulk; `_D2`-`_D4` (the blade, a push arm, a skirt section): debris. `nvconstdoz` and `_d` are unused.
-* S = 4.57 (curve 4.59 for the 6.9 m hull). A Type 96-family chassis with a semi-U blade (3.74 m) on push arms
-  (`BUCKET` = the blade, `ARMS` = the push arms) and an excavator arm stowed on the right of the deck (static), the
-  armoured cab on the left. The tread bones are the Type 96's track centres; `DIRTFX01/02` the blade's corners.
-* Our dig (151 frames, rotation + translation channels on `ARMS`/`BUCKET`): EA's pivots are a loader's, so the
-  channels turn the parts about the GCZ-110's own trunnions and blade pins: the blade goes 0.3 m into the ground,
-  pushes, lifts rolled back and returns. The exhaust stack beside the cab is 1.7 m tall (where `EXHAUST01` is); `FLAG`
-  carries nothing. The stowed excavator arm covers part of the right-side star and number.
-* No real name or cameo: `OBJECT:Dozer` and `SNDozer` are shared with the USA and GLA dozers.
+Peter's wish: "make the Chinese builder a kind of forklift". `models\forklift.py`, `forklift_paint.py` (the old
+GCZ-110 scripts `chinadozer.py`/`_paint.py` stay for reference, without a build entry).
+
+* `NVConstDoz_A` (`W3DTankDraw`, no turret; base, `Infa_`, `Nuke_`, `Tank_`): every bone of EA's file, byte for
+  byte (bonecheck). `TREADSL01`/`TREADSR01` are the tyre tread bands (U around the tyre, whole repeats per turn, so
+  the tread scroll turns the tyres), `ARMS` = the mast (tilts about its foot pivot, tilt cylinders on the frame),
+  `BUCKET` = the fork carriage with backrest and forks (lifts along the mast), `EXHAUST01` = the top of the stack,
+  `HEADLIGHT01` = the work lamps on the cab roof, `HOUSECOLOR01` (cab side, hood, counterweight, roof panel),
+  `HOUSECOLOR02` (backrest top rail, on `BUCKET`).
+* Our `NVCONSTDOZ_A` animation (151 frames, same name and length as EA's, played where EA plays it): the mast tilts
+  back 4°, the forks dip, rise 1.2 m with the mast tilted forward 6°, and come back. `_AD` drops the beacon, a mirror,
+  the lights and the intake. `_D1` (hulk): the mast hangs 14° forward, right tilt rod and right fenders gone, the
+  tyres static. `_D2` = the carriage with forks, `_D3` = a front fender, `_D4` = a rear fender (debris).
+* S = 5.0 (curve 5.05 for D = 5.0 m). Style 2 paint (`pla_green`): big red star with a cream ring on the hood,
+  small star on the door, "513"/"PLA" on the counterweight, hazard stripes on counterweight, mast beam, carriage and
+  fork tips, "7T" capacity plate, yellow chevrons on the mast rails.
+* Name: `OBJECT:Dozer` is shared with the USA and GLA dozers, so it keeps its text (`Labels = @{ 'OBJECT:Dozer' =
+  $null }`) and `TemplateNames = $true` writes `Data\ZHO\RealUnitTemplateNames.txt` (the four China dozer templates
+  = "Lishi CPCD-70"), which the engine applies to those templates' display names after the INI is loaded
+  (ThingFactory.cpp, Real-units only, client-side: display names are not in the INI CRC). The build button's label
+  `CONTROLBAR:ConstructChinaDozer` is China-only (renamed; the description stays EA's).
+* Cameo: `Images = @('SNDozer','SNDozer_L')` (the other users are the AI general's identical button and the unused
+  GLA template). Match mode on EA's SNDozer picture; `Erase` takes out the old blade and its painted shadow, which the
+  forklift does not cover, and `Grain = 1` puts the gravel back into that fill (cameo.py `grain`).
 
 ## Batch D: the China aircraft (style 2)
 

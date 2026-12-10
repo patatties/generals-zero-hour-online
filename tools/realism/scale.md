@@ -15,6 +15,13 @@ move: the mesh is scaled around them, weapon parts are lengthened or shortened t
 centred on TIRE bones. Collision footprints stay the original's. Released units that are inside the band (Abrams,
 Leopard 2, F-16) are left as they are.
 
+### Exceptions (owner decisions)
+
+* `rq4` (RQ-4 Global Hawk on the Spy Drone): S = 0.4725, a quarter of its curve value 1.89. To the curve it was as
+  big as the AC-130 (75 units span), and since the game flies the Spy Drone very low over the map, it looked
+  ridiculous (owner, 9 Dec: "I understand it's that big in reality, but because it flies so low it looks
+  ridiculous"). Now 6.9 units long with an 18.9 unit span, a bit wider than EA's drone (12.8).
+
 ## Ground vehicles
 
 Real size = length x width x height in metres (the vehicle as modelled; ~ = about). Game L x W = the new model's
@@ -26,7 +33,7 @@ measured extent in game units (visible meshes, guns and blades included); EA L =
 | `hmmwv` | HMMWV M1151 | 4.57 x 2.31 x 1.90 | 4.6 | 5.18 | 5.30 | +2 % | 27.2 x 15.1 | 25.4 | S from the TIRE bones' wheelbase (3.30 m) |
 | `m997` | M997 ambulance | 5.2 x 2.16 x 2.6 | 5.2 | 5.00 | 5.30 | +6 % | 29.2 x 16.5 | 27.1 | the HMMWV's wheel bones |
 | `battlemaster` | Type 96B | 6.9 (hull; 9.8 with gun) x 3.7 (skirts) x 2.32 (turret roof) | 6.9 | 4.59 | 4.5 | -2 % | 44.3 x 17.1 | 37.5 | gun axis on EA's muzzle bone (2.01 m up); the gun 0.6 m short of it; NG version the same |
-| `chinadozer` | GCZ-110-style engineering vehicle | 6.9 x 3.74 (blade; 3.40 hull) x 3.07 (cab roof) | 6.9 | 4.59 | 4.57 | 0 % | 39.5 x 17.1 | 39.7 | tread bones = the Type 96 track centres |
+| `forklift` | Lishi CPCD-70 rough-terrain forklift (China dozer) | 6.2 (forks to counterweight) x 2.45 (tyres) x 3.04 (mast) | 5.0 | 5.05 | 5.0 | -1 % | 31 x 12.3 | 39.7 | shorter than EA's dozer like the real thing; tyres on EA's tread bones |
 | `mshorad` | M-SHORAD Stryker | 6.95 x 2.72 x ~3.3 | 7.0 | 4.57 | 4.6 | +1 % | 33.3 x 13.7 | 27.3 | |
 | `leonidas` | Stryker Leonidas HPM | 6.95 x 2.72 x 2.15 (roof) | 7.0 | 4.57 | 4.2 | -8 % | 29.9 x 12.0 | 28.7 | array top on EA's beam bone |
 | `himars` | M142 HIMARS | 7.0 x 2.4 x 3.2 | 7.0 | 4.57 | 4.57 | 0 % | 32.2 x 15.6 | 26.2 | was 3.5 (24.5 units) |
@@ -60,7 +67,7 @@ puts them in order, so the big ones shrink against EA's and the small ones grow.
 | `f22` | F-22A Raptor | 18.92 x 13.56 | 18.9 | 2.55 | 2.55 | 0 % | 48.2 x 34.6 | 35.6 x 26.3 | was 1.9; scaled about the nozzles (BURNERFX bones), the contrail bones now 1.6 m inboard of the tips |
 | `ch47` | CH-47F Chinook | 30.1 (rotors turning) x 18.3 | 30.1 | 2.12 | 2.12 | 0 % | 68.6 x 38.8 | 71.2 x 41.4 | was 2.5; the hub bones are 14.1 m apart here (real 11.9): the cabin is stretched 1.29x and the pylons are taller. Combat Chinook (AG): 2.54 (+20 %), its skeleton is EA's Chinook x 1.2 |
 | `ac130` | AC-130J Ghostrider | 29.8 x 40.4 | 40.4 | 1.89 | 1.89 | 0 % | 56.3 x 76.2 | 87.5 x 51 (79 wings swung) | was 2.4; the 30 mm on a blister out to EA's pivot, the 105 flash spans EA's two muzzle bones |
-| `rq4` | RQ-4 Global Hawk | 14.5 x 39.9 | 39.9 | 1.89 | 1.89 | 0 % | 28.1 x 75.4 | 9.6 x 12.8 | was 0.62; full real span; its orbit circle widened 3x (radius 22.9) so it still flies round the object |
+| `rq4` | RQ-4 Global Hawk | 14.5 x 39.9 | 39.9 | 1.89 | 0.4725 | -75 % (exception) | 6.9 x 18.9 | 9.6 x 12.8 | owner exception (see below): a quarter of the curve; was 1.89 (28.1 x 75.4); orbit circle widened 1.5x (radius 11.1) |
 | `c17` | C-17A Globemaster III | 53.0 x 51.75 | 53.0 | 1.69 | 1.69 | 0 % | 82 (89 with the stabiliser tips) x 90.4 | 91.3 x 111.7 | was 2.0; the ramp hinge at its real station on DOOR01, the contrail bones carried in to the winglet tips |
 | `mig` | J-10C (China MiG, Nuke MiG) | 16.9 x 9.75 | 16.9 | 2.67 | 2.67 | 0 % | 45.1 x 26.0 | 33.0 x 23.2 | scaled about the single nozzle on the BURNERFX bones (nose at x 28.3); contrail bones 0.5 m inboard of the delta tips |
 | `helix` | Z-8 (SA 321 family) | 23.0 (rotors turning) x 18.9 | 23.0 | 2.36 | 2.36 | 0 % | 54 overall, rotor 44.6 | body ~73, rotor 91 | EA's coaxial rotor bones: our animation carries PROPELLER01 down to the Z-8 mast and PROPELLER02 to the tail rotor; cockpit section stretched 1.24x to reach the gun bones |
