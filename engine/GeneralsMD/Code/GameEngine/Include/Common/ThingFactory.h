@@ -121,6 +121,8 @@ private:
 	*/
 	ThingTemplate *findTemplateInternal( const AsciiString& name, Bool check = TRUE );
 
+	void applyRealUnitTemplateNames();		///< ZHO Real-units: per-template display names (RealUnitTemplateNames.txt)
+
 	ThingTemplate					*m_firstTemplate;			///< head of linked list
 	UnsignedShort					m_nextTemplateID;			///< next available ID for templates
 

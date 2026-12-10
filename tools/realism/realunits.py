@@ -7,7 +7,9 @@
 extra label -> text), "images": [...] (optional, images to replace although other buttons use them too, e.g. a
 general's science button that shows this unit), "keepImages": true (optional: rename only, EA's pictures stay),
 "cameo": {"name": "Abrams", ...camera..., "models": {"avaurorasw": "F16SW"} (optional), "views": {"avaurorasw":
-{...camera...}} (optional: the camera keys of that model's own cameo, which shows another EA picture)}}.
+{...camera...}} (optional: the camera keys of that model's own cameo, which shows another EA picture)},
+"templateNames": true (optional: every template of the unit shows the real name itself, also where its DisplayName
+label is shared with units that keep theirs; list that label as null in labels)}.
 
 Reads EA's INI (Object, CommandButton, Science) from INIZH.big, never copies it. A unit's object templates are those
 that draw with one of its models (first Model of the object, ObjectReskin included; not KindOf IGNORED_IN_GUI objects
@@ -23,6 +25,8 @@ must then list the template or drop the label (labels: {"X": null}).
 
 Writes into <out dir>:
   Data\\ZHO\\RealUnitNames.txt                        LABEL = real name (engine GameText.cpp, Real-units only)
+  Data\\ZHO\\RealUnitTemplateNames.txt                Template = real name, for units with templateNames (engine
+                                                     ThingFactory.cpp: set after the INI is loaded, client-side)
   Data\\INI\\MappedImages\\HandCreated\\RM_Cameos.ini   the images again, now on RM_Cameo_<name>.tga (loaded after
                                                      EA's TextureSize_512 files, so they replace them)
   cameo-jobs.json                                    what cameo.py renders: one texture per (unit, model), with EA's
@@ -178,6 +182,7 @@ def main(units_json, ini_big, out_dir):
             label_users.setdefault(d["DisplayName"].lower(), set()).add("science " + sname)
 
     names, images, jobs, report, errors = {}, {}, [], [], []
+    tnames = {}     # template -> real name (templateNames)
     for u in units:
         key, real = u["key"], u["realName"]
         models = [m.lower() for m in u["models"]]
@@ -259,9 +264,14 @@ def main(units_json, ini_big, out_dir):
                          "camera": camera_for(cam, m)})
         for img, (kind, m) in imgs.items():
             images[img] = (tex_of[m], kind)
+        if u.get("templateNames"):
+            for t in temps:
+                tnames[t] = real
         report.append(f"[{key}] {real}")
         report.append("  templates: " + ", ".join(temps))
         report.append("  labels:    " + ", ".join(f"{lab} ({why})" for lab, why in labels.items()))
+        if u.get("templateNames"):
+            report.append("  template names: " + ", ".join(temps))
         report.append("  images:    " + ", ".join(f"{i} ({k}, {tex_of[m]})" for i, (k, m) in imgs.items()))
     if errors:
         for e in errors:
@@ -274,6 +284,12 @@ def main(units_json, ini_big, out_dir):
         f.write("# The hotkey of a label stays the original's (GameText.cpp).\n")
         for lab in sorted(names):
             f.write(f"{lab} = {names[lab]}\n")
+    if tnames:
+        with open(os.path.join(out_dir, "Data", "ZHO", "RealUnitTemplateNames.txt"), "w", encoding="utf-8", newline="\r\n") as f:
+            f.write("# Real-units template names (tools/realism/realunits.py): Template = text. Read by the engine only with\n")
+            f.write("# Real-units on (ThingFactory.cpp), for units whose DisplayName label other units share.\n")
+            for t in sorted(tnames):
+                f.write(f"{t} = {tnames[t]}\n")
     ini_dir = os.path.join(out_dir, "Data", "INI", "MappedImages", "HandCreated")
     os.makedirs(ini_dir, exist_ok=True)
     with open(os.path.join(ini_dir, "RM_Cameos.ini"), "w", encoding="latin-1", newline="\r\n") as f:
@@ -289,7 +305,7 @@ def main(units_json, ini_big, out_dir):
     with open(os.path.join(out_dir, "realunits-report.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(report) + "\n")
     print("\n".join(report))
-    print(f"realunits: {len(names)} names, {len(images)} images, {len(jobs)} cameo textures")
+    print(f"realunits: {len(names)} names, {len(tnames)} template names, {len(images)} images, {len(jobs)} cameo textures")
 
 
 if __name__ == "__main__":

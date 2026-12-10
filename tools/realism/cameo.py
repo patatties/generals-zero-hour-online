@@ -54,6 +54,8 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
   grade     match: 0..1, how far the new unit's brightness, contrast and saturation go towards EA's unit (default 0.8)
   sunEnergy match: the sun's strength (default 6.5; the sky light is 0.45)
   pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 5)
+  grain     match: 0..1, the background's grain (sand, gravel) put back into the filled hole (default 0: smooth fill;
+            use it with a big Erase, where a smooth patch shows)
   erase     match: more of EA's picture to cut out and fill: 'x0,y0,x1,y1[;...]' rectangles in the portrait's frame
             fractions (+y up), for parts of the old unit its model does not cover (a raised gun, a painted shadow)
   buttonFill  v1: the same for the build button, which is smaller and wants the unit bigger (default fill * 1.08)
@@ -511,6 +513,31 @@ def pull_push(img, hole):
         a = np.clip(w, 0, 1)[:, :, None]
         v = a * (c / np.maximum(w, 1e-6)[:, :, None]) + (1 - a) * up
     return np.where(hole[:, :, None], v, img)
+
+
+def regrain(img, filled, hole, amount=1.0, seed=1):
+    """Puts the grain of the picture (its fine detail: sand, gravel) back into a pull-push fill, which is smooth: the
+    hole gets the high-pass of known pixels a few shifts away (several shifts, so every hole pixel finds one)."""
+    h, w = hole.shape
+    p = np.pad(img, ((2, 2), (2, 2), (0, 0)), mode="edge")
+    low = sum(p[y:y + h, x:x + w] for y in range(5) for x in range(5)) / 25.0
+    hi = img - low
+    known = ~dilate(hole, 1)
+    add = np.zeros_like(img)
+    todo = hole.copy()
+    rng = np.random.default_rng(seed)
+    for _ in range(400):
+        if not todo.any():
+            break
+        dy, dx = (int(v) for v in rng.integers(-max(h, w) // 2, max(h, w) // 2 + 1, 2))
+        ys, xs = np.nonzero(todo)
+        sy, sx = ys + dy, xs + dx
+        ok = (sy >= 0) & (sy < h) & (sx >= 0) & (sx < w)
+        ys, xs, sy, sx = ys[ok], xs[ok], sy[ok], sx[ok]
+        ok = known[sy, sx]
+        add[ys[ok], xs[ok]] = hi[sy[ok], sx[ok]]
+        todo[ys[ok], xs[ok]] = False
+    return np.where(hole[:, :, None], filled + amount * add, filled)
 
 
 def lum(a):
@@ -1102,6 +1129,8 @@ def do_match(job, c, kind, P_ea, B_ea):
         ref = bg[erode(old_union > 0.9, 1)]
         out = pull_push(bg, hole)
         g = float(c.get("grade", 0.8))
+        if float(c.get("grain", 0)) > 0:
+            out = regrain(bg, out, hole, float(c.get("grain", 0)))
         for new, old_a in ls:
             rgba = box(new, f)
             a = rgba[:, :, 3:4]
