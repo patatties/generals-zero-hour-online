@@ -160,10 +160,28 @@ def grain(img, hole, r, seed=7):
     return 0.3 * n * e_hole * d[None, None, :] * np.sqrt(C)
 
 
-def fill(img, hole, p=None, detail_radius=None, margin=4, texture=0.35, rim=2):
+def sky_fit(img, hole, sky):
+    """A smooth sky (hole pixels above row sky): a quadratic in x, y fitted per channel to the known sky pixels, the
+    ones near the hole weighing most, so the sky's gradient comes back exactly, not smeared."""
+    H, W = hole.shape
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    xn, yn = xx / W - 0.5, yy / H - 0.5
+    A = np.stack([np.ones_like(xn), xn, yn, xn * xn, xn * yn, yn * yn], axis=-1)
+    region = yy < sky
+    known = region & ~hole
+    if known.sum() < 30:
+        return None
+    near = blur(hole[:, :, None].astype(np.float32), max(4, W // 16))[:, :, 0]
+    w = (near + 0.05)[known]
+    coef = np.linalg.lstsq(A[known] * w[:, None], img[known] * w[:, None], rcond=None)[0]
+    return A @ coef
+
+
+def fill(img, hole, p=None, detail_radius=None, margin=4, texture=0.35, rim=2, sky=None):
     """The hole rebuilt: the low frequencies from the smooth membrane (relaxed pull-push: continues the colours and
-    gradients around the hole, a sky rebuilt nearly analytically), the detail from exemplar inpainting (patches of the
-    picture nearby, Criminisi) at weight texture and film grain matched to the picture around it for the rest.
+    gradients around the hole), the detail from exemplar inpainting (patches of the picture nearby, Criminisi) at
+    weight texture and film grain matched to the picture around it for the rest. sky: a row (pixels from the top);
+    the hole above it is a smooth sky, rebuilt from a quadratic fit of the sky around it (sky_fit), with its grain.
     p: patch radius (default from the size: 4 at 240 x 192, 2 at 120 x 96)."""
     if not hole.any():
         return img
@@ -172,15 +190,27 @@ def fill(img, hole, p=None, detail_radius=None, margin=4, texture=0.35, rim=2):
     r = detail_radius or max(2, int(round(W / 60)))
     for _ in range(rim):                        # the old unit's soft outline goes too
         hole = _dilate1(hole)
-    base = relax(pull_push(img, hole), hole, iters=int(2.5 * max(H, W)))
-    out = base + (1 - texture) * grain(img, hole, r)
-    if texture > 0:
-        # the exemplar search at half size: EA's pictures are 2x upscales of the game's (no detail is lost)
-        h2, w2 = H // 2, W // 2
-        half = lambda a: a[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2, -1).mean(axis=(1, 3))
-        hole2 = half(hole[:, :, None].astype(np.float32))[:, :, 0] > 0.01
-        t2 = exemplar(half(img), hole2, half(base), p=max(2, p // 2), win=max(12, w2 // 5), margin=margin)
-        tex = np.where(hole[:, :, None], _resize(t2, W, H), img)
-        detail = blur(tex, 1) - blur(tex, r)
-        out = out + texture * detail
-    return np.where(hole[:, :, None], np.clip(out, 0, 1), img)
+    skyfill = None
+    if sky is not None and sky > 0:
+        fit = sky_fit(img, hole, sky)
+        if fit is not None:
+            skyfill = hole & (np.mgrid[0:H, 0:W][0] < sky)
+            img = np.where(skyfill[:, :, None], np.clip(fit, 0, 1), img)
+            hole = hole & ~skyfill              # the rest of the hole continues from the rebuilt sky
+    if hole.any():
+        base = relax(pull_push(img, hole), hole, iters=int(2.5 * max(H, W)))
+        out = base + (1 - texture) * grain(img, hole, r)
+        if texture > 0:
+            # the exemplar search at half size: EA's pictures are 2x upscales of the game's (no detail is lost)
+            h2, w2 = H // 2, W // 2
+            half = lambda a: a[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2, -1).mean(axis=(1, 3))
+            hole2 = half(hole[:, :, None].astype(np.float32))[:, :, 0] > 0.01
+            t2 = exemplar(half(img), hole2, half(base), p=max(2, p // 2), win=max(12, w2 // 5), margin=margin)
+            tex = np.where(hole[:, :, None], _resize(t2, W, H), img)
+            detail = blur(tex, 1) - blur(tex, r)
+            out = out + texture * detail
+        img = np.where(hole[:, :, None], np.clip(out, 0, 1), img)
+    if skyfill is not None:
+        g = grain(img, skyfill, r)
+        img = np.where(skyfill[:, :, None], np.clip(img + 0.6 * g, 0, 1), img)
+    return img
