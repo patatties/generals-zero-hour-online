@@ -810,6 +810,9 @@ public:
 		m_adjustFinalOverride(false),
 		m_index(0),
 		m_retryCount(10),
+		m_finalFacing(0.0f),
+		m_hasFinalFacing(false),
+		m_turnFrames(-1),
 		AIInternalMoveToState( machine, name ) { }
 	virtual StateReturnType onEnter() override;
 	virtual void onExit( StateExitType status ) override;
@@ -832,6 +835,11 @@ private:
 	Bool m_adjustFinal;
 	Bool m_adjustFinalOverride;
 	Int m_retryCount;
+	// ZHO formation move: at the end of the path turn in place to this facing (the formation's front)
+	Real m_finalFacing;
+	Bool m_hasFinalFacing;
+	Int m_turnFrames;		///< frames spent turning at the end of the path; -1 while still moving
+	StateReturnType updateFinalTurn();
 };
 EMPTY_DTOR(AIFollowPathState)
 

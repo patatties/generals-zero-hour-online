@@ -1,5 +1,22 @@
 # Changelog and decisions
 
+## 2026-12-10 (formation move: no more column, face the front)
+- Peter: a group of tanks still squeezed into one long line on the way, and after a formation drag the tanks must
+  turn to face forward, square to the dragged line. Cause of the line: a formation unit only got its final place
+  (the group path was dropped unless it had two corners far from both ends), so every unit searched its own long
+  path; those searches went through the same coarse cells and around the same side of each obstacle, and the
+  whole group converged on one line. Now every unit gets its own waypoint next to the group path (or the straight
+  line) every 8 cells (longer for 30+ units, up to 24 cells, which also keeps 400-unit groups free of stalls);
+  where that place is blocked it moves to half the offset or onto the path, so the block narrows through a pass
+  and widens after it. friend_computeGroundPath no longer keeps the path of an earlier move.
+- At the end of a formation move every unit turns in place to the formation's front (dragged line: square to it,
+  facing the way it was dragged; plain formation move: the move direction). AIFollowPathState end turn, at most
+  3 s, only for units that can turn on the spot.
+- Test: mod/test/formation-shots.ps1 (series of shots of 12 tanks on a formation move or drag; engine:
+  ZHO_STRESS_TARGET and test hook cmd 7, -background only). 12 Crusaders, 900 ahead: before a diagonal snake,
+  single file at the back; after 3-4 columns side by side. LAN 2 x 400 units in formation: 0 desyncs, 0 stalls
+  over 250 ms.
+
 ## 2026-12-08 (group movement, plan step 3)
 - Peter: groups move in formation by default, at the speed of their slowest unit (like AoE2), with an option.
   A player move order for a group of ground units now lines them up in a compact block facing the move

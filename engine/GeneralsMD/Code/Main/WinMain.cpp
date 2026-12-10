@@ -303,6 +303,8 @@ static const char *messageToString(unsigned int message)
 	* AmericaTankCrusader; object order); returns 100000 + its facing in 1/10 degrees, or 0 if there is none.
 	* cmd 6: as 5, but only the local player's objects, and the object is also selected (its build buttons show:
 	* tools/realism/cameoshots.ps1 with ZHO_AUTOSKIRMISH_PLAYER); returns 1, or 0 if there is none.
+	* cmd 7: centre the camera on the middle of all objects of that template owned by the player who owns the
+	* arg-th one (mod/test/formation-shots.ps1 follows a moving group); returns how many it found, or 0.
 	* Single player and replays only; returns 0 when not done. WndProc only passes it on with -background, so a
 	* game started normally never takes it. */
 //=============================================================================
@@ -355,6 +357,34 @@ static LRESULT zhoTestSceneControl(int cmd, int arg)
 				return 100000 + (LRESULT)floorf(obj->getOrientation() * 1800.0f / PI + 0.5f);
 			}
 			return 0;
+		}
+		case 7:
+		{
+			char unit[128] = "";
+			if (!GetEnvironmentVariableA("ZHO_SCENE_UNIT", unit, sizeof(unit)) || !unit[0])
+				strcpy(unit, "AmericaTankCrusader");
+			const Player *owner = nullptr;
+			int n = 0;
+			for (Object *obj = TheGameLogic->getFirstObject(); obj && !owner; obj = obj->getNextObject())
+				if (obj->getTemplate()->getName().compareNoCase(unit) == 0 && n++ == arg)
+					owner = obj->getControllingPlayer();
+			if (!owner)
+				return 0;
+			Coord3D sum;
+			sum.zero();
+			int count = 0;
+			for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+			{
+				if (obj->getControllingPlayer() != owner || obj->getTemplate()->getName().compareNoCase(unit) != 0)
+					continue;
+				sum.add(*obj->getPosition());
+				++count;
+			}
+			if (count == 0)
+				return 0;
+			sum.scale(1.0f / count);
+			TheTacticalView->lookAt(&sum);
+			return count;
 		}
 	}
 	return 0;

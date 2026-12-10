@@ -215,6 +215,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_nextEnemyScanTime = 0;
 	m_currentVictimID = INVALID_ID;
 	m_desiredSpeed = FAST_AS_POSSIBLE;
+	m_nextPathFinalFacing = 0.0f;
+	m_hasNextPathFinalFacing = FALSE;
 	m_lastCommandSource = CMD_FROM_AI;
 	m_guardMode = GUARDMODE_NORMAL;
 	m_guardTargetType[0] = m_guardTargetType[1] = GUARDTARGET_NONE;
