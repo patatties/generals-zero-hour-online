@@ -11,6 +11,12 @@
   indices are not changed. Cliffs, roads, concrete, asphalt, fields and the 2x2 and bigger files keep their layout.
 - The file stays a seamless 4x4 texture and says it is a Wang set only after its pixels ("ZHOWANG1"), so an exe
   that predates this draws it as before. terrain-pack.py --wang <dir> writes them; ZHO_NO_WANG=1 turns it off.
+- The large light and dark patches repeated every 31.5 cells: the engine stretches the ground light map (TSNoiseUrb)
+  and the cloud shadow (TSCloudMed) once over that. mod/hdtex/terrain-macro.py makes ZHOMacroNoise/ZHOMacroCloud: 4x4
+  repeats of EA's texture, each bent differently by a smooth shift that repeats once over the whole texture (the light
+  map also times itself at 3x3, turned). Packed with the HD terrain (HDTerrain4\Art\Textures\); the engine stretches
+  them over 126 cells when they are there (TerrainTex.cpp zhoMacroName). A map's own macro texture is left alone.
+  ZHO_NO_MACRO2=1 turns it off. No measurable fps cost (paused 603 vs 568, running 200 vs 197, within run noise).
 
 ## 2026-12-10 (HD terrain at 256 texels, camera further out)
 - Peter: the terrain may have a much higher resolution and the camera more distance; next to the units the ground
