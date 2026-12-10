@@ -325,7 +325,7 @@ def bake(objs, size, samples=64, scale=1.0, zmin=0.0, zmax=1.0, passes=PASSES,
     sc.cycles.use_denoising = False
     sc.render.bake.margin_type = "EXTEND"
     sc.render.threads_mode = "FIXED"
-    sc.render.threads = max(2, (os.cpu_count() or 4) - 4)   # leave room for the user and other jobs
+    sc.render.threads = os.cpu_count() or 4   # every core; build.ps1 runs Blender at low priority, so the desktop stays smooth
     sc.world = sc.world or bpy.data.worlds.new("W")
     sc.world.use_nodes = True
     bg = sc.world.node_tree.nodes["Background"]

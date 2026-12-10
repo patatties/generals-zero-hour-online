@@ -14,6 +14,8 @@ the nacelles, pale green formation lights, gun soot. Stores: olive Mavericks and
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust=0.0, streak_len=0.35, fade=0.6, light=0.45, mottle=0.6)   # aircraft: no ground dust, short exhaust / oil streaks
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -180,7 +182,7 @@ def paint(maps, geo, variant="new"):
     c = Canvas(maps, geo)
     detail(c)
     w_lo, w_dk = style.camo_weights(c, [0.46], scale=0.24, seed=37, soft=0.010)
-    return style.compose(c, variant, layers=[("a10_light", w_lo), ("a10_dark", w_dk)], extra=extras)
+    return style.compose(c, variant, layers=[("a10_light", w_lo), ("a10_dark", w_dk)], extra=extras, weather=WEATHER)
 
 
 if __name__ == "__main__":

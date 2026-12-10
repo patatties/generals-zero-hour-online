@@ -87,3 +87,50 @@ def load_dxt1(path):
     idx = (blocks[:, 1:2] >> (2 * np.arange(16, dtype=np.uint32))) & 3
     px = np.take_along_axis(pal, idx[..., None].astype(np.int64), 1)
     return px.reshape(h // 4, w // 4, 4, 4, 3).transpose(0, 2, 1, 3, 4).reshape(h, w, 3)
+
+
+
+def encode_dxt5(img):
+    """img: HxWx4 float 0..1 (H, W multiples of 4). Returns bytes: per 4x4 block the interpolated alpha block (8-value
+    mode: the block's max and min, 3-bit indices) and the colour block as DXT1's."""
+    h, w = img.shape[:2]
+    col = np.frombuffer(encode_dxt1(img[..., :3]), "<u4").reshape(-1, 2)
+    a = img[..., 3].reshape(h // 4, 4, w // 4, 4).transpose(0, 2, 1, 3).reshape(-1, 16)
+    a = np.clip(np.rint(a * 255), 0, 255).astype(np.int32)
+    a0, a1 = a.max(1), a.min(1)
+    eq = a0 == a1
+    a0 = np.where(eq & (a0 < 255), a0 + 1, a0)
+    a1 = np.where(eq & (a0 == a1), a1 - 1, a1)
+    k = np.arange(8)
+    w0 = np.array([7, 0, 6, 5, 4, 3, 2, 1]) / 7.0
+    pal = a0[:, None] * w0[None, :] + a1[:, None] * (1 - w0[None, :])            # N x 8
+    idx = np.abs(a[:, :, None] - pal[:, None, :]).argmin(-1).astype(np.uint64)  # N x 16
+    bits = (idx << (3 * np.arange(16, dtype=np.uint64))).sum(1).astype(np.uint64)
+    out = np.zeros((len(a), 16), np.uint8)
+    out[:, 0] = a0
+    out[:, 1] = a1
+    for b in range(6):
+        out[:, 2 + b] = (bits >> np.uint64(8 * b)) & np.uint64(255)
+    out[:, 8:] = col.astype("<u4").view(np.uint8).reshape(-1, 8)
+    return out.tobytes()
+
+
+def save_dxt5(path, img):
+    """img: HxWx4 float 0..1 (RGBA), top row first, power-of-two size (at least 4x4). Writes a DXT5 DDS with all mip
+    levels down to 4x4 (the engine's DDS loader reads only DXT1-5)."""
+    img = np.asarray(img, np.float32)
+    h, w = img.shape[:2]
+    levels = []
+    cur = img
+    while True:
+        levels.append(encode_dxt5(cur))
+        ch, cw = cur.shape[:2]
+        if ch <= 4 or cw <= 4:
+            break
+        cur = cur.reshape(ch // 2, 2, cw // 2, 2, 4).mean((1, 3))
+    hdr = struct.pack("<4s7I44x", b"DDS ", 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000, h, w,
+                      len(levels[0]), 0, len(levels))
+    pf = struct.pack("<2I4s5I", 32, 0x4, b"DXT5", 0, 0, 0, 0, 0)
+    caps = struct.pack("<4I4x", 0x1000 | 0x400000 | 0x8, 0, 0, 0)
+    with open(path, "wb") as f:
+        f.write(hdr + pf + caps + b"".join(levels))

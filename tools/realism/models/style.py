@@ -487,15 +487,18 @@ def damage(c, col, s, variant):
 
 
 def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TARP), visible=None, extra=None,
-            other=None, strap_rgb=OLIVE, ink_rgb=BLACK_INK, inkw_rgb=WHITE, shade_fn=None, dust_rgb=None):
+            other=None, strap_rgb=OLIVE, ink_rgb=BLACK_INK, inkw_rgb=WHITE, weather=None, shade_fn=None, dust_rgb=None):
     """The standard paint of a unit from its canvas (after the unit's detail()). Returns (HxWx3 image, canvas).
 
     layers: [(scheme name or Scheme, weight array or None)], the body paint (camouflage = several weighted layers).
     visible: texels whose values define the tone targets (default: body paint above the ground, not facing down).
     extra(c, col, s) -> col: the unit's own paint classes (stores, nozzle, special parts), before the decals.
     other: overrides for OTHER (paint class -> rgb). The canvas' old 'ink' / 'inkw' / 'strap' layers still work.
-    shade_fn(c) -> s: replaces shade(c) (a faction's own light: china_style.shade); dust_rgb: the dust colour.
-    Both default to the style 2 behaviour, so units that don't pass them paint exactly as before."""
+    weather: a weather.Weather (e.g. weather.STANDARD): the weathering pass (depth, edges, mottle, dirt, streaks)
+             after the decals, in place of this style's light DUST / CHIPS, and weather.damage() for the damaged
+             variants. None (the default) paints exactly as before.
+    shade_fn(c) -> s: replaces shade(c) (a faction's own light: china_style.shade); dust_rgb: the light dust's colour
+    (without weather). Both default to the style 2 behaviour, so units that don't pass them paint exactly as before."""
     cov = c.cov
     s = shade(c) if shade_fn is None else shade_fn(c)
     body = cov & np.isin(c.paint, list(body_paints))
@@ -537,14 +540,17 @@ def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TAR
     da = c.deco_a[..., None]
     col = col * (1 - da) + c.deco_rgb * lightk * da
 
-    # dust towards the ground only (DUST), chips (CHIPS), bold outlines
-    if DUST > 0:
+    # dust towards the ground only (DUST), chips (CHIPS), bold outlines; or the full weathering pass instead
+    if weather is not None:
+        import weather as _weather
+        col = _weather.apply(c, col, variant, weather, s)
+    if DUST > 0 and weather is None:
         dust_col = np.array((0.70, 0.64, 0.52) if dust_rgb is None else dust_rgb, np.float32)
         low = np.clip(1 - c.hz / 0.8, 0, 1) ** 1.6
         d = np.clip(0.55 * DUST * low, 0, 0.5)
         d = np.where(np.isin(c.paint, [GLASS, LIGHT]), d * 0.2, d)
         col = col * (1 - d[..., None]) + dust_col * (0.55 + 0.45 * np.clip(sh, 0, 1)) * d[..., None]
-    if CHIPS > 0:
+    if CHIPS > 0 and weather is None:
         chips = body & (c.edge > 0.35) & (c.speck > 1 - 0.3 * CHIPS)
         col = np.where(chips[..., None], col * 0.5 + np.array((0.16, 0.14, 0.11), np.float32) * 0.5, col)
     rpx = max(1, int(round(OUTLINE_PX * c.cov.shape[0] / 2048)))
@@ -552,7 +558,7 @@ def compose(c, variant="new", layers=(("us_tan", None),), body_paints=(BODY, TAR
     col = np.where(rim[..., None], col * 0.22, col)
 
     if variant in ("damaged", "hulk", "hc_damaged"):
-        col = damage(c, col, sh, variant)
+        col = damage(c, col, sh, variant) if weather is None else _weather.damage(c, col, variant, weather)
     if variant.startswith("hc"):
         col = house_colour(c, col, s)
     col = np.where(cov[..., None], col, SCHEMES["us_tan"].colour(np.full(cov.shape, 0.5, np.float32)))

@@ -214,9 +214,11 @@ def fix(verts, normals, uvs, tris, ndirs=24):
     return P, N, U, faces, rep["open"] > 0, rep
 
 
-# a moving mesh's volume goes through the engine's shared dynamic buffer (4096 vertices / 8192 indices) and is not
-# drawn at all when bigger; keep a margin, since the check samples a finite set of light directions
-SPLIT_INDICES = 6800
+# a volume that does not fit the engine's buffers is not drawn at all: 4096 indices for a mesh that is not turning
+# (static W3DBufferManager slot, shadowcheck.py "volbuf"); keep a small margin, since the check samples a finite set
+# of light directions (no mesh named in an INI Hide/ShowSubObject is near it: the largest, TURRET01 of the M1A2 and
+# M-SHORAD and CARGO01 of the supply truck, need at most 3942 indices)
+SPLIT_INDICES = 3960
 
 
 def worst_volume(P, faces, ndirs=48):
@@ -230,7 +232,7 @@ def worst_volume(P, faces, ndirs=48):
 
 
 def split(P, N, U, faces, limit=SPLIT_INDICES):
-    """Cuts a (fixed) mesh into parts whose shadow volumes fit the engine's dynamic buffer, across its longest axis
+    """Cuts a (fixed) mesh into parts whose shadow volumes fit the engine's buffers, across its longest axis
     at the median, recursively. Returns [(P, N, U, faces)] (one part when it already fits)."""
     wv, wi = worst_volume(P, faces)
     if wi <= limit and wv <= limit // 2 or len(faces) < 64:

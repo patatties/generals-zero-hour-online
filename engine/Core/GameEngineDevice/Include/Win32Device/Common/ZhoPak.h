@@ -35,6 +35,9 @@ namespace ZhoPak
 {
 	void init();                                   ///< mounts ZHO_PAK_OVERLAY and ZHO_PAK; no-op without them
 	Bool isActive();
+	/// HD terrain tiles in use: HDTerrain\Art\Terrain\x.tga aliased over Art\Terrain\x.tga (0 without them, or
+	/// with ZHO_HDTEX=0). The terrain renderer uses 128 texels per cell instead of 64 when this is above 0.
+	Int hdTerrainCount();
 	File *openFile(const Char *filename);          ///< read-only File for a file in the pak, else nullptr
 	Bool doesFileExist(const Char *filename);
 	Bool getFileInfo(const AsciiString &filename, FileInfo *fileInfo);

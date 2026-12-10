@@ -28,60 +28,101 @@
 
 #include "W3DDevice/GameClient/TileData.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
-
+#include "Win32Device/Common/ZhoPak.h"
+#include "WW3D2/dx8wrapper.h"
+#include "Lib/ZhoLog.h"
 
 
 //
-// TileData - no destructor.
+// TileData - create a new texture tile.
 //
-
-//
-// TileData - create a new texture tile .
-//
-TileData::TileData()
+TileData::TileData(Int extent)
 {
-
+	if (extent <= 0) extent = TILE_PIXEL_EXTENT;
+	if (extent > TILE_PIXEL_EXTENT_MAX) extent = TILE_PIXEL_EXTENT_MAX;
+	m_extent = extent;
+	Int total = 0;
+	Int w;
+	m_numLevels = 0;
+	for (w = extent; w >= 1 && m_numLevels < MAX_LEVELS; w /= 2) {
+		total += w*w*TILE_BYTES_PER_PIXEL;
+		m_numLevels++;
+	}
+	m_tileData = new UnsignedByte[total];
+	memset(m_tileData, 0, total);
+	Int offset = 0;
+	Int level;
+	for (level = 0; level < MAX_LEVELS; level++) {
+		if (level < m_numLevels) {
+			w = extent >> level;
+			m_level[level] = m_tileData + offset;
+			offset += w*w*TILE_BYTES_PER_PIXEL;
+		} else {
+			m_level[level] = nullptr;
+		}
+	}
+	m_tileLocationInTexture.x = 0;
+	m_tileLocationInTexture.y = 0;
 }
 
-#define TILE_PIXEL_EXTENT_MIP1 32
-#define TILE_PIXEL_EXTENT_MIP2 16
-#define TILE_PIXEL_EXTENT_MIP3 8
-#define TILE_PIXEL_EXTENT_MIP4 4
-#define TILE_PIXEL_EXTENT_MIP5 2
-#define TILE_PIXEL_EXTENT_MIP6 1
+TileData::~TileData()
+{
+	delete [] m_tileData;
+	m_tileData = nullptr;
+}
 
 Bool TileData::hasRGBDataForWidth(Int width)
 {
-	if (width == TILE_PIXEL_EXTENT) return(true);
-	if (width == TILE_PIXEL_EXTENT_MIP1) return(true);
-	if (width == TILE_PIXEL_EXTENT_MIP2) return(true);
-	if (width == TILE_PIXEL_EXTENT_MIP3) return(true);
-	if (width == TILE_PIXEL_EXTENT_MIP4) return(true);
-	if (width == TILE_PIXEL_EXTENT_MIP5) return(true);
-	if (width == TILE_PIXEL_EXTENT_MIP6) return(true);
+	Int level;
+	for (level = 0; level < m_numLevels; level++) {
+		if (width == (m_extent >> level)) return(true);
+	}
 	return(false);
 }
 
 UnsignedByte * TileData::getRGBDataForWidth(Int width)
 {
+	Int level;
+	for (level = 1; level < m_numLevels; level++) {
+		if (width == (m_extent >> level)) return(m_level[level]);
+	}
 	// default
-	if (width == TILE_PIXEL_EXTENT_MIP1) return(m_tileDataMip32);
-	if (width == TILE_PIXEL_EXTENT_MIP2) return(m_tileDataMip16);
-	if (width == TILE_PIXEL_EXTENT_MIP3) return(m_tileDataMip8);
-	if (width == TILE_PIXEL_EXTENT_MIP4) return(m_tileDataMip4);
-	if (width == TILE_PIXEL_EXTENT_MIP5) return(m_tileDataMip2);
-	if (width == TILE_PIXEL_EXTENT_MIP6) return(m_tileDataMip1);
 	return(m_tileData);
 }
 
 void TileData::updateMips()
 {
-	doMip(m_tileData, TILE_PIXEL_EXTENT, m_tileDataMip32);
-	doMip(m_tileDataMip32, TILE_PIXEL_EXTENT_MIP1, m_tileDataMip16);
-	doMip(m_tileDataMip16, TILE_PIXEL_EXTENT_MIP2, m_tileDataMip8);
-	doMip(m_tileDataMip8, TILE_PIXEL_EXTENT_MIP3, m_tileDataMip4);
-	doMip(m_tileDataMip4, TILE_PIXEL_EXTENT_MIP4, m_tileDataMip2);
-	doMip(m_tileDataMip2, TILE_PIXEL_EXTENT_MIP5, m_tileDataMip1);
+	Int level;
+	for (level = 1; level < m_numLevels; level++) {
+		doMip(m_level[level-1], m_extent >> (level-1), m_level[level]);
+	}
+}
+
+Int TileData::pixelExtent()
+{
+	static Int s_extent = 0;
+	if (s_extent) return s_extent;
+	s_extent = TILE_PIXEL_EXTENT_SD;
+	Int hd = ZhoPak::hdTerrainCount();
+	if (hd > 0) {
+		// the atlas is 32 tiles wide (4096) and up to as high; the device must take that
+		const Int need = 32*TILE_PIXEL_EXTENT_HD;
+		if (DX8Wrapper::Is_Initted() && DX8Wrapper::_Get_D3D_Device8()) {
+			const D3DCAPS8 &caps = DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
+			if ((Int)caps.MaxTextureWidth >= need && (Int)caps.MaxTextureHeight >= need) {
+				s_extent = TILE_PIXEL_EXTENT_HD;
+			} else {
+				ZhoPak::log("HD terrain: not used, the device's largest texture is %ux%u (needs %d)", (unsigned)caps.MaxTextureWidth, (unsigned)caps.MaxTextureHeight, need);
+			}
+		} else {
+			ZhoPak::log("HD terrain: not used, no 3D device");
+		}
+	}
+	if (hd > 0 || s_extent != TILE_PIXEL_EXTENT_SD) {
+		ZhoPak::log("HD terrain: %d texels per tile, terrain atlas %d wide (%d HD tiles in use)", s_extent, 32*s_extent, hd);
+	}
+	ZHO_LOG(ZHO_LOG_NORMAL, ("terrain: %d texels per tile (%d HD terrain files)", s_extent, hd));
+	return s_extent;
 }
 
 
@@ -104,4 +145,3 @@ void TileData::doMip(UnsignedByte *pHiRes, Int hiRow, UnsignedByte *pLoRes)
 	}
 
 }
-

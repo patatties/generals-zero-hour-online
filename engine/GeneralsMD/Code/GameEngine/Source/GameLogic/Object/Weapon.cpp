@@ -48,6 +48,10 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "Common/File.h"
+#include "Common/FileSystem.h"
+#include "Common/ZhoRealUnits.h"
+#include "Lib/ZhoLog.h"
 
 #include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
@@ -1787,6 +1791,71 @@ void WeaponStore::postProcessLoad()
 			wt->postProcessLoad();
 	}
 
+	if (zhoRealUnits())
+		applyRealUnitSounds();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** ZHO Real-units (Common/ZhoRealUnits.h): the realism content pak carries Data\ZHO\RealUnitSounds.txt, written by
+	* tools/realism/build.ps1: lines "WeaponName = AudioEventName" (# comments) that give a weapon another fire sound,
+	* such as the A-10's gun (A10ThunderboltVulcan, which shares EA's SpectreGunshipGattlingWeapon with the AC-130)
+	* its own GAU-8 burst. The events and wav files come in the same pak (Data\INI\SoundEffects\, Data\Audio\Sounds\).
+	* This runs after the INI CRC is taken (postProcessLoadAll), and FiringTracker only hands a fire-and-forget fire
+	* sound to the audio system (weapons with FireSoundLoopTime, whose sound timing the logic follows, are refused),
+	* so the simulation and the CRC are the same with the switch on or off. Off, this is never called (the pak is not
+	* even mounted). */
+void WeaponStore::applyRealUnitSounds()
+{
+	static const char *soundsFile = "Data\\ZHO\\RealUnitSounds.txt";
+	File *file = TheFileSystem->doesFileExist(soundsFile) ? TheFileSystem->openFile(soundsFile, File::READ | File::BINARY) : nullptr;
+	if (file == nullptr)
+		return;
+	const Int size = file->size();
+	char *data = NEW char[size + 1];
+	const Int got = file->read(data, size);
+	file->close();
+	data[got > 0 ? got : 0] = 0;
+
+	Int applied = 0, skipped = 0;
+	char *line = data;
+	while (line && *line)
+	{
+		char *next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		char *eq = strchr(line, '=');
+		while (*line == ' ' || *line == '\t')
+			++line;
+		if (*line == '#' || eq == nullptr)
+		{
+			line = next;
+			continue;
+		}
+		char *end = eq;
+		while (end > line && (end[-1] == ' ' || end[-1] == '\t'))
+			--end;
+		*end = 0;
+		char *sound = eq + 1;
+		while (*sound == ' ' || *sound == '\t')
+			++sound;
+		end = sound + strlen(sound);
+		while (end > sound && (end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t'))
+			--end;
+		*end = 0;
+
+		WeaponTemplate *wt = findWeaponTemplatePrivate(TheNameKeyGenerator->nameToKey(line));
+		if (wt == nullptr || *sound == 0 || wt->m_fireSoundLoopTime != 0)
+		{
+			++skipped;
+			line = next;
+			continue;
+		}
+		wt->m_fireSound.setEventName(sound);
+		++applied;
+		line = next;
+	}
+	delete [] data;
+	ZHO_LOG(ZHO_LOG_NORMAL, ("real units: %d weapon fire sounds from %s (%d skipped)", applied, soundsFile, skipped));
 }
 
 //-------------------------------------------------------------------------------------------------

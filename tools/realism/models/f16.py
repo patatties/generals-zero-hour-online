@@ -1,22 +1,32 @@
-"""F-16C Fighting Falcon (Block 50/52) for the realism mod: replaces the look of the USA Aurora bomber.
+"""F-16C Fighting Falcon (Block 50/52) for the realism mod: replaces the look of the USA Stealth fighter (the
+F-117-like AVStealth). Until the jet swap it stood on the Aurora bomber; the F-35A took that place.
 
-    blender -b --factory-startup --python f16.py -- --orig <dir with avaurora*.w3d> --out <dir>
+    blender -b --factory-startup --python f16.py -- --orig <dir with avstealth*.w3d> --out <dir>
             [--size 2048] [--samples 48]
 
-Writes <out>/Art/W3D/avaurora.w3d, avaurora_d.w3d (REALLYDAMAGED), avaurora_d1.w3d (RUBBLE and the hulk),
-avaurorasw.w3d and avaurorasw_d.w3d (the Superweapon general's Aurora), <out>/Art/Textures/RM_F16*.dds,
-<out>/build-report-f16.txt and previews plus the scene in <out>/preview-f16. The W3D files keep the original
-names and bones (read from --orig at build time and written back unchanged), so the contrails (WINGTIP01/02),
-afterburner sub-objects (BURNERFX03/04), lens flares (ENGINE01/02), damage smoke (SMOKE01/02), the bomb release
-point (WEAPONA01) and the team colour (HOUSECOLOR01) work as before. Visual only: no INI changes.
+Writes <out>/Art/W3D/avstealth.w3d (AmericaJetStealthFighter and the AirF_ / CINE_ / Lazr_ / SupW_ copies),
+avstealth_d.w3d (REALLYDAMAGED), avstealth_d1.w3d (RUBBLE and AmericaJetStealthFighterHulk), the textures
+<out>/Art/Textures/RM_F16*.dds, <out>/build-report-f16.txt and previews plus the scene in <out>/preview-f16.
+AVStealth_D2..D4 are in the archive but no INI or OCL uses them; AVStealth_M is the missile (WeaponObjects.ini): both
+stay EA's. The W3D files keep the original names and bones (read from --orig at build time and written back
+unchanged), so the contrails (WINGTIP01/02), afterburner sub-objects (BURNERFX03/04), lens flares (ENGINE01/02),
+damage smoke (SMOKE01/02), the missile launch points (WEAPONA01/02) and the team colour (HOUSECOLOR01) work as before.
+Visual only: no INI changes.
 
 Built in metres (x forward, origin at the nose tip so the airframe runs to x = -15.0; y left; z up from the
-engine axis) and scaled by S game units per metre onto the Aurora's place:
+engine axis) and scaled by S game units per metre:
     length 15.0 m with the pitot, span 9.96 m over the wingtip AIM-9s, 2.6 m from the axis to the fin tip.
-S = 2.8 makes the jet as long as the Aurora (41 game units; the Aurora is a broader delta, 33 wide against our
-28); the wingtip missiles then sit under the original contrail bones' x, the nose where the Aurora's nose was.
-Load-out (bomber role): four Mk 84 on stations 3, 4, 6, 7, AIM-120 on 2 and 8, AIM-9 on the wingtips, a Sniper
-targeting pod and the HTS pod on the intake cheeks.
+S = 2.8 (the realism scale curve, anchored on this jet): 42 game units long, 27.9 wide, against the F-117's 38.9 x
+24.8. The jet is centred on the F-117 (nose at x = 21.0, nozzle at -21.0); the contrail bones (x = -13, y = +-11) then
+sit just behind the wing's trailing edge, 1 m inboard of the tips. The engine axis is at z = 3.0, so the intake's
+lip is about at the original's lowest point (z = 0).
+Load-out (the Stealth fighter fires missiles from WEAPONA01/02, under the wing roots at x = 2.3, y = +-4): four
+AGM-65 Mavericks on LAU-117 rails on stations 3, 4, 6, 7 (the inner pair next to the launch bones), AIM-120 on 2 and
+8, AIM-9 on the wingtips, a 300 gal centre-line tank, the Sniper targeting pod and the HTS pod on the intake cheeks.
+The style ("style 2", models/style.py, as the F-22, F-35 and A-10): a little chunkier than real (thicker wings and
+tail), USAF two-tone grey with soft blotches, bold panel lines, big decals (our emblem, tail code, a red / white
+checked fin flash, NO STEP, rescue arrow), team colour on the outer wing panels, fin cap, stabiliser tips and a
+spine panel.
 """
 import argparse, json, math, os, sys
 
@@ -41,18 +51,18 @@ ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
 S = 2.8             # game units per metre
-X_NOSE = 22.45      # game x of the pitot tip (the Aurora's nose is at 22.0)
-Z_AXIS = 1.0        # game z of the engine axis (the Aurora's engines are at 0.84)
+X_NOSE = 21.0       # game x of the pitot tip (centred on the F-117: its nose is at 19.4, its tail at -19.4)
+Z_AXIS = 3.0        # game z of the engine axis (the intake lip near the F-117's lowest point, z = 0)
 M = Matrix.Translation((X_NOSE, 0.0, Z_AXIS)) @ Matrix.Scale(S, 4)
-NAMES = ("AVAURORA", "AVAURORA_D", "AVAURORA_D1", "AVAURORASW", "AVAURORASW_D")
+NAMES = ("AVSTEALTH", "AVSTEALTH_D", "AVSTEALTH_D1")
 orig = {n: w3d.W3D(os.path.join(args.orig, f"{n.lower()}.w3d")) for n in NAMES}
 
 # face groups (variants drop some of them)
 G_WING_L, G_WING_R, G_STAB_L, G_STAB_R, G_FIN, G_VENTRAL, G_CANOPY = 1, 2, 3, 4, 5, 6, 7
 G_AIM9_L, G_AIM9_R, G_AIM120_L, G_AIM120_R = 10, 11, 12, 13
-G_MK84_3, G_MK84_7, G_MK84_4, G_MK84_6, G_SNIPER, G_HTS = 14, 15, 16, 17, 19, 20
+G_AGM_3, G_AGM_7, G_AGM_4, G_AGM_6, G_TANK, G_SNIPER, G_HTS = 14, 15, 16, 17, 18, 19, 20
 G_PYLON_L, G_PYLON_R = 31, 32
-G_HC_TIP_L, G_HC_TIP_R, G_HC_FIN, G_HC_STAB_L, G_HC_STAB_R = 40, 41, 42, 43, 44
+G_HC_TIP_L, G_HC_TIP_R, G_HC_FIN, G_HC_STAB_L, G_HC_STAB_R, G_HC_SPINE = 40, 41, 42, 43, 44, 45
 STORES = {}         # group -> (nose station, length, kind): the paint needs them
 
 
@@ -132,7 +142,33 @@ WING_TE = 11.22
 
 def wing_bottom(y):
     c = WING_TE - wing_le(y)
-    return 0.05 - 0.5 * min(0.16, 0.04 * c)
+    return 0.05 - 0.5 * min(0.19, 0.05 * c)
+
+
+def closed_loft(b, rings, paint=PAINT_BODY, start=None, end=None):
+    """b.loft with both ends capped (a closed shell, so the stencil shadow has no open edge), the end faces in their
+    own paint (None = the loft's): an intake mouth or a nozzle exit closed by a dark face."""
+    vr = b.loft(rings, paint, cap_start=True, cap_end=True)
+    for ring, p in ((vr[0], start), (vr[-1], end)):
+        if p is None:
+            continue
+        ids = {v for v in ring if v.is_valid}
+        for f in {f for v in ids for f in v.link_faces}:
+            if all(v in ids for v in f.verts):
+                f[b.paint] = float(p)
+    return vr
+
+
+def nozzle(b, profile_out, profile_in, z=0.0, seg=24, paint=PAINT_METAL, phase=0.0):
+    """Closed nozzle shell: the outside (station, radius) front to back, then the inside back to front, joined into
+    one closed ring of faces (no open edge); a dark disc closes the inside at its front."""
+    def ring(s, r):
+        return [(st(s), r * math.cos(phase + 2 * math.pi * i / seg), z + r * math.sin(phase + 2 * math.pi * i / seg))
+                for i in range(seg)]
+    rings = [ring(s, r) for s, r in profile_out] + [ring(s, r) for s, r in profile_in]
+    b.loft(rings + [rings[0]], paint, cap_start=False, cap_end=False)
+    s0, r0 = profile_in[-1]
+    b.cyl((st(s0 - 0.04), 0, z), (st(s0 + 0.02), 0, z), r0 + 0.005, seg=seg, paint=PAINT_BLACK, phase=phase)
 
 
 # ============================================================================================ airframe
@@ -177,9 +213,8 @@ def fuselage(b):
     rings = [iring(4.75, 0.44, -0.48, -1.27, 0.30), iring(4.45, 0.52, -0.40, -1.36, 0.30),
              iring(5.5, 0.55, -0.40, -1.37), iring(7.0, 0.58, -0.42, -1.30), iring(8.5, 0.60, -0.44, -1.13),
              iring(10.0, 0.62, -0.48, -0.82), iring(11.0, 0.58, -0.50, -0.64)]
-    b.loft(rings, cap_start=False, cap_end=True)
-    b.loft([iring(4.95, 0.43, -0.49, -1.26, 0.30), iring(4.80, 0.44, -0.48, -1.27, 0.30)], PAINT_BLACK,
-           cap_start=True, cap_end=False)
+    closed_loft(b, rings, start=PAINT_BLACK)               # the mouth: a dark face (closed, for the shadow)
+    closed_loft(b, [iring(4.95, 0.43, -0.49, -1.26, 0.30), iring(4.80, 0.44, -0.48, -1.27, 0.30)], PAINT_BLACK)
     # splitter plate / diverter between intake and fuselage
     b.box((st(5.1), 0, -0.44), (1.2, 0.50, 0.05), PAINT_METAL)
     # dorsal fairing behind the canopy
@@ -193,9 +228,7 @@ def fuselage(b):
                    (st(14.55), NOZZLE_Z + 0.10), (st(12.2), 0.20), (st(11.6), 0.08)],
                   *sorted((s_ * 0.62, s_ * 1.02)))
     # nozzle: convergent-divergent petals and the dark inside
-    b.cyl((st(14.15), 0, NOZZLE_Z), (st(14.45), 0, NOZZLE_Z), 0.61, 0.60, seg=24, paint=PAINT_METAL, caps=(False, False))
-    b.cyl((st(14.45), 0, NOZZLE_Z), (st(15.0), 0, NOZZLE_Z), 0.60, 0.53, seg=24, paint=PAINT_METAL, caps=(False, False))
-    b.cyl((st(14.95), 0, NOZZLE_Z), (st(14.6), 0, NOZZLE_Z), 0.50, 0.42, seg=24, paint=PAINT_BLACK, caps=(False, True))
+    nozzle(b, [(14.15, 0.61), (14.45, 0.60), (15.0, 0.53)], [(15.0, 0.505), (14.6, 0.42)], z=NOZZLE_Z)
     # drag chute housing at the fin root, fin base fairing, antennas
     b.cyl((st(13.2), 0, 0.62), (st(14.75), 0, 0.62), 0.17, 0.15, seg=10)
     b.box((st(14.0), 0, 0.50), (1.4, 0.30, 0.16))
@@ -226,7 +259,7 @@ def wings(b):
         secs = []
         for y in (1.20, 2.4, 3.6, 4.0):
             c = WING_TE - wing_le(y)
-            secs.append((wing_le(y), c, min(0.16, 0.04 * c), (0, s_ * y, 0.05), (0, 0, 1)))
+            secs.append((wing_le(y), c, min(0.19, 0.05 * c), (0, s_ * y, 0.05), (0, 0, 1)))
         surface(b, secs)
     b.group = 0
 
@@ -238,7 +271,7 @@ def wingtips_hc(b):
         secs = []
         for y in (4.0, 4.72):
             c = WING_TE - wing_le(y)
-            secs.append((wing_le(y), c, 0.04 * c, (0, s_ * y, 0.05), (0, 0, 1)))
+            secs.append((wing_le(y), c, 0.05 * c, (0, s_ * y, 0.05), (0, 0, 1)))
         surface(b, secs)
     b.group = G_HC_FIN
     surface(b, [fin_sec(2.15), fin_sec(2.62)])
@@ -246,6 +279,21 @@ def wingtips_hc(b):
     for s_, g in ((1, G_HC_STAB_L), (-1, G_HC_STAB_R)):
         b.group = g
         surface(b, [stab_sec(s_, 2.25), stab_sec(s_, 2.79)])
+    # spine panel: the top of the dorsal fairing behind the canopy, 1.5 cm proud (a closed shell)
+    b.group = G_HC_SPINE
+    rings = []
+    for s0, w, zt, zs in ((6.55, 0.335, 1.03, 0.56), (7.0, 0.34, 0.93, 0.56), (7.45, 0.35, 0.845, 0.56),
+                          (7.9, 0.36, 0.76, 0.56)):
+        arc = []
+        for i in range(9):
+            a = math.pi / 2 + (i / 8.0 - 0.5) * 1.6
+            y, z = w * math.cos(a), zs + (zt - zs) * math.sin(a)
+            ny, nz = math.cos(a) / w, math.sin(a) / (zt - zs)
+            k = 0.015 / math.hypot(ny, nz)
+            arc.append((st(s0), y + ny * k, z + nz * k))
+        inner = [(x, y * 0.97, z - 0.025) for x, y, z in arc[::-1]]
+        rings.append(arc + inner)
+    b.loft(rings)
     b.group = 0
 
 
@@ -256,7 +304,7 @@ def fin_le(z):
 def fin_sec(z):
     t = (z - 0.5) / 2.12
     chord = 3.7 + (1.25 - 3.7) * t
-    return (fin_le(z), chord, 0.22 + (0.07 - 0.22) * t, (0, 0, z), (0, 1, 0))
+    return (fin_le(z), chord, 0.25 + (0.09 - 0.25) * t, (0, 0, z), (0, 1, 0))
 
 
 def stab_sec(s_, y):
@@ -264,7 +312,7 @@ def stab_sec(s_, y):
     le = 12.45 + (y - 0.95) * 0.839
     chord = 2.35 + (0.85 - 2.35) * t
     z = NOZZLE_Z - (y - 0.95) * math.tan(math.radians(10))
-    return (le, chord, 0.04 * chord, (0, s_ * y, z), (0, 0, 1))
+    return (le, chord, 0.05 * chord, (0, s_ * y, z), (0, 0, 1))
 
 
 def tail(b):
@@ -285,8 +333,6 @@ def tail(b):
 
 
 # ============================================================================================ stores
-MK84 = [(0.0, 0.03), (0.12, 0.10), (0.35, 0.17), (0.7, 0.215), (1.0, 0.23), (2.2, 0.23), (2.55, 0.20),
-        (2.95, 0.13), (3.05, 0.0)]
 AIM9 = [(0.0, 0.0), (0.06, 0.045), (0.14, 0.064), (2.80, 0.064), (2.87, 0.04)]
 AIM120 = [(0.0, 0.0), (0.12, 0.06), (0.32, 0.089), (3.60, 0.089), (3.65, 0.06)]
 SNIPER = [(0.0, 0.0), (0.10, 0.10), (0.30, 0.152), (2.30, 0.152), (2.39, 0.10)]
@@ -299,26 +345,32 @@ def pylon(b, s0, s1, y, z0, z1):
     b.prism_y([(st(s1), z1), (st(s1 - 0.15), z0), (st(s0 + 0.25), z0), (st(s0), z1 + 0.06), (st(s0 + 0.1), z1)][::-1], ya, yb)
 
 
-def mk84(b, g, y, z, nose_s):
+AGM65 = [(0.0, 0.0), (0.05, 0.10), (0.16, 0.150), (0.30, 0.153), (2.40, 0.153), (2.49, 0.11)]
+TANK = [(0.0, 0.02), (0.25, 0.14), (0.7, 0.26), (1.3, 0.30), (3.0, 0.30), (3.7, 0.24), (4.3, 0.10), (4.45, 0.02)]
+
+
+def agm65(b, g, y, z, nose_s):
+    """AGM-65 Maverick: blunt glass seeker dome, long-chord wings, small tail fins; LAU-117 rail on top."""
     b.group = g
-    STORES[g] = (nose_s, 3.28, "mk84")
-    revolve(b, nose_s, y, z, MK84, seg=16)
-    fins_x(b, nose_s + 2.45, nose_s + 2.95, nose_s + 3.28, y, z, 0.12, 0.27, t=0.02)
-    b.cyl((st(nose_s + 2.95), y, z), (st(nose_s + 3.28), y, z), 0.12, 0.13, seg=10)   # conical fin can
-    b.cyl((st(nose_s - 0.06), y, z), (st(nose_s + 0.02), y, z), 0.012, seg=5, paint=PAINT_METAL)   # fuze
+    STORES[g] = (nose_s, 2.49, "agm65")
+    revolve(b, nose_s, y, z, AGM65, seg=12)
+    b.cyl((st(nose_s - 0.004), y, z), (st(nose_s + 0.10), y, z), 0.02, 0.13, seg=10, paint=PAINT_GLASS, caps=(True, True))
+    fins_x(b, nose_s + 1.05, nose_s + 1.75, nose_s + 1.95, y, z, 0.153, 0.20, t=0.016)
+    fins_x(b, nose_s + 2.20, nose_s + 2.32, nose_s + 2.47, y, z, 0.153, 0.10, t=0.014)
+    b.box((st(nose_s + 1.25), y, z + 0.20), (1.9, 0.10, 0.08))          # LAU-117 launcher rail
 
 
 def missile(b, g, profile, kind, y, z, nose_s, length, fins, canards):
     b.group = g
     STORES[g] = (nose_s, length, kind)
     revolve(b, nose_s, y, z, profile, seg=12)
-    b.cyl((st(nose_s - 0.001), y, z), (st(nose_s + 0.07), y, z), 0.002, 0.045, seg=8, paint=PAINT_GLASS, caps=(True, False))
+    b.cyl((st(nose_s - 0.001), y, z), (st(nose_s + 0.07), y, z), 0.002, 0.045, seg=8, paint=PAINT_GLASS, caps=(True, True))
     r = profile[2][1]
     fins_x(b, nose_s + length - fins[0], nose_s + length - fins[1], nose_s + length - 0.02, y, z, r, fins[2])
     fins_x(b, nose_s + canards[0], nose_s + canards[1], nose_s + canards[2], y, z, r, canards[3])
 
 
-def stores(b, sw=False):
+def stores(b):
     for s_ in (1, -1):
         L = s_ > 0
         # wingtip AIM-9 on its launcher rail (the rail is part of the wing)
@@ -332,19 +384,23 @@ def stores(b, sw=False):
         pylon(b, 9.45, 10.95, s_ * y, wing_bottom(y) + 0.02, -0.14)
         missile(b, G_AIM120_L if L else G_AIM120_R, AIM120, "aim120", s_ * y, -0.25, 8.65, 3.65, (0.42, 0.20, 0.16),
                 (1.20, 1.38, 1.55, 0.13))
-        # stations 3/7 and 4/6: Mk 84 on pylons
-        for y, g, nose in ((2.85, G_MK84_3 if L else G_MK84_7, 8.35), (1.95, G_MK84_4 if L else G_MK84_6, 7.95)):
+        # stations 3/7 and 4/6: AGM-65 on pylons with their LAU-117 rails (the inner pair next to WEAPONA01/02)
+        for y, g, nose in ((2.85, G_AGM_3 if L else G_AGM_7, 8.25), (1.95, G_AGM_4 if L else G_AGM_6, 7.45)):
             b.group = G_PYLON_L if L else G_PYLON_R
-            pylon(b, nose + 0.55, nose + 2.75, s_ * y, wing_bottom(y) + 0.02, -0.33)
-            b.box((st(nose + 1.0), s_ * y, -0.34), (0.08, 0.30, 0.04), PAINT_METAL)   # sway braces
-            b.box((st(nose + 2.2), s_ * y, -0.34), (0.08, 0.30, 0.04), PAINT_METAL)
-            mk84(b, g, s_ * y, -0.57, nose)
+            pylon(b, nose + 0.45, nose + 2.25, s_ * y, wing_bottom(y) + 0.02, -0.18)
+            agm65(b, g, s_ * y, -0.44, nose)
+    # centre-line 300 gal tank under the intake, on its pylon
+    b.group = G_TANK
+    STORES[G_TANK] = (6.6, 4.45, "tank")
+    b.prism_y([(st(7.7), -1.25), (st(7.9), -1.05), (st(9.9), -0.92), (st(10.2), -1.25)][::-1], -0.05, 0.05)
+    revolve(b, 6.6, 0.0, -1.52, TANK, seg=14)
+    fins_x(b, 6.6 + 3.7, 6.6 + 4.0, 6.6 + 4.3, 0.0, -1.52, 0.18, 0.12, t=0.012)
     # intake cheek pods: Sniper (left, +y) and HTS (right)
     b.group = G_SNIPER
     STORES[G_SNIPER] = (4.9, 2.39, "sniper")
     b.box((st(6.0), 0.58, -0.98), (1.0, 0.10, 0.12))
     revolve(b, 4.9, 0.70, -1.10, SNIPER, seg=12)
-    b.cyl((st(4.88), 0.70, -1.10), (st(5.05), 0.70, -1.10), 0.004, 0.07, seg=8, paint=PAINT_GLASS, caps=(True, False))
+    b.cyl((st(4.88), 0.70, -1.10), (st(5.05), 0.70, -1.10), 0.004, 0.07, seg=8, paint=PAINT_GLASS, caps=(True, True))
     b.group = G_HTS
     STORES[G_HTS] = (5.6, 1.42, "hts")
     b.box((st(6.3), -0.58, -0.98), (0.8, 0.10, 0.10))
@@ -392,11 +448,15 @@ def main():
 
     rmlib.atlas_unwrap(body)
     maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=-4.0, zmax=9.0)
-    geo = dict(S=S, pivot=[X_NOSE, 0.0, Z_AXIS], G=-2.4, stores={str(k): v for k, v in STORES.items()},
+    geo = dict(S=S, pivot=[X_NOSE, 0.0, Z_AXIS], G=-4.2, stores={str(k): v for k, v in STORES.items()},
                wing_te=WING_TE, nozzle_z=NOZZLE_Z)
+    # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engine
+    eng = [-13.8, 0.0, NOZZLE_Z]
+    geo["hits"] = dict(damaged=[G_STAB_R, G_AGM_3, G_AIM120_R, eng + [2.2]],
+                       hulk=[G_WING_R, G_CANOPY, G_HC_FIN, G_STAB_R, eng + [3.0]])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     variants = {"RM_F16": "new", "RM_F16_D": "damaged", "RM_F16_D1": "hulk", "RM_F16HC": "hc",
-                "RM_F16HC_D": "hc_damaged", "RM_F16SW": "sw", "RM_F16SW_D": "sw_damaged"}
+                "RM_F16HC_D": "hc_damaged"}
     for name, var in variants.items():
         img = f16_paint.paint(maps, geo, var)[0]
         dds.save_dxt1(os.path.join(out_tex, name + ".dds"), img)
@@ -416,30 +476,28 @@ def main():
         return objs
 
     def parts(objs, tex, hc_tex, burners=True, hc_bone=True):
-        p = [dict(object=objs[n], name=n, bone="MESH01", kind="body", texture=tex + ".tga")
-             for n in ("FUSELAGE", "WINGS", "STORES")]
+        p = [dict(object=objs[n], name=n, bone="CHASSIS", kind="body", texture=tex + ".tga")
+             for n in ("FUSELAGE", "WINGS", "STORES") if len(objs[n].data.polygons)]
         if hc_bone:
             p.append(dict(object=objs["HOUSECOLOR01"], name="HOUSECOLOR01", bone="HOUSECOLOR01", kind="housecolor",
                           texture=hc_tex + ".tga"))
         else:   # the hulk has no HOUSECOLOR01 bone: the tips stay, burnt, on the body
-            p.append(dict(object=objs["HOUSECOLOR01"], name="TIPS", bone="MESH01", kind="body", texture=tex + ".tga"))
+            p.append(dict(object=objs["HOUSECOLOR01"], name="TIPS", bone="CHASSIS", kind="body", texture=tex + ".tga"))
         if burners:
             for f in flames:
                 p.append(dict(object=f, name=f.name, bone=f.name, kind="fx", texture="EXTnkMzl01.tga"))
         return p
 
-    # damaged (REALLYDAMAGED): scorched, the right stabiliser and its tip gone, two stores already lost
-    dmg = {G_STAB_R, G_HC_STAB_R, G_AIM9_L, G_MK84_3, G_AIM120_R}
-    # hulk (RUBBLE, AmericaJetAuroraHulk): the left wing broken off (the original also loses its left wing and the
-    # WINGTIP01 bone), canopy gone, every store gone
-    hulk = {G_WING_L, G_HC_TIP_L, G_PYLON_L, G_CANOPY, G_AIM9_L, G_AIM9_R, G_AIM120_L, G_AIM120_R,
-            G_MK84_3, G_MK84_4, G_MK84_6, G_MK84_7, G_SNIPER, G_HTS}
+    # damaged (REALLYDAMAGED): scorched, the right stabiliser and its tip gone, three stores already fired or lost
+    dmg = {G_STAB_R, G_HC_STAB_R, G_AIM9_L, G_AGM_3, G_AIM120_R}
+    # hulk (RUBBLE, AmericaJetStealthFighterHulk): the right wing broken off (the original hulk also loses its right
+    # wing and the contrail bones), canopy gone, every store gone
+    hulk = {G_WING_R, G_HC_TIP_R, G_PYLON_R, G_CANOPY, G_AIM9_L, G_AIM9_R, G_AIM120_L, G_AIM120_R,
+            G_AGM_3, G_AGM_4, G_AGM_6, G_AGM_7, G_TANK, G_SNIPER, G_HTS}
     report = []
-    jobs = [("avaurora", "AVAURORA", variant("n", set()), "RM_F16", "RM_F16HC", True, True),
-            ("avaurora_d", "AVAURORA_D", variant("d", dmg), "RM_F16_D", "RM_F16HC_D", True, True),
-            ("avaurora_d1", "AVAURORA_D1", variant("h", hulk), "RM_F16_D1", None, False, False),
-            ("avaurorasw", "AVAURORASW", variant("sw", set()), "RM_F16SW", "RM_F16HC", True, True),
-            ("avaurorasw_d", "AVAURORASW_D", variant("swd", dmg), "RM_F16SW_D", "RM_F16HC_D", True, True)]
+    jobs = [("avstealth", "AVSTEALTH", variant("n", set()), "RM_F16", "RM_F16HC", True, True),
+            ("avstealth_d", "AVSTEALTH_D", variant("d", dmg), "RM_F16_D", "RM_F16HC_D", True, True),
+            ("avstealth_d1", "AVSTEALTH_D1", variant("h", hulk), "RM_F16_D1", None, False, False)]
     for fname, model, objs, tex, hc_tex, burners, hc_bone in jobs:
         n = rmlib.export_w3d(os.path.join(out_w3d, fname + ".w3d"), model, orig[model].pivots,
                              parts(objs, tex, hc_tex, burners, hc_bone))
@@ -447,7 +505,7 @@ def main():
     for name, tris, body_tris in report:
         print(f"{name}: {tris} triangles ({body_tris} without the afterburner flames)")
     with open(os.path.join(args.out, "build-report-f16.txt"), "w") as f:
-        f.write(f"F-16C for the Aurora: {S} game units per metre\n")
+        f.write(f"F-16C for the Stealth fighter: {S} game units per metre\n")
         for name, tris, body_tris in report:
             f.write(f"{name} {tris} (airframe {body_tris})\n")
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_prev, "f16.blend"))

@@ -350,8 +350,10 @@ public:  // modify height value
 		if ((ndx>=0) && (ndx<m_dataSize) && m_data) m_data[ndx]=height;
 	};
 public: // Read tile utilities. jba [7/9/2003]
-	static Bool readTiles(InputStream *pStrm, TileData **tiles, Int numRows);
-	static Int countTiles(InputStream *pStrm, Bool *halfTile=nullptr);
+	/// srcExtent: texels per tile in the file, dstExtent: in the tiles made (0: TILE_PIXEL_EXTENT). dstExtent = 2x srcExtent
+	/// upscales the image (EA's tile where the HD terrain set has none).
+	static Bool readTiles(InputStream *pStrm, TileData **tiles, Int numRows, Int srcExtent=0, Int dstExtent=0);
+	static Int countTiles(InputStream *pStrm, Bool *halfTile=nullptr, Int srcExtent=0);
 
 protected:
 	void setCliffState(Int xIndex, Int yIndex, Bool state);

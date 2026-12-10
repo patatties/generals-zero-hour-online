@@ -92,20 +92,37 @@ function Get-SizeByName([string]$n, [int]$shake) {
     return 'S'
 }
 
+# Spikes (the WiC fragments with their smoke ribbon) only where a building or vehicle (aircraft included) blows up,
+# never on a weapon hit: shells, missiles, bombs, artillery, mines, demo charges and suicide bombers keep their
+# flash, fireball, dust and smoke, but get no spikes. Infantry deaths are skipped above already.
+$weaponHit = '(?i)^(WeaponFX_|Demo_WeaponFX_|CINE_WeaponFX_|GC_Chem_WeaponFX_|AirF_FX_AuroraBomb|ScudStorm|Demo_ScudStorm)|' +
+    '^FX_(BombExplosion|CarpetBomb|CINE_CarpetBomb|AuroraBomb|AnthraxBomb|AnthraxGammaBomb|MOAB|DaisyCutter|BunkerBuster|' +
+    'CraterBomb|A10Thunderbolt|BoobyTrap|ArtilleryBarrage|StrategyCenterBarrage|SpectreHowitzer|FireBaseHowitzer|' +
+    'GenericMissileDeath|TerroristExplode)'
+# ... except the biggest single bombs and the superweapons: they do throw spikes, the Huge ones (more, longer,
+# thicker than a building's). Carpet bombs, artillery, nuke cannon shells, plain aircraft bombs and missiles do not.
+$hugeBomb = '(?i)^(ScudStormMissileDetonation|Demo_ScudStormMissileDetonation|FX_MOABFinalExplosion|FX_DaisyCutterFinalExplosion|' +
+    'FX_AnthraxBomb|FX_AnthraxGammaBomb)$'
+# the nuclear missiles keep their own look (skipped above) and only get the Huge spikes
+$nukeSpikesOnly = '(?i)^(FX_Nuke|SupW_FX_Nuke|FX_NukeGLA|FX_BaikonurNuke)$'
 $rows = foreach ($n in $lists.Keys) {
+    if ($n -match $nukeSpikesOnly) {
+        [pscustomobject]@{ Name = $n; Size = 'N'; Kind = 'normal'; Shake = $lists[$n]; Spikes = $true; Huge = $true }; continue
+    }
     if ($n -notmatch $isExplosion -or $n -match $skip) { continue }
-    [pscustomobject]@{ Name = $n; Size = (Get-Size $n $lists[$n]); Kind = (Get-Kind $n); Shake = $lists[$n] }
+    $size = Get-Size $n $lists[$n]
+    if ($n -match $hugeBomb) { $size = 'XL' }
+    [pscustomobject]@{ Name = $n; Size = $size; Kind = (Get-Kind $n); Shake = $lists[$n]
+        Spikes = ($n -notmatch $weaponHit -or $n -match $hugeBomb); Huge = ($size -eq 'XL') }
 }
 if ($List) { $rows | Format-Table -AutoSize | Out-String -Width 200; "$(@($rows).Count) explosions"; return }
 
 # ---- our layers per size and kind: "<particle system> <z offset> [ground]" per line, HIGH and ULTRA
 $layers = @{
-    'S:normal:HIGH'  = 'ZHO_SmallFlash 3', 'ZHO_SmallSparks 2', 'ZHO_SmallDustKick 0 ground', 'ZHO_SpikeSmall 2'
-    'S:normal:ULTRA' = 'ZHO_SpikeSmall 2'
+    'S:normal:HIGH'  = 'ZHO_SmallFlash 3', 'ZHO_SmallSparks 2', 'ZHO_SmallDustKick 0 ground'
     'S:fire:HIGH'    = 'ZHO_SmallFlash 3', 'ZHO_SmallSparks 2', 'ZHO_FireSplashSmall 2'
     'S:fire:ULTRA'   = 'ZHO_SmallDustKick 0 ground', 'ZHO_SmokeOilySmall 4'
     'S:toxic:HIGH'   = 'ZHO_ToxFlashSmall 3', 'ZHO_SmallDustKick 0 ground', 'ZHO_ToxHazeSmall 3'
-    'S:toxic:ULTRA'  = 'ZHO_SpikeSmall 2'
 
     'M:normal:HIGH'  = 'ZHO_VehFlash 6', 'ZHO_VehFireball 5', 'ZHO_VehShockRing 0 ground', 'ZHO_VehDustRing 0 ground', 'ZHO_VehEmbers 4', 'ZHO_VehDebris 4', 'light 90 600', 'ZHO_SpikeVeh 4', 'ZHO_SmokeCloudVeh 8'
     'M:normal:ULTRA' = 'ZHO_VehSmokeColumn 6'
@@ -128,6 +145,8 @@ foreach ($k in 'normal', 'fire', 'toxic', 'anthrax') {
     $layers["XL:${k}:HIGH"] = $layers["L:${k}:HIGH"] + ($layers["L:${k}:HIGH"] | Where-Object { $_ -match '^ZHO_(Spike|SmokeCloud|ToxHaze)' } | ForEach-Object { $q = $_ -split " "; $q[1] = [string]([int]$q[1] + 20); $q -join " " })
     $layers["XL:${k}:ULTRA"] = $layers["L:${k}:ULTRA"]
 }
+# N: a nuclear missile, two sets of Huge spikes high up in the mushroom's base
+$layers['N:normal:HIGH'] = 'ZHO_SpikeStruct 20', 'ZHO_SpikeStruct 45'
 
 # ---- extra sound layers on top of EA's own bang (events in Data\INI\SoundEffects\ZHO_Explosions.ini):
 # a low boom that rolls on for seconds, falling debris, and on big blasts an echo off the landscape.
@@ -172,6 +191,18 @@ foreach ($r in $rows) {
         [void]$sb.AppendLine("FXListExtend $($r.Name) $q")
         foreach ($l in $set) {
             $p = $l -split ' '
+            if ($p[0] -match '^ZHO_Spike') {
+                if (-not $r.Spikes) { continue }
+                # every spike layer is a mix of three kinds (gen-trails.ps1): fast, thin and long / the normal one /
+                # slow, thick and short, each with its own random count, so no two explosions throw the same fan
+                # XL (huge bombs, superweapons, the biggest buildings): the Huge spikes of the same colour
+                $sys = if ($r.Huge) { ($p[0] -replace '(Veh|Struct)$', '') + 'Huge' } else { $p[0] }
+                foreach ($v in 'Fast', '', 'Heavy') {
+                    [void]$sb.AppendLine('  ParticleSystem'); [void]$sb.AppendLine("    Name = $sys$v")
+                    [void]$sb.AppendLine("    Offset = X:0.0 Y:0.0 Z:$($p[1])"); [void]$sb.AppendLine('  End')
+                }
+                continue
+            }
             if ($p[0] -eq 'light') {
                 [void]$sb.AppendLine('  LightPulse'); [void]$sb.AppendLine('    Color = R:255 G:170 B:90')
                 [void]$sb.AppendLine("    Radius = $($p[1])"); [void]$sb.AppendLine('    IncreaseTime = 0'); [void]$sb.AppendLine("    DecreaseTime = $($p[2])"); [void]$sb.AppendLine('  End')

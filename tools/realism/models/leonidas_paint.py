@@ -16,6 +16,8 @@ import math
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust_rgb=(0.58, 0.48, 0.34), grime_rgb=(0.22, 0.17, 0.11))   # desert earth
 from style import Canvas, _aa, _nearest, _periodic, _vnoise, _erode
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -221,7 +223,7 @@ def paint(maps, geo, variant="new"):
     body = c.cov & np.isin(c.paint, [BODY, TARP]) & (c.obj != OBJ_RIMS)
     visible = body & (c.nz > -0.3) & (c.hz > 0.25)
     return style.compose(c, variant, layers=[("us_tan", None)], visible=visible,
-                         extra=lambda c_, col, s: _aperture(c_, col, s, variant))
+                         extra=lambda c_, col, s: _aperture(c_, col, s, variant), weather=WEATHER)
 
 
 def tyre_texture(size=256, damaged=False):

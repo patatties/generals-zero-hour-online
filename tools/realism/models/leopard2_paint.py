@@ -1,8 +1,9 @@
 """Paints the Leopard 2A6 atlas in the painted-light style of Zero Hour's USA vehicles (pure numpy, no Blender).
 
 Same method as abrams_paint.py (whose canvas, line, bolt and noise helpers it uses): a sun bake on bevelled normals,
-AO and short-range AO, tone-matched onto the originals' value range; painted panel lines with a lit edge, bolt rows,
-grime runs, dust towards the ground, chipped edges. The colour is the Bundeswehr's NATO three-tone camouflage:
+AO and short-range AO, tone-matched onto the originals' value range; painted panel lines with a lit edge, bolt rows;
+then the shared weathering pass (weather.py: AO depth, edge highlights and chips, grime, streaks, dust, damage).
+The colour is the Bundeswehr's NATO three-tone camouflage:
 Bronzegruen (RAL 6031), Lederbraun (RAL 8027) and Teerschwarz (RAL 9021) in large soft-edged blotches. The pattern
 is 3D noise in model space (domain-warped value noise), so it runs on across parts, seams and atlas islands. Each
 tone is a ramp from shadow to the painted highlight, lightened and greyed so the tank sits in Zero Hour's palette
@@ -17,6 +18,7 @@ import math
 import numpy as np
 
 import abrams_paint as ap
+import weather
 from abrams_paint import Canvas, _aa, _nearest, _periodic, _vnoise, _erode, _tone_match
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -33,6 +35,8 @@ RAMP_BROWN = np.array([(0.048, 0.038, 0.028), (0.132, 0.098, 0.068), (0.275, 0.2
 RAMP_BLACK = np.array([(0.034, 0.034, 0.033), (0.080, 0.080, 0.077), (0.160, 0.160, 0.152), (0.255, 0.255, 0.241),
                        (0.370, 0.370, 0.350), (0.525, 0.525, 0.496), (0.660, 0.660, 0.625)], np.float32)
 FRAC_BROWN, FRAC_BLACK = 0.36, 0.16     # of the painted surface; the rest is green
+# the weathering standard (weather.py): light European dust on the green, the camouflage stays readable
+WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11), fade=0.5)
 
 
 def _ramp(v, table):
@@ -268,34 +272,13 @@ def paint(maps, geo, variant="new"):
     ink = (c.ink * wear)[..., None]
     col = col * (1 - 0.90 * ink) + np.array((0.04, 0.04, 0.04), np.float32) * 0.90 * ink
 
-    # dust: towards the ground and on the running gear, settled in the corners of top faces
-    dust_col = np.array((0.62, 0.57, 0.46), np.float32)
-    low = np.clip(1 - c.hz / 1.0, 0, 1) ** 1.6 * (0.45 + 0.55 * c.nb)
-    settled = np.clip(c.nz, 0, 1) * np.clip(0.85 - c.aos, 0, 1) * 1.2 * c.nm
-    d = np.clip(0.50 * low + settled, 0, 0.60)
-    d = np.where(c.paint == GLASS, d * 0.2, d)
-    d = np.where(c.paint == LIGHT, d * 0.4, d)
-    col = col * (1 - d[..., None]) + dust_col * (0.55 + 0.45 * np.clip(s, 0, 1)) * d[..., None]
-    grime = np.clip(0.75 - c.aos, 0, 1) * (0.4 + 0.8 * c.nm)
-    col *= (1 - np.clip(grime, 0, 0.40))[..., None]
-    chips = cov & np.isin(c.paint, [BODY, TARP]) & (c.edge > 0.35) & (c.speck > 0.72)
-    col = np.where(chips[..., None], col * 0.40 + np.array((0.15, 0.14, 0.12), np.float32) * 0.60, col)
+    # weathering (weather.py): depth, edges, chips, grime, streaks, dust; then the outlines and the damage
+    col = weather.apply(c, col, variant, WEATHER)
     rim = cov & ~_erode(cov, 3) & (c.edge > 0.25)
     col = np.where(rim[..., None], col * 0.32, col)
 
     if variant in ("damaged", "hulk", "hc_damaged"):
-        frac = {"damaged": 0.45, "hc_damaged": 0.45, "hulk": 0.70}[variant]
-        f = (c.nm * 0.45 + c.nb * 0.25 + _vnoise(c.x, c.y, c.z, 0.9, 4, seed=5) * 0.30
-             + np.clip(0.8 - c.ao, 0, 1) * 0.06 + 0.04 * np.clip(1 - c.hz / 1.2, 0, 1))
-        t = np.percentile(f[cov], 100 * (1 - frac))
-        sc = np.clip((f - t) / 0.10 + 0.5, 0, 1)
-        soot = np.array((0.06, 0.055, 0.05), np.float32)
-        rust = np.array((0.38, 0.20, 0.08), np.float32)
-        band = np.clip(1 - np.abs(sc - 0.5) * 2.2, 0, 1) * 0.7
-        col = col * (1 - band[..., None]) + rust * (0.6 + 0.5 * np.clip(s, 0, 1)) * band[..., None]
-        col = col * (1 - 0.80 * sc[..., None]) + soot * 0.80 * sc[..., None] * (0.6 + 0.8 * np.clip(s, 0, 1))
-        col += (0.08 * np.clip(c.nz, 0, 1) * sc * (c.speck > 0.6))[..., None]
-        col *= {"damaged": 0.92, "hc_damaged": 0.92, "hulk": 0.80}[variant]
+        col = weather.damage(c, col, variant, WEATHER)
     if hc:
         gr = (col @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
         gr = 0.18 + 0.86 * gr ** 0.85

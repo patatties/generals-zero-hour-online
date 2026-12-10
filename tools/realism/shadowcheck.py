@@ -1,6 +1,11 @@
 """Shadow-volume check for W3D unit models: does each mesh make a clean stencil shadow in Zero Hour?
 
-  python shadowcheck.py [--quiet] [--dirs 48] <file.w3d|dir> [...]     exit code 1 when a file fails
+  python shadowcheck.py [--quiet] [--dirs 48] [--ini INIZH.big] <file.w3d|dir> [...]     exit code 1 when a file fails
+
+--ini: skip a file when every object (and CreateDebris) in EA's INI that draws it has a Shadow type without
+SHADOW_VOLUME (infantry: SHADOW_DECAL), because the engine then never builds a volume for it (W3DShadowManager::
+addShadow). A file nothing in the INI draws, or that one volume user draws, is checked as usual. build.ps1 passes it
+for infantry only: EA's flag-raise props in AIRngr_F_SKN (BIGPOLE, FLAG) are themselves open / non-manifold.
 
 Zero Hour draws unit shadows (INI Shadow = SHADOW_VOLUME) with stencil shadow volumes built per mesh at run time
 (engine: W3DVolumetricShadow.cpp). This script repeats exactly what that code does with each mesh and reports the
@@ -32,8 +37,13 @@ What breaks it, and how it looks in game:
             so every direction counts) is not a closed loop: in-degree != out-degree at a vertex. This is the direct
             cause of a streak.
   silbuf    silhouette indices exceed the engine's buffer (5 x welded vertex count): memory overrun.
-  dynbuf    a moving mesh (rotor, turret, anything on a rotating aircraft) is drawn through a shared dynamic buffer
-            of 4096 vertices / 8192 indices; a volume bigger than that is not drawn at all (missing blocks).
+  volbuf    the volume does not fit the engine's buffers, so it is not drawn at all (missing blocks: the AH-64E's
+            and CH-47F's hulls cast no shadow, only their rotors). A mesh that is not turning (a hovering helicopter,
+            a parked tank) keeps its volume in a static slot of W3DBufferManager: at most MAX_VB_SIZES x MIN_SLOT_SIZE
+            = 128 x 32 = 4096 vertices and MAX_IB_SIZES x MIN_SLOT_SIZE = 4096 indices (W3DBufferManager.h; getSlot()
+            returns no slot for a bigger one and constructVolumeVB() then draws nothing). A turning mesh goes through
+            the shared dynamic buffer (SHADOW_VERTEX_SIZE 4096 / SHADOW_INDEX_SIZE 8192, W3DVolumetricShadow.cpp).
+            So the limit for every mesh is 4096 vertices and 4096 indices (6 indices per silhouette edge).
   verts     more than 16384 vertices in one mesh: no shadow for the whole model.
 
 A mesh passes when it is a closed, consistently wound 2-manifold after the engine's weld, with no degenerate
@@ -46,7 +56,9 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from w3d import chunks, cstr  # noqa: E402
 
-DYN_VERTS, DYN_INDICES, MAX_VERTS, MAX_MESHES = 4096, 8192, 16384, 160
+# static slot (W3DBufferManager: 128 sizes x 32) and dynamic buffer (W3DVolumetricShadow.cpp: 4096 / 8192):
+# the smaller of the two counts, since a mesh can be drawn either way
+VOL_VERTS, VOL_INDICES, MAX_VERTS, MAX_MESHES = 4096, 4096, 16384, 160
 F32 = struct.Struct("<f")
 
 
@@ -290,7 +302,7 @@ def directions(n):
     return out
 
 
-def check_mesh(m, ndirs=48):
+def check_mesh(m, ndirs=48, limits=None):
     """Problems of one casting mesh: dict(kind -> count/detail)."""
     verts = [tuple(_f(c) for c in v) for v in m["verts"]]
     sm = ShadowMesh(verts, m["tris"])
@@ -341,15 +353,95 @@ def check_mesh(m, ndirs=48):
         prob["unbal"] = worst_unbal
     if worst_sil >= 5 * sm.nweld:
         prob["silbuf"] = f"{worst_sil}/{5 * sm.nweld}"
-    if worst_v > DYN_VERTS or worst_i > DYN_INDICES:
-        prob["dynbuf"] = f"{worst_v}v/{worst_i}i"
+    lv, li = limits or (VOL_VERTS, VOL_INDICES)
+    if worst_v > lv or worst_i > li:
+        prob["volbuf"] = f"{worst_v}v/{worst_i}i"
     return prob, dict(tris=len(m["tris"]), weld=sm.nweld, cuts=openn - holes, holes=holes, sil=worst_sil // 2, vol=(worst_v, worst_i))
 
 
-def check_file(path, ndirs=48, quiet=False):
+def ini_shadows(big):
+    """{model (lower case): {shadow types of everything that draws it}} from EA's INI in INIZH.big.
+
+    The engine builds stencil volumes only for SHADOW_VOLUME (W3DShadowManager::addShadow; the type is the Object's
+    Shadow = field, ThingTemplate::getShadowType, for every model its W3DModelDraw modules draw, or a CreateDebris
+    nugget's Shadow = for its ModelNames). Object/ObjectReskin/ChildObject inherit what they do not set."""
+    import re
+    import bigtool
+    objs, ocl = {}, []
+    with open(big, "rb") as f:
+        for name, off, size in bigtool.read_index(big):
+            low = name.lower()
+            if not (low.startswith("data\\ini\\object\\") or low == "data\\ini\\objectcreationlist.ini"):
+                continue
+            f.seek(off)
+            cur = None
+            for raw in f.read(size).decode("latin-1").splitlines():
+                s = re.split(r";|//", raw, 1)[0].strip()
+                if not s:
+                    continue
+                if low.startswith("data\\ini\\object\\"):
+                    m = re.match(r"^(Object|ObjectReskin|ChildObject)\s+(\S+)(?:\s+(\S+))?", s)
+                    if m and not raw[:1].isspace():
+                        cur = objs.setdefault(m.group(2), dict(models=set(), shadow=None, base=None))
+                        if m.group(1) != "Object":
+                            cur["base"] = m.group(3)
+                        continue
+                    if cur is None:
+                        continue
+                    mm = re.match(r"Model\s*=\s*(\S+)", s, re.I)
+                    if mm:
+                        cur["models"].add(mm.group(1).lower())
+                    mm = re.match(r"Shadow\s*=\s*(.*)", s, re.I)
+                    if mm:
+                        cur["shadow"] = mm.group(1).strip().upper() or "NONE"
+                else:
+                    if re.match(r"Create\w+\b", s):
+                        cur = dict(models=set(), shadow="SHADOW_NONE")
+                        ocl.append(cur)
+                    elif cur is not None:
+                        mm = re.match(r"ModelNames\s*=\s*(.*)", s, re.I)
+                        if mm:
+                            cur["models"] |= {x.lower() for x in mm.group(1).split()}
+                        mm = re.match(r"Shadow\s*=\s*(.*)", s, re.I)
+                        if mm:
+                            cur["shadow"] = mm.group(1).strip().upper()
+    out = {}
+    for t, o in objs.items():
+        models, shadow, base, seen = set(o["models"]), o["shadow"], o["base"], set()
+        while base and base in objs and base not in seen:     # inherited from the template it reskins / copies
+            seen.add(base)
+            models |= objs[base]["models"]
+            shadow = shadow or objs[base]["shadow"]
+            base = objs[base]["base"]
+        for m in models:
+            out.setdefault(m, set()).add(shadow or "SHADOW_NONE")    # ThingTemplate default: SHADOW_NONE
+    for o in ocl:
+        for m in o["models"]:
+            out.setdefault(m, set()).add(o["shadow"])
+    return out
+
+
+def volume_free(path, shadows):
+    """Why the engine never builds a shadow volume for this file (every user's Shadow type lacks SHADOW_VOLUME), or
+    None: checked as usual (a volume user, or no user found in the INI)."""
+    types = shadows.get(os.path.splitext(os.path.basename(path))[0].lower())
+    if not types or any("SHADOW_VOLUME" in t.split() for t in types):
+        return None
+    return "/".join(sorted(types))
+
+
+def check_file(path, ndirs=48, quiet=False, shadows=None):
+    why = volume_free(path, shadows) if shadows else None
+    if why:
+        print(f"skip {path}: no shadow volume (INI Shadow = {why} on every object that draws it)")
+        return True
     meshes = read_meshes(path)
     bad = 0
     lines = []
+    # a plain mesh file (no hierarchy, no HLOD: some of EA's debris) is one mesh and cannot be cut; debris tumbles,
+    # so its volume goes through the dynamic buffer (4096 v / 8192 i) and only a debris piece at rest needs the
+    # static slot (4096 i): over that it is reported (note), not failed
+    plain = not any(cid == 0x0700 for cid, _a, _b, _s in chunks(open(path, "rb").read()))
     if len(meshes) > MAX_MESHES:
         lines.append(f"  {len(meshes)} meshes > {MAX_MESHES}")
         bad += 1
@@ -358,15 +450,16 @@ def check_file(path, ndirs=48, quiet=False):
             if not quiet:
                 lines.append(f"  -    {m['name']:<28} no shadow ({m['why']})")
             continue
-        prob, info = check_mesh(m, ndirs)
+        prob, info = check_mesh(m, ndirs, (VOL_VERTS, 8192) if plain else None)
+        note = "  note: no shadow once at rest (static slot 4096 i)" if plain and info["vol"][1] > VOL_INDICES else ""
         tag = "FAIL" if prob else "ok"
         bad += bool(prob)
-        if prob or not quiet:
+        if prob or note or not quiet:
             p = " ".join(f"{k}={v}" for k, v in prob.items())
             lines.append(f"  {tag:<4} {m['name']:<28} tris {info['tris']:5d} weld {info['weld']:5d} "
                          f"sil<={info['sil']:4d} vol<={info['vol'][0]}v/{info['vol'][1]}i"
                          + (" 2-sided" if m["attr"] & 0x2000 else "")
-                         + (f"{' hidden' if m['hidden'] else ''}  {p}" if p or m["hidden"] else ""))
+                         + (f"{' hidden' if m['hidden'] else ''}  {p}" if p or m["hidden"] else "") + note)
     print(f"{'FAIL' if bad else 'ok  '} {path}")
     for l in lines:
         print(l)
@@ -374,11 +467,13 @@ def check_file(path, ndirs=48, quiet=False):
 
 
 def main(argv):
-    ndirs, quiet, files = 48, False, []
+    ndirs, quiet, files, shadows = 48, False, [], None
     it = iter(argv)
     for a in it:
         if a == "--dirs":
             ndirs = int(next(it))
+        elif a == "--ini":
+            shadows = ini_shadows(next(it))
         elif a == "--quiet":
             quiet = True
         elif os.path.isdir(a):
@@ -387,7 +482,7 @@ def main(argv):
             files.append(a)
     ok = True
     for f in files:
-        ok &= check_file(f, ndirs, quiet)
+        ok &= check_file(f, ndirs, quiet, shadows)
     return 0 if ok else 1
 
 

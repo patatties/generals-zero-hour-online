@@ -18,15 +18,17 @@ import math
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust=0.0, streak_len=0.35, fade=0.6, light=0.45, mottle=0.6)   # aircraft: no ground dust, short exhaust / oil streaks
 from style import Canvas, _nearest
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 OBJ_FUSE, OBJ_WINGS, OBJ_HC = range(3)
 
 # ------------------------------------------------------------------------------------------- placement, planform
-S = 2.5             # game units per metre
-X_NOSE = 19.6       # game x of the nose tip (the F-117's nose is at 19.4)
-Z_AXIS = 2.0        # game z of the engine axis: the belly (z = -0.78 m) on the original's lowest point
+S = 2.75            # game units per metre (the realism scale curve for D = 15.7 m)
+X_NOSE = 22.0       # game x of the nose tip (the Aurora's nose is at 22.0)
+Z_AXIS = 0.9        # game z of the engine axis (the Aurora's engines are at 0.84)
 NOZZLE_S = 15.45    # station of the nozzle exit
 
 WING_Z, WING_ROOT, WING_HC, WING_TIP = -0.05, 1.30, 4.60, 5.35
@@ -64,7 +66,10 @@ def fin_chord(h):
 
 # face groups (f35.py builds with them; variants drop some)
 G = dict(WING_L=1, WING_R=2, STAB_L=3, STAB_R=4, FIN_L=5, FIN_R=6, CANOPY=7, GUN=8,
-         HC_TIP_L=10, HC_TIP_R=11, HC_STAB_L=12, HC_STAB_R=13, HC_FIN_L=14, HC_FIN_R=15, HC_SPINE=16)
+         HC_TIP_L=10, HC_TIP_R=11, HC_STAB_L=12, HC_STAB_R=13, HC_FIN_L=14, HC_FIN_R=15, HC_SPINE=16,
+         DOOR_L=20, DOOR_R=21, BOMB_BL=22, BOMB_BR=23, BOMB_3=24, BOMB_9=25, AIM9_L=26, AIM9_R=27, PYLON_L=28,
+         PYLON_R=29)
+OBJ_STORES = 3
 
 # schemes: the dark body grey and the lighter RAM grey (cool, a touch of blue)
 _air_q = (np.array([0.36, 0.58, 0.76, 0.85, 0.90]), np.array([0.22, 0.38, 0.56, 0.70, 0.80]))
@@ -91,7 +96,7 @@ def saw_rect(s, ay, s0, s1, y0, y1, period=0.18, amp=0.06):
 
 
 # ------------------------------------------------------------------------------------------- detail
-def detail(c: Canvas):
+def detail(c: Canvas, sw=False):
     s, y, z = -c.x, c.y, c.z
     ay, sy = np.abs(y), np.where(c.y >= 0, 1.0, -1.0)
     body = c.cov & (c.paint == BODY)
@@ -131,7 +136,13 @@ def detail(c: Canvas):
         return out
     bel = fuse & under
     ram = np.maximum(ram, door(6.5, 10.6, 0.20, 1.02, bel))                     # weapon bays
-    c.seam(ay - 0.61, bel & (s > 6.6) & (s < 10.5) & (np.abs(ay - 0.61) < 0.03), w=0.010, k=0.7, hi=0.0)
+    if c.geo.get("bays_open"):
+        # the bays stand open (the bomber's look): a dark interior with a few ribs, the doors hang down (geometry)
+        bay = bel & (s > 6.56) & (s < 10.54) & (ay > 0.24) & (ay < 0.98)
+        c.fill(bay, "dark", 0.88)
+        c.seam(_nearest(s, [7.3, 8.1, 8.9, 9.7]), bay, w=0.012, k=0.95, hi=0.25)
+    else:
+        c.seam(ay - 0.61, bel & (s > 6.6) & (s < 10.5) & (np.abs(ay - 0.61) < 0.03), w=0.010, k=0.7, hi=0.0)
     ram = np.maximum(ram, door(2.9, 4.5, 0.0, 0.24, bel, period=0.16, amp=0.05))  # nose gear
     ram = np.maximum(ram, door(8.4, 10.2, 1.08, 1.56, bel))                     # main gear
     tp = fuse & top
@@ -192,6 +203,21 @@ def detail(c: Canvas):
     # intake warning: a red band inside the lip's rim, black stencil "DANGER" above the emblem is too small: skip
     style.stripe(c, fuse & side & (ay > 1.45) & (np.abs(s - (4.22 + 0.55 * f) - 0.42) < 0.035) & (z > -0.5)
                  & (z < 0.38), style.RED)
+    # bomber marks: a row of bomb silhouettes (mission tally) under the cockpit, a yellow band under the team-colour
+    # fin tops; the Superweapon general's jet (Alpha Aurora): the band in yellow / black checks and a yellow spine
+    # chevron instead of the light grey one
+    fb = is_fin & (np.abs(c.nz) < 0.8) & (h > 1.28) & (h < 1.42)
+    if sw:
+        chk = (np.floor(s / 0.15) + np.floor(h / 0.07)) % 2 == 0
+        style.stripe(c, fb & chk, style.YELLOW)
+        style.stripe(c, fb & ~chk, style.BLACK_INK)
+        style.chevron(c, -y, -s + 8.2, 0.70, fuse & top & (s > 7.5) & (s < 9.0) & (ay < 0.7), colour=style.YELLOW)
+    else:
+        style.stripe(c, fb, style.YELLOW)
+    for k in range(5):
+        u0 = 4.35 + 0.17 * k
+        bomb = side & (np.hypot((s - u0) / 0.065, (z - 0.30) / 0.032) < 1) & (s > 4.0) & (s < 5.4)
+        style.stripe(c, bomb, INK_LIGHT)
 
 
 # ------------------------------------------------------------------------------------------- compose
@@ -213,15 +239,50 @@ def extras(c, col, s):
     ncol = np.where(ring[..., None], ncol * 0.55, ncol)
     heat = np.clip((st_ - 15.1) / 0.35, 0, 1)[..., None]
     ncol = ncol * (1 - 0.45 * heat) + np.array((0.25, 0.20, 0.22), np.float32) * 0.45 * heat
-    return np.where(noz[..., None], ncol, col)
+    col = np.where(noz[..., None], ncol, col)
+    return stores(c, col, sh)
+
+
+def stores(c, col, sh):
+    """The bombs and missiles (geo["stores"]: group -> (nose station, length, kind)): GBU-31 JDAMs olive drab with
+    the yellow (live) nose band and a grey tail kit; on the Superweapon general's jet (c.sw) the bay and inner
+    bombs are thermobaric: sand with two broad yellow bands and a red nose; AIM-9X light grey with their bands."""
+    lit = lambda rgb: np.array(rgb, np.float32) * (0.30 + 0.95 * sh)
+    st_ = -c.x
+    for g, (nose, length, kind) in (c.geo.get("stores") or {}).items():
+        m = c.cov & (c.obj == OBJ_STORES) & (c.group == int(g)) & (c.paint == BODY)
+        if not m.any():
+            continue
+        u = (st_ - nose) / length
+        if kind == "gbu31":
+            thermo = getattr(c, "sw", False)
+            if thermo:
+                sc = lit((0.62, 0.55, 0.38))
+                band = (np.abs(u - 0.30) < 0.06) | (np.abs(u - 0.52) < 0.06)
+                sc = np.where(band[..., None], lit(style.YELLOW), sc)
+                sc = np.where((u < 0.07)[..., None], lit(style.RED), sc)
+            else:
+                sc = lit((0.30, 0.31, 0.22))
+                sc = np.where((np.abs(u - 0.12) < 0.025)[..., None], lit(style.YELLOW), sc)
+            sc = np.where((u > 0.74)[..., None], lit((0.42, 0.43, 0.44)), sc)      # JDAM tail kit
+        else:   # aim9x
+            sc = lit((0.84, 0.84, 0.82))
+            sc = np.where(((np.abs(u - 0.16) < 0.015) | (np.abs(u - 0.21) < 0.015))[..., None], lit(style.YELLOW), sc)
+            sc = np.where((np.abs(u - 0.42) < 0.015)[..., None], lit((0.48, 0.32, 0.16)), sc)
+        col = np.where(m[..., None], sc, col)
+    return col
 
 
 def paint(maps, geo, variant="new"):
-    """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (grey: the engine multiplies the team colour in)."""
+    """variant: 'new', 'damaged', 'hulk', 'sw', 'sw_damaged' (the Superweapon general's Alpha Aurora), or 'hc' /
+    'hc_damaged' (grey: the engine multiplies the team colour in)."""
+    sw = variant.startswith("sw")
+    base = {"sw": "new", "sw_damaged": "damaged"}.get(variant, variant)
     c = Canvas(maps, geo)
-    detail(c)
+    c.sw = sw
+    detail(c, sw)
     w1 = c.ram
-    return style.compose(c, variant, layers=[("f35_dark", 1 - w1), ("f35_ram", w1)], extra=extras)
+    return style.compose(c, base, layers=[("f35_dark", 1 - w1), ("f35_ram", w1)], extra=extras, weather=WEATHER)
 
 
 if __name__ == "__main__":

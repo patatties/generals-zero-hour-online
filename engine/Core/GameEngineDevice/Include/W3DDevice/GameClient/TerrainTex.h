@@ -35,7 +35,9 @@
 #include "Common/AsciiString.h"
 
 class WorldHeightMap;
-#define TILE_OFFSET 8
+#include "W3DDevice/GameClient/TileData.h"
+/// space between tile classes in the terrain atlas, half of it a copied border on each side (8 for 64 texel tiles)
+#define TILE_OFFSET (TILE_PIXEL_EXTENT/8)
 /** ***********************************************************************
 **                             TerrainTextureClass
 ***************************************************************************/

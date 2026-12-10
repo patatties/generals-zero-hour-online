@@ -6,9 +6,17 @@ style of World in Conflict burning fragments that shoot out in a flat fan of str
 braking hard, and burn out while still flying (they never fall back down), each leaving one continuous ribbon of dark
 smoke that stays as a straight line for 4-5 seconds and slowly widens (`gen-trails.ps1`, see below), and a thick cloud of
 smoke that hangs over the wreck for 10-15 seconds and slowly blows away with one steady wind (all smoke on the map
-drifts the same way). Small impacts (shells, rockets) get a few short dark spikes at High; Ultra adds smoke
-columns, more impact spikes and more embers. EA's own effects stay as
-they are; ours are added on top.
+drifts the same way). Ultra adds smoke columns and more embers. EA's own effects stay as they are; ours are added
+on top.
+
+Spikes only come where a vehicle (aircraft included) or a building blows up, and from the biggest single bombs and
+superweapons: SCUD Storm, MOAB, fuel air bomb (Daisy Cutter), anthrax bomb, and the nuclear missiles (which keep
+their own look and only get the spikes). Weapon hits (shells, missiles, rockets, artillery, carpet bombs, nuke
+cannon shells, plain aircraft bombs, mines, demo charges) keep their flash, fireball, dust and smoke but get no
+spikes. No two explosions throw the same fan: each spike layer mixes three kinds with their own random counts:
+fast spikes with a thin ribbon that fly far and flat, normal ones, and slow heavy chunks with a thick, short ribbon,
+each with its own random speed, angle and lifetime. Buildings throw more and bigger spikes than vehicles; the huge
+bombs and the biggest buildings (XL) throw the Huge set, more and longer and thicker still.
 
 `gen-fxlist.ps1` sorts every explosion by size (S impact, M vehicle/aircraft, L building, XL huge bombs) and kind
 (normal; fire: napalm/inferno/molotov with burning fragments and black oily smoke; toxic: green flash, green trails
@@ -106,8 +114,8 @@ W3DParticleSys.cpp does two things:
 It only changes what is drawn, never the particles, so it cannot desync. The per-point jitter on the ribbons
 (VelOrtho) is kept very low so they stay straight lines.
 
-Rocket impacts: the missile's own ribbon is light grey, but what it hits gets dark smoke spikes at High and Ultra
-(`ZHO_SpikeSmall`, `ZHO_SpikeTrailDirt`). These are separate systems, so an impact never takes the rocket's colour.
+Rocket impacts: the missile's own ribbon is light grey; its impact has no spikes. A vehicle or building it destroys
+throws dark ones.
 
 Test aid: a `ps:<ParticleSystem>` entry in `ZHO_FX_DEMO` flies that system across the view like a missile
 (e.g. `ps:MissileExhaust`: at High/Ultra the engine swaps in our `ZHO_HIGH_`/`ZHO_ULTRA_` version), and

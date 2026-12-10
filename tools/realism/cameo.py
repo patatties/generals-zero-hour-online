@@ -14,7 +14,7 @@ new unit put in the place of the old one:
   3. The new model is posed the same way and framed so that its box has the same centre and size (Fit: area by
      default, or height / width) as the original's: same angle, same place, same scale in the frame.
   4. The old unit is cut out of EA's picture (its silhouette, grown by Pad pixels) and the hole filled from the
-     picture around it (pull-push fill); the new unit (with its ground shadow for a vehicle) goes on top, its
+     picture around it (exemplar inpainting, camfill.py); the new unit (with its ground shadow for a vehicle) goes on top, its
      brightness, contrast and saturation pulled towards those of EA's unit (Grade), sharpened like EA's paintings.
   5. More units in EA's picture (an A-10 formation, the second Comanche) are Copies: each its own camera keys.
   6. The build button: EA's button is (nearly always) the same painting, zoomed and cropped differently. cameo.py
@@ -45,14 +45,23 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
             (or width) over the frame's; above 1 crops it
   x, y      match: the centre of the ORIGINAL unit's box in EA's portrait; v1: where the middle of the unit's picture
             goes. Frame fractions from the centre (+x right, +y up)
+  turn      match: degrees the new unit is turned by on top of Yaw, when its model faces another way than EA's
+            (the Pion's gun fires over the rear: Turn = 180 points it where EA's Nuke Cannon points)
   copies    match: more units in EA's picture, a list of {yaw, pitch, bank, climb, x, y, fill} (missing keys: the
             unit's), drawn behind the main one
   buttonView  match: 'x,y,s' EA's button in the portrait's frame: its centre and its size (1 = the same framing);
             default: found automatically
-  grade     match: 0..1, how far the new unit's brightness, contrast and saturation go towards EA's unit (default 0.6)
+  grade     match: 0..1, how far the new unit's brightness and contrast go towards EA's unit (default 0.5; its own
+            hues stay, saturation is only raised)
+  fitSolid  match: frame both units by their solid meshes, not their alpha-blended ones (rotor blur discs)
+  sunEnergy match: the sun's strength (default 6.5; the sky light is 0.45)
   grain     match: 0..1, the background's grain (sand, gravel) put back into the filled hole (default 0: smooth fill;
             use it with a big Erase, where a smooth patch shows)
-  pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 3)
+  pad       match: pixels (at 240 x 192) the old unit's cut-out grows (default 6, and camfill takes 2 more)
+  sky       match: frame height (portrait fractions from the centre, +y up) above which EA's picture is a plain sky:
+            the hole there is rebuilt from a smooth fit of the sky around it (no smear), e.g. Sky = 0.1
+  texture   match: 0..1, how much of the fill's detail is copied from patches of EA's picture nearby (default 0.35;
+            0 where those patches are a fence or a pattern that must not repeat: grain only)
   erase     match: more of EA's picture to cut out and fill: 'x0,y0,x1,y1[;...]' rectangles in the portrait's frame
             fractions (+y up), for parts of the old unit its model does not cover (a raised gun, a painted shadow)
   buttonFill  v1: the same for the build button, which is smaller and wants the unit bigger (default fill * 1.08)
@@ -62,6 +71,10 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
   hide      comma list of mesh names not drawn (sub-objects the INI shows only with an upgrade, e.g. TURRETUP01). As
             in the game (W3DModelDraw::doHideShowBoneSubObjs), hiding a mesh also hides the meshes on its bone's
             descendant bones, but not other meshes on the same bone. Hides the original model's too
+  anim      skinned infantry only: '<ANIM>:<frame|mid>' (an animation file of the unit's skeleton, in --orig) that
+            poses the original and the new model alike (default: the skeleton's bind pose). A skin (a model whose
+            HLOD names an external skeleton, <X>_SKL.w3d in --orig) is read with w3dskin.py instead of the importer;
+            its ZHC* textures mix the team colour in by their alpha, as the engine does
   extra     list of more models drawn with the unit at the same origin, e.g. ["nvloutpost_b"] (a second W3DModelDraw
             of the same object: the Listening outpost's radar mast); they count for the framing too
 Output: <out dir>\\Art\\Textures\\<texture>.tga (512 x 256: portrait 240 x 192 at 0,0, button 120 x 96 at 256,0; the INI
@@ -81,8 +94,9 @@ samples = int(opts.get("samples", "64"))
 only = opts.get("only")
 orig_dir = opts.get("orig")
 ea_dir = opts.get("ea")
-fit_all = opts.get("fit", "0") in ("1", "only")
-fit_only = opts.get("fit") == "only"      # the fit and its outline pictures only, no renders
+fit_all = opts.get("fit", "0") in ("1", "only", "keys")
+fit_only = opts.get("fit") in ("only", "keys")    # the fit and its outline pictures only, no renders
+fit_none = opts.get("fit") == "keys"              # no search: the outline of the keys as given (and the points, for tools)
 bigs = [b for b in opts.get("bigs", "").split(";") if b]    # EA's texture archives, for the original model's colours
 jobs = json.load(open(jobs_path, encoding="utf-8-sig"))
 
@@ -90,6 +104,7 @@ sys.path.insert(0, addon_dir)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import io_mesh_w3d  # noqa: E402
 import bigtool  # noqa: E402
+import camfill  # noqa: E402
 io_mesh_w3d.register()
 
 RW, RH = 480, 384          # render size: 4x the game's portrait (120 x 96), 2x the texture's
@@ -114,7 +129,7 @@ def setup_scene():
     sc.cycles.samples = samples
     sc.cycles.use_denoising = True
     sc.render.threads_mode = "FIXED"
-    sc.render.threads = max(2, (os.cpu_count() or 4) - 4)
+    sc.render.threads = os.cpu_count() or 4   # every core, at low priority
     sc.render.resolution_x, sc.render.resolution_y = RW, RH
     sc.render.film_transparent = False
     sc.view_settings.view_transform = "Standard"
@@ -144,6 +159,7 @@ def hidden_meshes(objs, hide):
 
 
 BIG_INDEX = None
+BLENDED = set()     # object names whose W3D shader blends (dest blend not zero): rotor blur discs, glows
 OBJ_IMAGES = {}     # object name -> the texture image of each material slot (as imported)
 
 
@@ -168,6 +184,76 @@ def ea_textures(w3d_path, dst):
                 break
 
 
+SKIN_ANIM = None    # the job's Anim key ('<ANIM>:<frame|mid>'), for skinned infantry
+
+
+def skin_model(path):
+    """(meshes, hlod) when the file is a skin on an external skeleton (EA's infantry), else None (the importer)."""
+    import w3dskin
+    try:
+        ms, h = w3dskin.read_meshes(path)
+    except Exception:
+        return None
+    if not h or not any(m["inf"] for m in ms):
+        return None
+    return ms, h
+
+
+def _orig_file(name):
+    for d in (orig_dir, w3d_dir):
+        if d and os.path.isdir(d):
+            for f in os.listdir(d):
+                if f.lower() == name.lower() + ".w3d":
+                    return os.path.join(d, f)
+    raise FileNotFoundError(f"cameo: {name}.w3d not in {orig_dir}")
+
+
+def build_skin(skin, tex_dir_):
+    """Blender meshes of a skin, posed by SKIN_ANIM on its skeleton (as the game draws it). Meshes of bones the
+    animation hides (EA sinks a prop's bone far underground) are left out. Each gets a material with its texture
+    (from tex_dir_) for import_model's material pass, and the 'rm_skin' mark."""
+    import w3dskin
+    ms, h = skin
+    hier, piv = w3dskin.read_skeleton(_orig_file(h["hier"]))
+    anim, frame_ = None, 0
+    if SKIN_ANIM:
+        name, _, fr = SKIN_ANIM.partition(":")
+        anim = w3dskin.read_anim(_orig_file(name))
+        frame_ = anim["frames"] // 2 if fr == "mid" else int(fr or 0)
+    posed = w3dskin.pose(piv, anim, frame_) if anim else w3dskin.pose(piv)
+    sub_bone = {n.split(".", 1)[-1].upper(): b for b, n in h["subs"]}
+    for m in ms:
+        inf = m["inf"] or [sub_bone.get(m["name"].upper(), 0)] * len(m["verts"])
+        vs, ns = w3dskin.to_model(m["verts"], m.get("normals"), inf, posed)
+        tris = [t for t in m["tris"] if min(vs[i][2] for i in t) > -60.0]
+        if not tris:
+            continue
+        me = bpy.data.meshes.new(m["name"])
+        me.from_pydata(vs, [], [tuple(t) for t in tris])
+        if m["uv"]:
+            uvl = me.uv_layers.new(name="UVMap")
+            for poly in me.polygons:
+                for li in poly.loop_indices:
+                    uvl.data[li].uv = m["uv"][me.loops[li].vertex_index]
+        for poly in me.polygons:
+            poly.use_smooth = True
+        if ns:
+            me.normals_split_custom_set_from_vertices([tuple(n) for n in ns])
+        tex = (m.get("tex") or [None])[0]
+        if tex:
+            mat = bpy.data.materials.new("s_" + m["name"])
+            mat.use_nodes = True
+            tn = mat.node_tree.nodes.new("ShaderNodeTexImage")
+            for f in os.listdir(tex_dir_):
+                if os.path.splitext(f)[0].lower() == os.path.splitext(tex)[0].lower():
+                    tn.image = bpy.data.images.load(os.path.join(tex_dir_, f))
+                    break
+            me.materials.append(mat)
+        ob = bpy.data.objects.new(m["name"], me)
+        ob["rm_skin"] = True
+        bpy.context.scene.collection.objects.link(ob)
+
+
 def import_model(path, team, hide=(), textures=True):
     """Imports a W3D file; returns (all new objects, the meshes that are drawn, temp dir). textures: True = ours (the
     textures dir), "ea" = EA's (from the archives), False = none."""
@@ -180,15 +266,25 @@ def import_model(path, team, hide=(), textures=True):
         for f in os.listdir(tex_dir):
             shutil.copy(os.path.join(tex_dir, f), tmp)
     before = set(bpy.data.objects)
-    bpy.ops.import_mesh.westwood_w3d(filepath=dst)
+    skin = skin_model(path)
+    if skin is not None:
+        build_skin(skin, tmp)
+    else:
+        bpy.ops.import_mesh.westwood_w3d(filepath=dst)
     new = [o for o in bpy.data.objects if o not in before]
+    # The W3D importer reuses any armature already in the scene with the hierarchy's name: the original model (same
+    # hierarchy name as ours) would then hang on our skeleton and be posed by our animation (the Mi-17's rotors carried
+    # to new bones put EA's upper rotor at the tail). A unique name makes the next import build its own skeleton.
+    for o in new:
+        if o.type == "ARMATURE":
+            o.name = o.name + "~" + os.path.basename(tmp)
     gone = hidden_meshes(new, hide)
     drawn = []
     for o in new:
         if o.type != "MESH":
             continue
         name = o.name.upper()
-        if is_fx(name) or o in gone:
+        if is_fx(name) or o in gone or o.display_type in ("WIRE", "BOUNDS") or o.hide_get():   # boxes, hidden meshes
             o.hide_render = True
             continue
         drawn.append(o)
@@ -196,6 +292,8 @@ def import_model(path, team, hide=(), textures=True):
         slots = []
         for m in o.data.materials:
             si = None
+            if m is not None and str(getattr(getattr(m, "shader", None), "dest_blend", "0")) not in ("0", ""):
+                BLENDED.add(o.name)
             if m and m.use_nodes:
                 for n in m.node_tree.nodes:
                     if n.type == "TEX_IMAGE" and n.image:
@@ -220,7 +318,25 @@ def import_model(path, team, hide=(), textures=True):
                 nt.links.new(col, mul.inputs[6])
                 mul.inputs[7].default_value = (*team, 1)
                 col = mul.outputs[2]
+            if o.get("rm_skin") and img.name.lower().startswith("zhc"):
+                # ZHCA: colour = a * team + (1 - a) * texture, a = 1 - alpha (W3DAssetManager's recolouring)
+                img.alpha_mode = "CHANNEL_PACKED"
+                inv = nt.nodes.new("ShaderNodeMath")
+                inv.operation = "SUBTRACT"
+                inv.inputs[0].default_value = 1.0
+                nt.links.new(tn.outputs["Alpha"], inv.inputs[1])
+                mix = nt.nodes.new("ShaderNodeMix")
+                mix.data_type = "RGBA"
+                nt.links.new(inv.outputs[0], mix.inputs["Factor"])
+                nt.links.new(col, mix.inputs[6])
+                mix.inputs[7].default_value = (*team, 1)
+                col = mix.outputs[2]
             nt.links.new(col, bsdf.inputs["Base Color"])
+            if "blur" in (tn.image.name or "").lower():     # rotor blur discs: alpha blended, as in the game
+                tn.image.alpha_mode = "STRAIGHT"
+                nt.links.new(tn.outputs["Alpha"], bsdf.inputs["Alpha"])
+                mat.blend_method = "BLEND"
+                o.visible_shadow = False
         o.data.materials.clear()
         o.data.materials.append(mat)
     return new, drawn, tmp
@@ -535,18 +651,27 @@ def lum(a):
 
 
 def match_tone(rgb, sel, ref, g):
-    """Pulls the new unit's brightness, contrast and saturation (pixels sel) towards EA's unit's (ref: N x 3)."""
+    """Pulls the new unit's brightness and contrast (pixels sel) towards EA's unit's (ref: N x 3), its highlights no
+    brighter than EA's, and its colour no greyer: the unit keeps its own hues and paint (camouflage, team colour),
+    saturation is only ever raised towards EA's."""
     if g <= 0 or sel.sum() < 20 or len(ref) < 20:
         return rgb
     L = lum(rgb)
+    Le = lum(ref)
     mn, sn = L[sel].mean(), L[sel].std() + 1e-4
-    me, se = lum(ref).mean(), lum(ref).std() + 1e-4
-    k = float(np.clip(1 + g * (se / sn - 1), 0.67, 1.6))
-    L2 = (L - mn) * k + mn + g * (me - mn)
-    out = rgb + (L2 - L)[:, :, None]
-    sat_n = (rgb[sel].max(axis=1) - rgb[sel].min(axis=1)).mean() + 1e-4
+    me, se = Le.mean(), Le.std() + 1e-4
+    k = float(np.clip(1 + g * (se / sn - 1), 0.8, 1.35))
+    L2 = (L - mn) * k + mn + float(np.clip(0.6 * g * (me - mn), -0.12, 0.12))
+    # highlights: a soft knee above the unit's mean so its brightest paint is no whiter than EA's brightest
+    qn, qe = float(np.percentile(L2[sel], 98)), float(np.percentile(Le, 98))
+    m2 = float(L2[sel].mean())
+    if qn > qe + 0.02 and qn > m2 + 0.05:
+        s_ = float(np.clip((qe + 0.02 - m2) / (qn - m2), 0.6, 1.0))
+        L2 = np.where(L2 > m2, m2 + (L2 - m2) * s_, L2)
+    out = rgb * (L2 / np.maximum(L, 1e-4))[:, :, None]          # same hue and chroma ratio, new brightness
+    sat_n = (out[sel].max(axis=1) - out[sel].min(axis=1)).mean() + 1e-4
     sat_e = (ref.max(axis=1) - ref.min(axis=1)).mean() + 1e-4
-    ks = float(np.clip(1 + g * (sat_e / sat_n - 1), 0.6, 1.8))
+    ks = float(np.clip(1 + g * (sat_e / sat_n - 1), 1.0, 1.4))
     out = L2[:, :, None] + (out - L2[:, :, None]) * ks
     return np.clip(out, 0, 1)
 
@@ -823,6 +948,7 @@ def outline_png(ea, cams_colors, path, k=4):
         x, y = cam.project(P)
         S = erode(dilate(splat(x, y, w * k, h * k), 2), 2)
         edge = S & ~erode(S, 1)
+        big[S] = big[S] * 0.6 + np.array(col, np.float32) * 0.4
         big[edge] = col
     save_rgb(big, path, "PNG")
 
@@ -970,7 +1096,13 @@ def do_match(job, c, kind, P_ea, B_ea):
         key = (which, round(bank, 3), round(climb, 3))
         if key not in pts_cache:
             pose(bank, climb)
-            pts_cache[key] = surface_points(new_drawn if which == "new" else old_drawn)
+            # FitSolid: both units framed by their solid parts: alpha-blended meshes (rotor blur discs, EA's and ours)
+            # are translucent smears whose size says little about the unit's (the keys then describe EA's model
+            # without its blur props)
+            drawn = new_drawn if which == "new" else old_drawn
+            if str(c.get("fitSolid", "")).lower() in ("1", "true", "$true", "yes"):
+                drawn = [o for o in drawn if o.name not in BLENDED] or drawn
+            pts_cache[key] = surface_points(drawn)
         return pts_cache[key]
 
     # the keys: given, or fitted to EA's portrait
@@ -978,12 +1110,16 @@ def do_match(job, c, kind, P_ea, B_ea):
     if fit_all or "fill" not in c:
         pose(0, 0)
         P0, C0 = surface_points(old_drawn, colours=True)
-        fitted, score = fit_unit(P0, C0, P_ea, base, kind, wide="fill" not in c or fit_only)
+        if fit_none:
+            np.savez_compressed(os.path.join(prev_out, job["texture"] + "_orig_points.npz"), P=P0, C=C0)
+            fitted, score = dict(base), 0.0
+        else:
+            fitted, score = fit_unit(P0, C0, P_ea, base, kind, wide="fill" not in c or fit_only)
         print(f"cameo-fit: {job['texture']} score {score:.3f}: {keys_text(fitted, kind)}", flush=True)
         given, found = [base], [fitted]
         for i, cp in enumerate(c.get("copies") or []):
             ck = dict(base, **{kk.lower(): (float(vv) if kk.lower() != "fit" else vv) for kk, vv in cp.items()})
-            fc, sc2 = fit_unit(P0, C0, P_ea, ck, kind, wide=False)
+            fc, sc2 = (dict(ck), 0.0) if fit_none else fit_unit(P0, C0, P_ea, ck, kind, wide=False)
             print(f"cameo-fit: {job['texture']} copy {i + 1} score {sc2:.3f}: {keys_text(fc, kind)}", flush=True)
             given.append(ck)
             found.append(fc)
@@ -1017,11 +1153,12 @@ def do_match(job, c, kind, P_ea, B_ea):
     sh = math.radians(float(c.get("sunHeight", 40)))
     so.rotation_euler = (-Vector((math.cos(sa) * math.cos(sh), math.sin(sa) * math.cos(sh), math.sin(sh)))).to_track_quat("-Z", "Y").to_euler()
     sc.collection.objects.link(so)
+    sun.energy = float(c.get("sunEnergy", 6.5))     # EA's paintings: a strong key light, deep shade
     w = bpy.data.worlds.new("light")
     sc.world = w
     w.use_nodes = True
     w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.72, 0.76, 0.82, 1)
-    w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
+    w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.45
 
     # ground units: a shadow catcher under the tracks (its shadow lands on EA's ground)
     catcher = None
@@ -1054,7 +1191,8 @@ def do_match(job, c, kind, P_ea, B_ea):
             pose(u["bank"], u["climb"])
             Po, Pn = points("old", u["bank"], u["climb"]), points("new", u["bank"], u["climb"])
             cam_o = place(Po, u["yaw"], u["pitch"], u["lens"], X, Y, F, u["fit"])
-            cam_n = place(Pn, u["yaw"], u["pitch"], u["lens"], X, Y, F, u["fit"])
+            # Turn: the new model faces another way than EA's (a gun that fires over the rear): turned on its own
+            cam_n = place(Pn, u["yaw"] + float(c.get("turn", 0)), u["pitch"], u["lens"], X, Y, F, u["fit"])
             # the old unit's silhouette: its model alone, a quick render (alpha only)
             for o in new_drawn:
                 o.hide_render = True
@@ -1099,7 +1237,7 @@ def do_match(job, c, kind, P_ea, B_ea):
         for new, old_a in ls:
             oa = box(old_a[:, :, None], f)[:, :, 0]
             old_union = np.maximum(old_union, oa)
-        pad = max(1, int(round(float(c.get("pad", 3)) * w_ / PW)))
+        pad = max(1, int(round(float(c.get("pad", 6)) * w_ / PW)))
         hole = dilate(old_union > 0.25, pad)
         # Erase: more of EA's picture to fill (parts of the old unit its model does not cover: a raised gun, a
         # painted shadow), rectangles 'x0,y0,x1,y1' in the portrait's frame fractions (+y up), ';' between them
@@ -1110,15 +1248,23 @@ def do_match(job, c, kind, P_ea, B_ea):
             r0, r1 = int(round((0.5 - max(y0, y1)) * h_)), int(round((0.5 - min(y0, y1)) * h_))
             hole[max(0, r0):max(0, r1), max(0, c0):max(0, c1)] = True
         ref = bg[erode(old_union > 0.9, 1)]
-        out = pull_push(bg, hole)
+        if not border:                          # for tools (camfill tests): EA's portrait and the hole
+            np.savez_compressed(os.path.join(prev_out, job["texture"] + "_fill.npz"), bg=bg.astype(np.float32), hole=hole)
+        # Sky: the frame height (portrait fractions, +y up) above which the hole is a plain sky, rebuilt by a fit
+        sky = None
+        if c.get("sky") is not None:
+            sky = int(round((0.5 - (float(c["sky"]) - vy) / vs) * h_))
+        out = camfill.fill(bg, hole, sky=sky, texture=float(c.get("texture", 0.35)))   # EA's picture rebuilt (camfill.py)
         if float(c.get("grain", 0)) > 0:
             out = regrain(bg, out, hole, float(c.get("grain", 0)))
-        g = float(c.get("grade", 0.6))
+        g = float(c.get("grade", 0.5))
         for new, old_a in ls:
             rgba = box(new, f)
             a = rgba[:, :, 3:4]
             body = (a[:, :, 0] > 0.97) & (lum(rgba[:, :, :3]) > 0.02)
             rgb = np.where(a > 1e-4, rgba[:, :, :3] / np.maximum(a, 1e-4), 0)
+            rgb = np.clip(rgb, 0, 1)
+            rgb = rgb + 0.35 * (rgb * rgb * (3 - 2 * rgb) - rgb)       # the S curve of v1's grade: punchier
             rgb = sharpen(match_tone(rgb, body, ref, g), 0.45)
             out = rgb * a + out * (1 - a)
         if border:
@@ -1223,6 +1369,7 @@ for job in jobs:
     if only and job["texture"].lower() not in [o.lower() for o in only.split(",")]:
         continue
     c = {k[:1].lower() + k[1:]: v for k, v in (job.get("camera") or {}).items()}
+    SKIN_ANIM = c.get("anim")
     kind = c.get("kind", "ground")
     orig = job.get("orig") or {}
     P_ea = ea_picture(orig.get("portrait"))

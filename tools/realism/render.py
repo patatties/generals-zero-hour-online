@@ -62,7 +62,7 @@ sc.cycles.device = "CPU"
 sc.cycles.samples = samples
 sc.cycles.use_denoising = True
 sc.render.threads_mode = "FIXED"
-sc.render.threads = max(2, (os.cpu_count() or 4) - 4)
+sc.render.threads = os.cpu_count() or 4   # every core, at low priority
 sc.render.resolution_x, sc.render.resolution_y = w, h
 sc.render.film_transparent = False
 sc.view_settings.view_transform = "Standard"
@@ -132,6 +132,11 @@ for k, path in enumerate(models):
                 mul.inputs[7].default_value = (*team, 1)
                 col = mul.outputs[2]
             nt.links.new(col, bsdf.inputs["Base Color"])
+            if "blur" in (tn.image.name or "").lower():     # rotor blur discs: alpha blended, as in the game
+                tn.image.alpha_mode = "STRAIGHT"
+                nt.links.new(tn.outputs["Alpha"], bsdf.inputs["Alpha"])
+                mat.blend_method = "BLEND"
+                o.visible_shadow = False
         o.data.materials.clear()
         o.data.materials.append(mat)
 
