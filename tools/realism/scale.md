@@ -24,6 +24,12 @@ Leopard 2, F-16) are left as they are.
   ridiculous (owner, 9 Dec: "I understand it's that big in reality, but because it flies so low it looks
   ridiculous"). Now 6.9 units long with an 18.9 unit span, a bit wider than EA's drone (12.8).
 
+* `himars` (M142 HIMARS on the Tomahawk): built at its full real length, 7.6 m (34.7 units), not pulled in to
+  the 7 m Stryker's 32 units as before (owner, 10 Dec: the HIMARS is not to be kept small). S stays 4.57, which is
+  +2.5 % on the curve's 4.46 for 7.6 m, so it is inside the band; the exception is only that it is longer than the
+  Stryker. To let the whole launcher module tilt on EA's `TURRETEL` pivot (README, the Tomahawk), the truck sits
+  2.51 m forward of EA's layout: -8.2 to 26.6 units instead of about -17 to 17.
+
 ## Ground vehicles
 
 Real size = length x width x height in metres (the vehicle as modelled; ~ = about). Game L x W = the new model's
@@ -38,7 +44,7 @@ measured extent in game units (visible meshes, guns and blades included); EA L =
 | `forklift` | Lishi CPCD-70 rough-terrain forklift (China dozer) | 6.2 (forks to counterweight) x 2.45 (tyres) x 3.04 (mast) | 5.0 | 5.05 | 5.0 | -1 % | 31 x 12.3 | 39.7 | shorter than EA's dozer like the real thing; tyres on EA's tread bones |
 | `mshorad` | M-SHORAD Stryker | 6.95 x 2.72 x ~3.3 | 7.0 | 4.57 | 4.6 | +1 % | 33.3 x 13.7 | 27.3 | |
 | `leonidas` | Stryker Leonidas HPM | 6.95 x 2.72 x 2.15 (roof) | 7.0 | 4.57 | 4.2 | -8 % | 29.9 x 12.0 | 28.7 | array top on EA's beam bone |
-| `himars` | M142 HIMARS | 7.0 x 2.4 x 3.2 | 7.0 | 4.57 | 4.57 | 0 % | 32.2 x 15.6 | 26.2 | was 3.5 (24.5 units) |
+| `himars` | M142 HIMARS | 7.6 x 2.4 x 3.2 | 7.6 | 4.46 | 4.57 | +2.5 % | ~35 x ~14 | 26.2 | **owner: full real length** (see Exceptions); was 7.0 m / 32 units, before that 3.5 (24.5 units) |
 | `dragon` | ZBD-04A with a flame projector | 7.25 x 3.3 x 1.85 (roof; ~3.9 projector top) | 7.25 | 4.52 | 4.5 | 0 % | 33.0 x 15.2 | 25.3 | narrower than EA's (21.8 wide): tread meshes on EA's bones drawn at the real track centres; nozzle on WEAPONA01, 0.6 m behind the bow |
 | `ecm` | ZBD-04 EW | 7.25 x 3.3 x 1.85 (roof; ~4.1 mast top) | 7.25 | 4.52 | 4.5 | 0 % | 33.0 x 15.2 | 27.5 | the Dragon's hull, 0.30 m further back; array face on WEAPONA01 |
 | `overlord` | Type 99A (comic twin-gun) | 7.3 (hull; 10.8 with guns) x 3.5 x 2.84 (turret roof) | 7.3 | 4.51 | 4.95 | +9.8 % | 53.4 x 19.6 | 56.0 | EA's gun and add-on bones are high (gun axis 2.54 m, add-on mount 3.03 m); guns on EA's barrel axes 1.47 m off centre |
