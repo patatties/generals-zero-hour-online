@@ -129,7 +129,7 @@ def setup_scene():
     sc.cycles.samples = samples
     sc.cycles.use_denoising = True
     sc.render.threads_mode = "FIXED"
-    sc.render.threads = max(2, (os.cpu_count() or 4) - 4)
+    sc.render.threads = os.cpu_count() or 4   # every core, at low priority
     sc.render.resolution_x, sc.render.resolution_y = RW, RH
     sc.render.film_transparent = False
     sc.view_settings.view_transform = "Standard"

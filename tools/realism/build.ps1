@@ -35,7 +35,9 @@ param(
     [switch]$SourceHash,    # print the hash of the scripts the build depends on and stop (pack.ps1)
     [switch]$Force,         # bake every unit again, ignoring the per-unit bake cache (bakecache.py)
     [int]$Jobs = 2,         # bake this many units at once (one Blender each, below normal priority)
-    [switch]$PlanOnly       # print which units the bake cache would bake or skip, and stop
+    [switch]$PlanOnly,      # print which units the bake cache would bake or skip, and stop
+    [switch]$Local,         # bake on this machine only: no sharing with the build farm (tools\buildfarm)
+    [switch]$BakeOnly       # stop after the bakes and their checks (no cameos, no packs): the build farm's unit jobs
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -578,14 +580,30 @@ if (-not $CameosOnly) {
         }
     }
 
+    $toBake = @($Units | Where-Object { -not $cache.$_.cached })
+    # the build farm (tools\buildfarm): when Peter's gaming pc is on, it bakes along, taking units from the front of
+    # the list while this machine takes them from the back, so both finish together. Off, or -Local: all here.
+    $farm = $null
+    $farmLib = Join-Path $repo 'tools\buildfarm\farmlib.ps1'
+    if ($toBake.Count -ge 2 -and -not $Local -and -not $env:ZHO_FARM_JOB -and (Test-Path $farmLib)) {
+        . $farmLib
+        $farm = @(New-FarmBatch $repo $toBake $Size $Samples)
+        $farm | Where-Object { $_ -is [string] }
+        $farm = $farm | Where-Object { $_ -isnot [string] } | Select-Object -First 1
+        if ($farm) { [array]::Reverse($toBake) }
+    }
+    $remote = @{}
     $queue = New-Object Collections.Queue
-    foreach ($u in $Units) { if (-not $cache.$u.cached) { $queue.Enqueue($u) } }
+    foreach ($u in $toBake) { $queue.Enqueue($u) }
     $running = @{}
     $failed = $null
     $t0 = Get-Date
-    while ($queue.Count -or $running.Count) {
+    $farmCheck = Get-Date
+    try {
+    while ($queue.Count -or $running.Count -or $remote.Count) {
         while (-not $failed -and $queue.Count -and $running.Count -lt [Math]::Max(1, $Jobs)) {
             $u = $queue.Dequeue()
+            if ($farm -and -not (Request-FarmUnit $farm $u)) { $remote[$u] = Get-Date; "$u bakes on $($farm.Host)"; continue }
             $ud = Join-Path $unitsDir $u
             if (Test-Path $ud) { Remove-Item -Recurse -Force $ud }
             New-Item -ItemType Directory -Force $ud | Out-Null
@@ -595,6 +613,30 @@ if (-not $CameosOnly) {
             $running[$u] = @{ P = (Start-Blender $a (Join-Path $Out "$u.log")); T = Get-Date }
         }
         if ($failed -and -not $running.Count) { break }
+        if ($failed -and -not $running.Count) { break }
+        # the units the farm host bakes: every 5 s
+        if ($remote.Count -and ((Get-Date) - $farmCheck).TotalSeconds -ge 5) {
+            $farmCheck = Get-Date
+            foreach ($u in @($remote.Keys)) {
+                $ud = Join-Path $unitsDir $u
+                try {
+                    $r = Receive-FarmUnit $farm $u $ud (Join-Path $Out "$u.log")
+                    if ($r.state -eq 'wait') { continue }
+                    $remote.Remove($u)
+                    if ($r.state -eq 'lost') { Write-Warning "${u}: $($farm.Host) went away, baking it here"; $queue.Enqueue($u); continue }
+                    Get-ChildItem $ud -Filter 'build-report*.txt' | Get-Content
+                    Test-Unit $u
+                    # recorded again with this machine's key (the same unless the tool versions differ)
+                    $k = Join-Path $ud 'bake-key.json'
+                    [IO.File]::WriteAllText($k, (ConvertTo-Json -InputObject ([ordered]@{ key = $cache.$u.key; parts = $cache.$u.parts; seconds = $r.seconds }) -Depth 8),
+                        (New-Object Text.UTF8Encoding $false))
+                    & $python -I (Join-Path $here 'bakecache.py') record $ud $k
+                    if ($LASTEXITCODE) { throw "${u}: recording the bake failed" }
+                    Remove-Item $k
+                    "baked $u on $($r.host) in $($r.seconds) s"
+                } catch { $remote.Remove($u); if (-not $failed) { $failed = $_ }; Write-Warning "${u}: $_ (waiting for the other bakes to end)" }
+            }
+        }
         $done = @($running.Keys | Where-Object { $running[$_].P.HasExited })
         if (-not $done) { Start-Sleep -Milliseconds 500; continue }
         foreach ($u in $done) {
@@ -615,9 +657,11 @@ if (-not $CameosOnly) {
             } catch { if (-not $failed) { $failed = $_ }; Write-Warning "${u}: $_ (waiting for the other bakes to end)" }
         }
     }
+    } finally { if ($farm) { Stop-FarmBatch $farm } }
     if ($failed) { throw $failed }
     "bakes: $(@($Units | Where-Object { -not $cache.$_.cached }).Count) baked, $(@($Units | Where-Object { $cache.$_.cached }).Count) cached, $([int]((Get-Date) - $t0).TotalSeconds) s"
     foreach ($u in $Units) { if ($cache.$u.cached) { Test-Unit $u } }
+    if ($BakeOnly) { return }
 
     # the units' files together in <Out>\out (cameos and packs read them there), in table order. -Keep: also every
     # other unit's last bake (units\<unit>, whatever its key; or what an older build left in out\)
