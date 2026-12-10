@@ -154,6 +154,8 @@ def run(spec):
                       passes=("coverage", "ao", "aoshort", "light", "mask", "pos", "nrm", "ids"))
     np.savez_compressed(os.path.join(prev, "bake.npz"), **maps)
     geo = dict(S=rig.S, head_c=tuple(info["head_c"]), H=info["H"], stubble=spec.get("stubble", 0.9))
+    if spec.get("geo_hook"):        # extra paint input (infantry_hdb: EA's paint transferred per texel)
+        geo.update(spec["geo_hook"](maps, rig, a))
     rgba = ip.paint(maps, spec["palette"], geo)
     # the paint at bake resolution, for close-up portraits (cameos) only; never packed
     ip.write_tga(os.path.join(prev, "portrait_" + spec["texture"].lower()), rgba)
