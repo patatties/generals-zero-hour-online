@@ -186,6 +186,12 @@ def import_model(path, team, hide=(), textures=True):
     before = set(bpy.data.objects)
     bpy.ops.import_mesh.westwood_w3d(filepath=dst)
     new = [o for o in bpy.data.objects if o not in before]
+    # The W3D importer reuses any armature already in the scene with the hierarchy's name: the original model (same
+    # hierarchy name as ours) would then hang on our skeleton and be posed by our animation (the Mi-17's rotors carried
+    # to new bones put EA's upper rotor at the tail). A unique name makes the next import build its own skeleton.
+    for o in new:
+        if o.type == "ARMATURE":
+            o.name = o.name + "~" + os.path.basename(tmp)
     gone = hidden_meshes(new, hide)
     drawn = []
     for o in new:

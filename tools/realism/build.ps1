@@ -362,14 +362,14 @@ $allUnits = [ordered]@{
         Models  = @('nvmig', 'nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4', 'nvmign', 'nvmign_d')
         Renders = [ordered]@{ mig = @('nvmig', 'nvmign'); mig_damaged = @('nvmig_d', 'nvmig_d1', 'nvmig_d2', 'nvmig_d3', 'nvmig_d4') }
     }
-    helix = @{   # Z-8, on the Helix and its add-ons (gattling, propaganda speaker, battle bunker)
+    helix = @{   # Mi-17, on the Helix and its add-ons (gattling, propaganda speaker, battle bunker)
         Script  = 'models\helix.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
-        RealName = 'Z-8'
+        RealName = 'Mi-17'
         # OBJECT:Comanche is the name of the rotor debris (HelixBlades, model NVHelix_Prop; the Apache entry renames
         # it); OBJECT:ComancheHull is shared with the Comanche's and Chinook's hulks: keep both here
         Labels  = @{ 'OBJECT:Comanche' = $null; 'OBJECT:ComancheHull' = $null }
-        Cameo   = @{ Name = 'Z8'; Kind = 'air'; Yaw = -75; Pitch = 25; Bank = 0; Climb = -12; X = 0.0; Y = 0.08; Fill = 0.85; Hide = 'BOMBWING' }
+        Cameo   = @{ Name = 'Mi17'; Kind = 'air'; Yaw = -75; Pitch = 15; Bank = 0; Climb = -14; X = 0.12; Y = 0.11; Fill = 0.87; Erase = '-0.15,0.17,0.42,0.5;-0.5,0.08,-0.38,0.32;0.26,-0.25,0.35,-0.1'; Hide = 'BOMBWING' }   # match keys: EA's Helix picture; BOMBWING: napalm upgrade only
         Extract = @('art\w3d\nvhelix')   # also NVHelixNG(_D) and NVHelix_D1, which no INI uses
         # _d: REALLYDAMAGED / RUBBLE; _d2: the crashed hull HelixRubbleHull; _prop: the flying rotor (HelixBlades);
         # _g/_gd gattling, _s/_sd propaganda speaker, _b/_bd battle bunker: separate objects on CHASSISBONE
@@ -457,6 +457,11 @@ foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
     foreach ($n in $unit.Models) { $pairs += (Join-Path $origW3d "$n.w3d"), (Join-Path $gen "Art\W3D\$n.w3d") }
     & $python -I (Join-Path $here 'bonecheck.py') @pairs
     if ($LASTEXITCODE) { throw "${u}: bone check failed" }
+
+    # 3b. every shadow-casting mesh must make a clean stencil shadow volume (shadowcheck.py: no streaks to the ground,
+    # no missing shadow pieces); w3dwrite runs shadowfix.py on each mesh, so a failure here is a bug to look at
+    & $python -I (Join-Path $here 'shadowcheck.py') --quiet @($unit.Models | ForEach-Object { Join-Path $gen "Art\W3D\$_.w3d" })
+    if ($LASTEXITCODE) { throw "${u}: shadow check failed" }
 }
 
 # 4. real names and cameos (Real-units only, like the models): realunits.py reads EA's INI (Object, CommandButton,
