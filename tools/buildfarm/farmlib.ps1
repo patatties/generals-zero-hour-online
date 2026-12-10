@@ -148,7 +148,18 @@ function Test-FarmHostAlive($b) {
 function Request-FarmUnit($b, [string]$u) {
     $id = $b.Jobs[$u]
     if (-not $id) { return $true }
-    try { Remove-Item (Join-Path $script:FarmShare "queue\$id.json") -ErrorAction Stop; $b.Jobs.Remove($u); return $true } catch { }
+    $q = Join-Path $script:FarmShare "queue\$id.json"
+    for ($i = 0; $i -lt 3; $i++) {
+        try { Remove-Item $q -ErrorAction Stop; $b.Jobs.Remove($u); return $true } catch { }
+        if (-not (Test-Path $q)) { break }
+        Start-Sleep -Milliseconds 300   # the host may be reading it right now
+    }
+    # not in the queue any more: the host has it only when it is running there or done; otherwise (the job was
+    # dropped, or a delete failed) it is baked here
+    if (-not (Test-Path (Join-Path $script:FarmShare "running\$id.json")) -and -not (Test-Path (Join-Path $script:FarmShare "results\$id"))) {
+        Remove-Item $q -ErrorAction SilentlyContinue
+        $b.Jobs.Remove($u); return $true
+    }
     $b.Taken[$u] = Get-Date
     $false
 }
@@ -173,6 +184,15 @@ function Receive-FarmUnit($b, [string]$u, [string]$dest, [string]$log) {
         Remove-Item -Recurse -Force $res -ErrorAction SilentlyContinue
         $b.Jobs.Remove($u); $b.Taken.Remove($u)
         return @{ state = 'ok'; seconds = [int]($r.minutes * 60); host = $r.host }
+    }
+    # dropped there (neither running nor done, nor back in its queue): bake it here, no need to wait
+    if (-not (Test-Path (Join-Path $script:FarmShare "running\$id.json")) -and -not (Test-Path (Join-Path $script:FarmShare "queue\$id.json")) -and -not (Test-Path $rj)) {
+        Start-Sleep -Seconds 2
+        if (-not (Test-Path $rj) -and -not (Test-Path (Join-Path $script:FarmShare "running\$id.json"))) {
+            Write-Warning "farm: $($b.Host) dropped $u"
+            $b.Jobs.Remove($u); $b.Taken.Remove($u)
+            return @{ state = 'lost' }
+        }
     }
     if (-not (Test-FarmHostAlive $b)) {
         Write-Warning "farm: $($b.Host)'s heartbeat has not changed for $($script:FarmLostMinutes) minutes (last: $($b.HostSeen))"
