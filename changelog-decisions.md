@@ -354,3 +354,9 @@
   the shroud) and the quality is a run-time filter: every player loads the same INI, so the INI CRC matches.
   Our layers drop first near the particle cap or at low dynamic LOD. Hard edges where big smoke billboards
   meet the ground are EA's too (no soft particles in the D3D8 renderer); a possible later renderer job.
+- Realism infantry in EA's design (2026-12-10, owner's choice "B" on the review page): Real-units infantry
+  are no longer 2003 soldiers in their own colours but EA's own soldiers modelled anew: the 0.9.1 body and kit
+  (hands, face, vests, bags) with EA's headgear, clothes, colours and team-colour places, and real weapons.
+  The paint is carried over per texel from EA's own model and texture at build time (`infantry_hdb.py`); EA's
+  textures are read from the install, never packed or committed. Skeletons, animations, pick boxes and the
+  simulation are EA's (sync check Real-units on/off: in sync).
