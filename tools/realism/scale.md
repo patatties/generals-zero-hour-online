@@ -62,8 +62,8 @@ puts them in order, so the big ones shrink against EA's and the small ones grow.
 
 | unit | real aircraft | real L x span (m) | D (m) | S curve | S | off curve | game L x span | EA L x span | note |
 |---|---|---|---|---|---|---|---|---|---|
-| `f16` | F-16C Block 50/52 (released) | 15.0 x 9.96 | 15.0 | 2.80 | 2.8 | 0 % | 42 x 27.9 | 41.2 x 33.4 | Aurora |
-| `f35` | F-35A Lightning II | 15.67 x 10.7 | 15.7 | 2.75 | 2.5 | -9 % | 39.2 x 26.8 | 38.9 x 24.8 | as long as the F-117 it replaces; left at 2.5 (inside the band) |
+| `f16` | F-16C Block 50/52 | 15.0 x 9.96 | 15.0 | 2.80 | 2.8 | 0 % | 42 x 27.9 | 41.2 x 33.4 | not built since the jet swap (was the Aurora; its scripts are fitted to the Stealth fighter, 38.9 x 24.8) |
+| `f35` | F-35A Lightning II | 15.67 x 10.7 | 15.7 | 2.75 | 2.75 | 0 % | 43.1 x 29.4 | 41.2 x 33.4 | Aurora and Alpha Aurora since the jet swap (was the Stealth fighter at 2.5, which is EA's again); nose on the Aurora's nose |
 | `a10` | A-10C Thunderbolt II | 16.26 x 17.53 | 17.5 | 2.63 | 2.5 | -5 % | 40.7 x 43.8 | 45.3 x 44.2 | wingtips on the contrail bones, muzzle on MUZZLE01 |
 | `apache` | AH-64E Apache | 17.7 (rotors turning) x 14.6 | 17.7 | 2.62 | 2.62 | 0 % | 44.8 x 38.4 | 51.9 x 51.5 | was 3.3; nose and boom stretched 1.2x / 1.4x to reach the gun and tail rotor bones, wing 6.2 m (real 5.2) for the outer stores |
 | `f22` | F-22A Raptor | 18.92 x 13.56 | 18.9 | 2.55 | 2.55 | 0 % | 48.2 x 34.6 | 35.6 x 26.3 | was 1.9; scaled about the nozzles (BURNERFX bones), the contrail bones now 1.6 m inboard of the tips |

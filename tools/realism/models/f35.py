@@ -1,26 +1,29 @@
-"""F-35A Lightning II for the realism mod: replaces the look of the USA Stealth fighter (the F-117-like AVStealth).
+"""F-35A Lightning II for the realism mod: replaces the look of the USA Aurora bomber (and the Superweapon general's
+Alpha Aurora). Until the jet swap it stood on the Stealth fighter; the F-16C took that place.
 
-    blender -b --factory-startup --python f35.py -- --orig <dir with avstealth*.w3d> --out <dir>
+    blender -b --factory-startup --python f35.py -- --orig <dir with avaurora*.w3d> --out <dir>
             [--size 2048] [--samples 48]
 
-Writes <out>/Art/W3D/avstealth.w3d (AmericaJetStealthFighter and the AirF_ / CINE_ / Lazr_ / SupW_ copies),
-avstealth_d.w3d (REALLYDAMAGED), avstealth_d1.w3d (RUBBLE and AmericaJetStealthFighterHulk), the textures
-<out>/Art/Textures/RM_F35*.dds, <out>/build-report-f35.txt and previews plus the scene in <out>/preview-f35.
-AVStealth_D2..D4 are in the archive but no INI or OCL uses them; AVStealth_M is the missile (WeaponObjects.ini):
-both left alone. The W3D files keep the original names and bones (read from --orig and written back unchanged), so
-the contrails (WINGTIP01/02), afterburners (sub-objects BURNERFX03/04, hidden until JETAFTERBURNER), lens flares
-(ENGINE01/02), damage smoke (SMOKE01/02), the missile launch points (WEAPONA01/02) and the team colour
-(HOUSECOLOR01) work as before. Visual only: no INI changes.
+Writes <out>/Art/W3D/avaurora.w3d (AmericaJetAurora and the AirF_ / Lazr_ / Boss_ copies), avaurora_d.w3d
+(REALLYDAMAGED), avaurora_d1.w3d (RUBBLE and AmericaJetAuroraHulk, also the SupW_ jet's rubble), avaurorasw.w3d and
+avaurorasw_d.w3d (SupW_AmericaJetAurora, the Alpha Aurora), the textures <out>/Art/Textures/RM_F35*.dds,
+<out>/build-report-f35.txt and previews plus the scene in <out>/preview-f35. AVAuroraAG(_D) and AVAurora_D2..D4 are
+in the archives but no INI uses them: left alone. The W3D files keep the original names and bones (read from --orig
+and written back unchanged), so the contrails (WINGTIP01/02), afterburners (sub-objects BURNERFX03/04, hidden until
+JETAFTERBURNER), lens flares (ENGINE01/02), damage smoke (SMOKE01/02), the bomb release point (WEAPONA01) and the team
+colour (HOUSECOLOR01) work as before. Visual only: no INI changes.
 
 Built in metres (x forward, origin at the nose tip so the airframe runs to x = -15.67; y left; z up from the engine
 axis) and scaled by S game units per metre:
     length 15.67 m (nose to stabiliser trailing edge), span 10.7 m, fin tips 2.4 m over the axis.
-S = 2.5 makes the jet as long as the F-117 it replaces (39.2 game units against 38.9) and centres it on the same
-origin; the span is 26.8 units against the F-117's 24.8. The belly sits on the original's lowest point (z ~ 0).
-The F-117's swept wings put its contrail bones far aft (x = -13, y = +-11): on the F-35 they lie 1 m inboard of
-the wingtips and 6 units behind the wing's trailing edge, in its wake. WEAPONA01/02 (x = 2.3, y = +-4.1, z = -0.9)
-fall under the intake trunks at the front of the two internal weapon bays (s = 6.9 m, y = +-1.7 m): the missiles
-leave from the bays, as on the real jet (no external stores: the clean stealth configuration).
+S = 2.75 (the realism scale curve for D = 15.7 m): 43.1 game units long, 29.4 wide, against the Aurora's 41.2 x 33.4.
+The nose sits where the Aurora's nose was (x = 22.0), so the wingtips' trailing edges come out at the contrail bones'
+x (-7.5); the bones are 1.7 units outside the tips. The engine axis is at z = 0.9 (the Aurora's engines at 0.84).
+The Aurora drops its bombs from WEAPONA01 on the centre line under the forward fuselage (x = 9.45, z = 0.53): on the
+F-35 that is 4.6 m behind the nose, just in front of the weapon bays, which stand open (doors hanging, a GBU-31 in
+each bay): the bombs fall from the open-bay area as from a bomber. Bomber load-out (the F-35's "beast mode"): two
+more GBU-31 JDAMs on the inner wing pylons (stations 3 / 9) and AIM-9X on the outer ones (1 / 11). The Alpha Aurora
+(avaurorasw) carries thermobaric bombs (other paint, same shapes) and yellow / black check fin bands.
 The style ("style 2", models/style.py): a little chunkier than real (thicker wings and fins, oversized intake lips),
 dark grey with the lighter grey RAM edges and sawtooth panels, bold decals, team colour on the fin tops, wingtips,
 stabiliser tips and a spine panel.
@@ -49,11 +52,11 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=48)
 args = ap.parse_args(argv)
 
-S = f35_paint.S     # 2.5 game units per metre
+S = f35_paint.S     # 2.75 game units per metre
 X_NOSE = f35_paint.X_NOSE
 Z_AXIS = f35_paint.Z_AXIS
 M = Matrix.Translation((X_NOSE, 0.0, Z_AXIS)) @ Matrix.Scale(S, 4)
-NAMES = ("AVSTEALTH", "AVSTEALTH_D", "AVSTEALTH_D1")
+NAMES = ("AVAURORA", "AVAURORA_D", "AVAURORA_D1", "AVAURORASW", "AVAURORASW_D")
 
 
 def find_orig(n):
@@ -119,6 +122,32 @@ def revolve(b, nose_s, y, z, profile, seg=14, paint=PAINT_BODY, phase=0.0, sz=1.
     b.loft(rings, paint)
 
 
+def closed_loft(b, rings, paint=PAINT_BODY, start=None, end=None):
+    """b.loft with both ends capped (a closed shell, so the stencil shadow has no open edge), the end faces in their
+    own paint (None = the loft's): an intake mouth or a nozzle exit closed by a dark face."""
+    vr = b.loft(rings, paint, cap_start=True, cap_end=True)
+    for ring, p in ((vr[0], start), (vr[-1], end)):
+        if p is None:
+            continue
+        ids = {v for v in ring if v.is_valid}
+        for f in {f for v in ids for f in v.link_faces}:
+            if all(v in ids for v in f.verts):
+                f[b.paint] = float(p)
+    return vr
+
+
+def nozzle(b, profile_out, profile_in, z=0.0, seg=24, paint=PAINT_METAL, phase=0.0):
+    """Closed nozzle shell: the outside (station, radius) front to back, then the inside back to front, joined into
+    one closed ring of faces (no open edge); a dark disc closes the inside at its front."""
+    def ring(s, r):
+        return [(st(s), r * math.cos(phase + 2 * math.pi * i / seg), z + r * math.sin(phase + 2 * math.pi * i / seg))
+                for i in range(seg)]
+    rings = [ring(s, r) for s, r in profile_out] + [ring(s, r) for s, r in profile_in]
+    b.loft(rings + [rings[0]], paint, cap_start=False, cap_end=False)
+    s0, r0 = profile_in[-1]
+    b.cyl((st(s0 - 0.04), 0, z), (st(s0 + 0.02), 0, z), r0 + 0.005, seg=seg, paint=PAINT_BLACK, phase=phase)
+
+
 # ============================================================================================ airframe
 FUSE = [  # station, half-width, top, bottom, chine height, top / bottom exponent
     (0.02, 0.025, 0.00, -0.07, -0.04, 1.4, 1.6),
@@ -157,12 +186,11 @@ def fuselage(b):
         rings = [iring(4.25, 0.80, 1.58, 0.44, 0.02, -0.60, 0.55), iring(4.55, 0.80, 1.62, 0.46, 0.02, -0.62, 0.55),
                  iring(5.6, 0.82, 1.65, 0.50, 0.0, -0.64, 0.20), iring(6.8, 0.82, 1.67, 0.46, -0.02, -0.62),
                  iring(7.8, 0.82, 1.62, 0.36, -0.03, -0.56)]
-        b.loft(rings, cap_start=False, cap_end=True)
-        b.loft([iring(4.75, 0.86, 1.50, 0.38, 0.02, -0.54, 0.55), iring(4.40, 0.86, 1.50, 0.38, 0.02, -0.54, 0.55)],
-               PAINT_BLACK, cap_start=True, cap_end=False)
+        closed_loft(b, rings, start=PAINT_BLACK)           # the mouth: a dark face (closed, for the shadow)
+        closed_loft(b, [iring(4.75, 0.86, 1.50, 0.38, 0.02, -0.54, 0.55), iring(4.40, 0.86, 1.50, 0.38, 0.02, -0.54, 0.55)],
+                    PAINT_BLACK)
         # lip: the mouth's rim (separate thin ring so the RAM edge paint has its own band)
-        b.loft([iring(4.22, 0.79, 1.60, 0.45, 0.02, -0.61, 0.55), iring(4.40, 0.85, 1.53, 0.39, 0.02, -0.55, 0.55)],
-               cap_start=False, cap_end=False)
+        closed_loft(b, [iring(4.22, 0.79, 1.60, 0.45, 0.02, -0.61, 0.55), iring(4.40, 0.85, 1.53, 0.39, 0.02, -0.55, 0.55)])
         # DSI bump on the fuselage side in front of the mouth
         rings = []
         for s0, r in ((3.55, 0.02), (3.9, 0.17), (4.3, 0.25), (4.7, 0.20), (5.0, 0.05)):
@@ -187,9 +215,7 @@ def fuselage(b):
         b.prism_y([(st(12.0), -0.20), (st(12.8), -0.26), (st(15.35), -0.18), (st(15.35), 0.14), (st(12.6), 0.24),
                    (st(12.0), 0.10)], *sorted((s_ * 0.80, s_ * 1.12)))
     # nozzle: the ceramic-coated petals with a serrated end, the dark inside
-    b.cyl((st(14.55), 0, 0), (st(15.05), 0, 0), 0.70, 0.66, seg=24, paint=PAINT_METAL, caps=(False, False))
-    b.cyl((st(15.05), 0, 0), (st(15.45), 0, 0), 0.66, 0.60, seg=24, paint=PAINT_METAL, caps=(False, False), phase=0.13)
-    b.cyl((st(15.42), 0, 0), (st(14.9), 0, 0), 0.58, 0.48, seg=24, paint=PAINT_BLACK, caps=(False, True))
+    nozzle(b, [(14.55, 0.70), (15.05, 0.66), (15.45, 0.60)], [(15.45, 0.575), (14.9, 0.48)])
     # antennas and blades
     b.box((st(9.0), 0, 0.73), (0.30, 0.04, 0.12), PAINT_BODY)          # spine blade
     b.box((st(7.6), 0, -0.84), (0.30, 0.04, 0.10), PAINT_BODY)         # belly blade
@@ -286,6 +312,98 @@ def housecolor(b):
     b.group = 0
 
 
+# ============================================================================================ stores
+STORES = {}         # group -> (nose station, length, kind): f35_paint colours them
+GBU31 = [(0.0, 0.03), (0.12, 0.10), (0.35, 0.17), (0.7, 0.215), (1.0, 0.23), (2.3, 0.23), (2.75, 0.21), (3.3, 0.15),
+         (3.85, 0.13), (3.88, 0.0)]
+AIM9X = [(0.0, 0.0), (0.06, 0.045), (0.14, 0.064), (2.95, 0.064), (3.02, 0.0)]
+
+
+def plate(b, pts, t, paint=PAINT_BODY):
+    """Flat polygon given thickness t along its normal (fins, bay doors): a closed slab."""
+    p = [Vector(v) for v in pts]
+    n = (p[1] - p[0]).cross(p[2] - p[0]).normalized() * (t / 2)
+    b.loft([[tuple(v - n) for v in p], [tuple(v + n) for v in p]], paint)
+
+
+def fins_x(b, s0, s1, s2, y, z, r_root, span, t=0.02, ang0=45.0, paint=PAINT_BODY):
+    """Four cruciform fins: root from station s0 to s2, tip from s1 to s2, standing out 'span' past r_root."""
+    for k in range(4):
+        a = math.radians(ang0 + 90 * k)
+        d = Vector((0, math.cos(a), math.sin(a)))
+        c = Vector((0, y, z))
+        r0, r1 = c + d * (r_root - 0.01), c + d * (r_root + span)
+        plate(b, [(st(s0), r0.y, r0.z), (st(s2), r0.y, r0.z), (st(s2), r1.y, r1.z), (st(s1), r1.y, r1.z)], t, paint)
+
+
+def gbu31(b, g, y, z, nose_s):
+    """GBU-31 JDAM: a Mk 84 body with the tail kit (cone and four fins) and the mid-body strakes."""
+    b.group = g
+    STORES[g] = (nose_s, 3.88, "gbu31")
+    revolve(b, nose_s, y, z, GBU31, seg=14)
+    fins_x(b, nose_s + 3.15, nose_s + 3.45, nose_s + 3.86, y, z, 0.14, 0.24)
+    fins_x(b, nose_s + 1.15, nose_s + 1.30, nose_s + 2.15, y, z, 0.23, 0.05, t=0.016, ang0=0.0)
+    b.cyl((st(nose_s - 0.06), y, z), (st(nose_s + 0.02), y, z), 0.014, seg=5, paint=PAINT_METAL)   # fuze
+
+
+def aim9x(b, g, y, z, nose_s):
+    b.group = g
+    STORES[g] = (nose_s, 3.02, "aim9x")
+    revolve(b, nose_s, y, z, AIM9X, seg=10)
+    fins_x(b, nose_s + 2.55, nose_s + 2.80, nose_s + 3.0, y, z, 0.064, 0.13, t=0.014)
+    fins_x(b, nose_s + 0.55, nose_s + 0.62, nose_s + 0.80, y, z, 0.064, 0.05, t=0.012)
+
+
+def wing_bottom(y):
+    c = float(wing_te(y) - wing_le(y))
+    return WING_Z - 0.40 * max(0.07, 0.058 * c)
+
+
+def pylon(b, s0, s1, y, z0, z1):
+    """Wing pylon: a slim profile from inside the wing's underside (z0) down to the store's top (z1)."""
+    ya, yb = sorted((y - 0.06, y + 0.06))
+    b.prism_y([(st(s1), z1), (st(s1 - 0.20), z0), (st(s0 + 0.25), z0), (st(s0), z1 + 0.06), (st(s0 + 0.1), z1)][::-1], ya, yb)
+
+
+def belly_z(s0, y):
+    """Lowest z of the fuselage section at station s0 and half-width position y (FUSE's superellipse bottom)."""
+    rows = [r for r in FUSE if r[0] <= s0][-1]
+    _, w, zt, zb, zw, et, eb = rows
+    f = min(abs(y) / w, 0.999)
+    ca = f ** (eb / 2)
+    sa = math.sqrt(max(0.0, 1 - ca * ca))
+    return zw - (zw - zb) * sa ** (2 / eb)
+
+
+def stores(b):
+    """Open weapon bays (doors hanging down) with a GBU-31 in each; GBU-31 on stations 3 / 9, AIM-9X on 1 / 11."""
+    for s_ in (1, -1):
+        L = s_ > 0
+        # bay doors: the outer one hinged at the bay's outer edge, the inner one at the centre-line keel, both
+        # hanging nearly straight down (a little outwards)
+        b.group = G["DOOR_L"] if L else G["DOOR_R"]
+        for yh, depth, lean in ((1.02, 0.62, 0.20), (0.20, 0.42, -0.06)):
+            zh = belly_z(8.6, yh) + 0.02
+            yl = s_ * (yh + lean)
+            plate(b, [(st(6.6), s_ * yh, zh), (st(10.5), s_ * yh, zh), (st(10.4), yl, zh - depth),
+                      (st(6.7), yl, zh - depth)], 0.035)
+        # the bay's GBU-31, half out of the belly
+        gbu31(b, G["BOMB_BL"] if L else G["BOMB_BR"], s_ * 0.60, belly_z(8.6, 0.6) - 0.10, 6.75)
+        # station 3 / 9: GBU-31 on a pylon
+        y = 2.55
+        b.group = G["PYLON_L"] if L else G["PYLON_R"]
+        pylon(b, 8.05, 10.45, s_ * y, wing_bottom(y), -0.36)
+        b.box((st(8.6), s_ * y, -0.37), (0.08, 0.30, 0.04), PAINT_METAL)      # sway braces
+        b.box((st(9.9), s_ * y, -0.37), (0.08, 0.30, 0.04), PAINT_METAL)
+        gbu31(b, G["BOMB_3"] if L else G["BOMB_9"], s_ * y, -0.60, 7.45)
+        # station 1 / 11: AIM-9X
+        y = 4.42
+        b.group = G["PYLON_L"] if L else G["PYLON_R"]
+        pylon(b, 8.95, 10.55, s_ * y, wing_bottom(y), -0.20)
+        aim9x(b, G["AIM9_L"] if L else G["AIM9_R"], s_ * y, -0.27, 8.45)
+    b.group = 0
+
+
 # ============================================================================================ effects
 def burner(name, roll, length, width):
     """Afterburner flame: crossed quads (both windings) behind the nozzle with EA's flash texture by name, as the
@@ -318,18 +436,23 @@ def main():
     tail(wi)
     hc = Builder("HOUSECOLOR01")
     housecolor(hc)
-    body = [b.to_object(M, cleanup=False) for b in (fu, wi, hc)]      # = f35_paint's OBJ_* order
+    sto = Builder("STORES")
+    stores(sto)
+    body = [b.to_object(M, cleanup=False) for b in (fu, wi, hc, sto)]      # = f35_paint's OBJ_* order
     flames = [burner("BURNERFX03", 0, 2.8, 0.62).to_object(M, cleanup=False),
               burner("BURNERFX04", 45, 2.3, 0.54).to_object(M, cleanup=False)]
 
     rmlib.atlas_unwrap(body)
     maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=-4.0, zmax=9.0)
-    geo = dict(S=S, pivot=[X_NOSE, 0.0, Z_AXIS], G=-3.5)
+    geo = dict(S=S, pivot=[X_NOSE, 0.0, Z_AXIS], G=-3.5, bays_open=True,
+               stores={str(k): v for k, v in STORES.items()})
     # where the damaged and hulk textures burn (style.damage): the parts shot away or hit, the engines
-    geo["hits"] = dict(damaged=[G["STAB_R"], G["HC_FIN_R"], [-14.8, 0.0, 0.0, 2.4]], hulk=[G["WING_R"], G["CANOPY"], G["HC_FIN_L"], G["STAB_R"], [-14.8, 0.0, 0.0, 3.0]])
+    eng = [-14.8, 0.0, 0.0]
+    geo["hits"] = dict(damaged=[G["STAB_R"], G["HC_FIN_R"], G["BOMB_9"], eng + [2.4]],
+                       hulk=[G["WING_L"], G["CANOPY"], G["HC_FIN_R"], G["STAB_R"], eng + [3.0]])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     variants = {"RM_F35": "new", "RM_F35_D": "damaged", "RM_F35_D1": "hulk", "RM_F35HC": "hc",
-                "RM_F35HC_D": "hc_damaged"}
+                "RM_F35HC_D": "hc_damaged", "RM_F35SW": "sw", "RM_F35SW_D": "sw_damaged"}
     for name, var in variants.items():
         img = f35_paint.paint(maps, geo, var)[0]
         dds.save_dxt1(os.path.join(out_tex, name + ".dds"), img)
@@ -339,44 +462,49 @@ def main():
 
     rmlib.smooth_by_angle(body, 38.0)
     by = {o.name: o for o in body}
+    NAMES_B = ("FUSELAGE", "WINGS", "STORES", "HOUSECOLOR01")
 
     def variant(tag, drop):
         objs = {}
-        for n in ("FUSELAGE", "WINGS", "HOUSECOLOR01"):
+        for n in NAMES_B:
             o = rmlib.copy_object(by[n], f"{n}_{tag}")
             rmlib.drop_groups(o, drop)
             objs[n] = o
         return objs
 
     def parts(objs, tex, hc_tex, full=True):
-        p = [dict(object=objs[n], name=n, bone="CHASSIS", kind="body", texture=tex + ".tga")
-             for n in ("FUSELAGE", "WINGS")]
+        p = [dict(object=objs[n], name=n, bone="MESH01", kind="body", texture=tex + ".tga")
+             for n in ("FUSELAGE", "WINGS", "STORES") if len(objs[n].data.polygons)]
         if full:
             p.append(dict(object=objs["HOUSECOLOR01"], name="HOUSECOLOR01", bone="HOUSECOLOR01", kind="housecolor",
                           texture=hc_tex + ".tga"))
             for f in flames:
                 p.append(dict(object=f, name=f.name, bone=f.name, kind="fx", texture="EXTnkMzl01.tga"))
         else:   # the hulk has no HOUSECOLOR01 or burner bones: the tips stay, burnt, on the body
-            p.append(dict(object=objs["HOUSECOLOR01"], name="TIPS", bone="CHASSIS", kind="body", texture=tex + ".tga"))
+            p.append(dict(object=objs["HOUSECOLOR01"], name="TIPS", bone="MESH01", kind="body", texture=tex + ".tga"))
         return p
 
-    # damaged (REALLYDAMAGED): scorched, the right stabiliser and the right fin's top gone
-    dmg = {G["STAB_R"], G["HC_STAB_R"], G["HC_FIN_R"]}
-    # hulk (RUBBLE, AmericaJetStealthFighterHulk): the right wing broken off (the original hulk also loses its right
-    # wing and the contrail bones), the canopy gone, the left fin's top and the right stabiliser gone
-    hulk = {G["WING_R"], G["HC_TIP_R"], G["CANOPY"], G["HC_FIN_L"], G["STAB_R"], G["HC_STAB_R"]}
+    # damaged (REALLYDAMAGED): scorched, the right stabiliser and the right fin's top gone, two stores already lost
+    dmg = {G["STAB_R"], G["HC_STAB_R"], G["HC_FIN_R"], G["BOMB_9"], G["AIM9_L"]}
+    # hulk (RUBBLE, AmericaJetAuroraHulk): the left wing broken off (the original hulk also loses its left wing and the
+    # WINGTIP01 bone), the canopy, the right fin's top and the right stabiliser gone, every store and door gone
+    hulk = {G["WING_L"], G["HC_TIP_L"], G["CANOPY"], G["HC_FIN_R"], G["STAB_R"], G["HC_STAB_R"], G["DOOR_L"],
+            G["DOOR_R"], G["BOMB_BL"], G["BOMB_BR"], G["BOMB_3"], G["BOMB_9"], G["AIM9_L"], G["AIM9_R"],
+            G["PYLON_L"], G["PYLON_R"]}
     report = []
-    jobs = [("avstealth", "AVSTEALTH", variant("n", set()), "RM_F35", "RM_F35HC", True),
-            ("avstealth_d", "AVSTEALTH_D", variant("d", dmg), "RM_F35_D", "RM_F35HC_D", True),
-            ("avstealth_d1", "AVSTEALTH_D1", variant("h", hulk), "RM_F35_D1", None, False)]
+    jobs = [("avaurora", "AVAURORA", variant("n", set()), "RM_F35", "RM_F35HC", True),
+            ("avaurora_d", "AVAURORA_D", variant("d", dmg), "RM_F35_D", "RM_F35HC_D", True),
+            ("avaurora_d1", "AVAURORA_D1", variant("h", hulk), "RM_F35_D1", None, False),
+            ("avaurorasw", "AVAURORASW", variant("sw", set()), "RM_F35SW", "RM_F35HC", True),
+            ("avaurorasw_d", "AVAURORASW_D", variant("swd", dmg), "RM_F35SW_D", "RM_F35HC_D", True)]
     for fname, model, objs, tex, hc_tex, full in jobs:
         n = rmlib.export_w3d(os.path.join(out_w3d, fname + ".w3d"), model, orig[model].pivots,
                              parts(objs, tex, hc_tex, full))
-        report.append((fname, n, rmlib.triangles([objs["FUSELAGE"], objs["WINGS"], objs["HOUSECOLOR01"]])))
+        report.append((fname, n, rmlib.triangles([objs[k] for k in NAMES_B])))
     for name, tris, body_tris in report:
         print(f"{name}: {tris} triangles ({body_tris} without the afterburner flames)")
     with open(os.path.join(args.out, "build-report-f35.txt"), "w") as f:
-        f.write(f"F-35A for the Stealth fighter: {S} game units per metre\n")
+        f.write(f"F-35A for the Aurora: {S} game units per metre\n")
         for name, tris, body_tris in report:
             f.write(f"{name} {tris} (airframe {body_tris})\n")
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_prev, "f35.blend"))

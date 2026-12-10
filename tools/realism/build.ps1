@@ -77,15 +77,8 @@ $allUnits = [ordered]@{
         RealName = 'Leopard 2A6'
         Cameo   = @{ Name = 'Leopard2'; Kind = 'ground'; Yaw = 25; Pitch = 10; X = 0.0; Y = 0.0; Fill = 0.95; Erase = '-0.5,0.1,0.5,0.46' }
     }
-    f16 = @{
-        Script  = 'models\f16.py'
-        Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
-        Extract = @('art\w3d\avaurora')
-        Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')
-        Renders = [ordered]@{ f16 = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw') }
-        RealName = 'F-16C Fighting Falcon'
-        Cameo   = @{ Name = 'F16'; Kind = 'air'; Yaw = 39; Pitch = 18; Bank = 26; Climb = -10; X = 0.06; Y = -0.01; Fill = 0.62; Erase = '-0.45,-0.45,0.05,0.12'; Views = @{ avaurorasw = @{ Yaw = 102; Pitch = 21; Bank = 20; Climb = 6; X = 0.02; Y = 0.14; Fill = 0.49; Erase = '-0.3,-0.2,0.35,0.3' } } }
-    }
+    # f16 (models\f16.py, F-16C Fighting Falcon): not built. It stood on the Aurora, then briefly on the Stealth fighter;
+    # the owner keeps EA's Stealth fighter ("for recognisability"), so the F-16 is used nowhere. The scripts stay.
     hmmwv = @{   # HMMWV M1151 (with the TOW upgrade parts), on the Humvee
         Script  = 'models\hmmwv.py'
         RealName = 'HMMWV M1151'
@@ -154,14 +147,15 @@ $allUnits = [ordered]@{
         Models  = @('avraptor', 'avraptor_d', 'avraptor_d1', 'avraptor_d1b', 'avraptor_d2', 'avraptor_d3', 'avraptor_d4', 'avraptorag', 'avraptorag_d')
         Renders = [ordered]@{ f22 = @('avraptor', 'avraptorag'); f22_damaged = @('avraptor_d', 'avraptor_d1b', 'avraptor_d1') }
     }
-    f35 = @{     # F-35A Lightning II, on the Stealth fighter
+    f35 = @{     # F-35A Lightning II, on the Aurora and the Superweapon general's Alpha Aurora (until the jet swap it
+                 # stood on the Stealth fighter)
         Script  = 'models\f35.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'F-35A Lightning II'
-        Cameo   = @{ Name = 'F35'; Kind = 'air'; Yaw = -40; Pitch = 45; Bank = 0; Climb = -10; X = -0.03; Y = -0.04; Fill = 0.85 }
-        Extract = @('art\w3d\avstealth')
-        Models  = @('avstealth', 'avstealth_d', 'avstealth_d1')
-        Renders = [ordered]@{ f35 = @('avstealth'); f35_damaged = @('avstealth_d', 'avstealth_d1') }
+        Cameo   = @{ Name = 'F35'; Kind = 'air'; Yaw = 39; Pitch = 18; Bank = 26; Climb = -10; X = 0.06; Y = -0.01; Fill = 0.62; Erase = '-0.45,-0.45,0.05,0.12;0.0,0.05,0.5,0.45;-0.35,0.05,0.05,0.3'; Views = @{ avaurorasw = @{ Yaw = 102; Pitch = 21; Bank = 20; Climb = 6; X = 0.02; Y = 0.14; Fill = 0.49; Erase = '-0.3,-0.2,0.35,0.3;0.05,0.2,0.4,0.5' } } }   # keys of EA's Aurora picture; avaurorasw: the Alpha Aurora's (RM_Cameo_F35SW)
+        Extract = @('art\w3d\avaurora')
+        Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')   # AG and _d2-_d4 are used by nothing
+        Renders = [ordered]@{ f35 = @('avaurora', 'avaurorasw'); f35_damaged = @('avaurora_d', 'avaurora_d1', 'avaurorasw_d') }
     }
     apache = @{  # AH-64E Apache, on the Comanche
         Script  = 'models\apache.py'
