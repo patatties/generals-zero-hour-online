@@ -622,7 +622,7 @@ the new models; the in-game shots are `stillshots.ps1 -StressUnits <template> -U
 |---|---|---|---|---|
 | `hmmwv` | AmericaVehicleHumvee (`AVHummer`) | HMMWV M1151 | 357 / 37 | 5572, 5412, 1480, 412 + 64 |
 | `m997` | AmericaVehicleMedic (`AVAmbulance`) | M997 Ambulance | 266 / 29 | 3384, 3312, 2724, 380 + 68 |
-| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 5896, 5696, 3272, 208 + 664 + 980 |
+| `himars` | AmericaVehicleTomahawk (`AVTomahawk`) | M142 HIMARS | 250 / 15 | 6588, 6388, 3272, 208 + 228 + 1388 |
 | `mshorad` | AmericaTankAvenger (`AVAvnger`, turret `AVAvnger_G`) | M-SHORAD Stryker | 365 / 26 (turret 219 / 9) | 5832, 5716, 4720; turret 1556, 1352 |
 | `leonidas` | AmericaTankMicrowave (`AVThundrblt`) | Stryker Leonidas HPM | 345 / 18 | 5592, 5544, 2568, 216 + 48 + 404 |
 | `ugv` | AmericaVehicleSentryDrone (`AVSentry`) | Robotic Combat Vehicle | 473 / 19 | 4860, 4764, 3452, 132 + 292 + 312 |
