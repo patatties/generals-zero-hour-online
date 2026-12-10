@@ -216,10 +216,12 @@ def thigh_pocket(sk, body, rig, mat=MAT_UNIFORM):
 class Gun:
     """A weapon built in its own frame (metres); place() makes the matrix to the gun bone."""
 
-    def __init__(self, sk, rig, grip_to_muzzle, cap=1.3):
+    def __init__(self, sk, rig, grip_to_muzzle, cap=1.3, floor=0.0):
+        """floor: the smallest scale (x the soldier's), so a long gun (the .50 cal) may reach past EA's MUZZLE01
+        rather than shrink to it."""
         self.sk, self.rig = sk, rig
         md = rig.muzzle_dist()
-        self.k = min(md / grip_to_muzzle, rig.S * cap)
+        self.k = max(min(md / grip_to_muzzle, rig.S * cap), rig.S * floor)
         self.short = md - grip_to_muzzle * self.k     # game units the muzzle falls short of MUZZLE01
         self.len = grip_to_muzzle
         self.M = rig.gun_frame() @ Matrix.Scale(self.k, 4)
@@ -694,3 +696,298 @@ def knife(sk, rig, bone, lo, hi):
     sk.group = MAT_METAL
     sk.poly([Vector((-0.7, -0.03, zc + 0.16)), Vector((1.4, 0, zc + 0.12)), Vector((1.6, 0, zc)), Vector((-0.7, 0.0, zc - 0.16))])
     sk.poly([Vector((-0.7, 0.0, zc - 0.16)), Vector((1.6, 0, zc)), Vector((1.4, 0, zc + 0.12)), Vector((-0.7, 0.03, zc + 0.16))])
+
+
+# ------------------------------------------------------------------------------------------- around 2003 (the game's era)
+def helmet_pasgt(sk, info, mat=MAT_HELMET, band=None, goggles=True):
+    """PASGT (the US 'Fritz' helmet, 2003): a deep shell that comes down over the ears and the neck with a flared
+    rim, in a cloth cover (mat: the uniform's camouflage); band: the scrim band round it (team colour); goggles
+    on the band at the front."""
+    H = info["H"]
+    c = info["head_c"] + Vector((-0.006 * H, 0, 0.030 * H))
+    sk.on(bone="head")
+    sk.group = mat
+    sk.ellipsoid(c, 0.140 * H, 0.128 * H, 0.134 * H, seg=16, rings=6, z0=-0.30, z1=1.0, squash_top=0.92)
+    # the skirt: lower at the sides and the back (over ears and neck), the flare of the rim
+    sk_rings = []
+    for dz, k in ((-0.040, 1.0), (-0.090, 1.07)):
+        ring = []
+        for i in range(16):
+            a = 2 * math.pi * i / 16
+            ca, sa = math.cos(a), math.sin(a)
+            drop = 0.0 if ca > 0.55 else (0.030 * H * (0.55 - ca))      # the front stays over the brow
+            ring.append(c + Vector((0.140 * H * k * ca, 0.128 * H * k * sa, dz * H - drop)))
+        sk_rings.append(ring)
+    sk.loft(sk_rings, cap_start=False, cap_end=False)
+    sk.loft(list(reversed([[p + Vector((0, 0, 0.012 * H)) for p in r] for r in sk_rings])), cap_start=False, cap_end=False)
+    if band is not None:
+        sk.group = band
+        bands = [[c + Vector((0.146 * H * k * math.cos(2 * math.pi * i / 16), 0.134 * H * k * math.sin(2 * math.pi * i / 16),
+                              dz * H)) for i in range(16)] for dz, k in ((0.000, 1.0), (0.055, 0.975))]
+        sk.loft(bands, cap_start=False, cap_end=False)
+    if goggles:
+        sk.group = MAT_GLASS
+        for s in (1, -1):
+            sk.ellipsoid(c + Vector((0.128 * H, s * 0.040 * H, 0.060 * H)), 0.018 * H, 0.034 * H, 0.022 * H, seg=8, rings=3)
+        sk.group = MAT_BLACK
+        sk.rbox(c + Vector((0.130 * H, 0, 0.060 * H)), (0.014 * H, 0.020 * H, 0.016 * H), r=0.3)
+    sk.group = MAT_STRAP
+    for s in (1, -1):
+        so.strap(sk, c + Vector((0.01 * H, s * 0.10 * H, -0.09 * H)), info["head_c"] + Vector((0.07 * H, s * 0.05 * H, -0.12 * H)),
+                 0.012 * H, 0.006 * H, normal=Vector((0, s, 0)))
+
+
+def rifle_m16a2(sk, rig, acog=False):
+    """M16A2/A4 (US Army / Marines, 2003): fixed A2 stock, round ribbed handguard, the carry handle with the rear
+    sight (A2) or a flat top with an ACOG (A4), triangular front sight post, birdcage flash hider, 30-round
+    magazine. Black. Grip to muzzle about 0.66 m (20" barrel)."""
+    g = Gun(sk, rig, 0.66)
+    B, M = MAT_BLACK, MAT_METAL
+    _gbox(sk, -0.07, 0.15, 0.034, -0.030, 0.045, B)              # lower + upper receiver
+    _gbox(sk, -0.05, 0.10, 0.026, 0.045, 0.058, B, r=0.0)        # upper's top
+    sk.group = B
+    sk.cyl(Vector((0.15, 0, 0.012)), Vector((0.44, 0, 0.012)), 0.030, 0.027, seg=10)       # round handguard
+    for x in (0.18, 0.26, 0.34, 0.42):                             # its ribs
+        _gcyl(sk, x, x + 0.012, 0.032, z=0.012, mat=B, seg=10)
+    _gcyl(sk, 0.44, 0.62, 0.008, z=0.014, mat=M)                   # barrel
+    _gcyl(sk, 0.62, 0.66, 0.011, z=0.014, mat=B)                   # birdcage
+    # front sight: the triangle on the barrel
+    sk.group = B
+    sk.poly([Vector((0.47, -0.010, 0.020)), Vector((0.53, -0.010, 0.020)), Vector((0.505, -0.006, 0.090))])
+    sk.poly([Vector((0.53, 0.010, 0.020)), Vector((0.47, 0.010, 0.020)), Vector((0.505, 0.006, 0.090))])
+    sk.poly([Vector((0.47, 0.010, 0.020)), Vector((0.47, -0.010, 0.020)), Vector((0.505, -0.006, 0.090)), Vector((0.505, 0.006, 0.090))])
+    sk.poly([Vector((0.53, -0.010, 0.020)), Vector((0.53, 0.010, 0.020)), Vector((0.505, 0.006, 0.090)), Vector((0.505, -0.006, 0.090))])
+    if acog:
+        _gbox(sk, 0.0, 0.07, 0.026, 0.058, 0.070, B, r=0.0)       # flat top rail
+        _gcyl(sk, -0.01, 0.12, 0.020, z=0.095, mat=B, seg=8)       # ACOG
+        sk.group = MAT_OPTIC
+        sk.cyl(Vector((0.12, 0, 0.095)), Vector((0.122, 0, 0.095)), 0.019, seg=8)
+    else:
+        # the carry handle: two posts and the bar, the A2 rear sight drum at its back
+        _gbox(sk, -0.03, 0.10, 0.018, 0.085, 0.100, B, r=0.0)
+        for x in (-0.02, 0.085):
+            _gbox(sk, x, x + 0.018, 0.018, 0.055, 0.088, B, r=0.0)
+        _gbox(sk, -0.045, -0.015, 0.030, 0.080, 0.112, B, r=0.3)
+    # A2 stock: long and fixed, with the butt plate
+    sk.group = B
+    sk.rbox(Vector((-0.22, 0, -0.005)), (0.30, 0.038, 0.075), r=0.3)
+    _gbox(sk, -0.38, -0.36, 0.040, -0.075, 0.055, B, r=0.3)
+    _slant(sk, -0.005, -0.025, 0.026, 0.032, 0.095, 18, B)        # pistol grip
+    _slant(sk, 0.075, -0.025, 0.024, 0.060, 0.16, 12, B)          # 30-round magazine (curve as a lean)
+    _gbox(sk, 0.0, 0.04, 0.010, -0.050, -0.030, B, r=0.0)         # trigger guard
+    return g
+
+
+def launcher_javelin_2003(sk, rig):
+    """FGM-148 Javelin as fielded in 2003: the launch tube assembly (olive, 1.2 m, 14 cm, with the wider round end
+    caps and the battery coolant unit under the rear) and the Command Launch Unit clamped on its left: a big box
+    with the day/night sight's round objective at the front, the rubber eyecup at the back and two handles under it.
+    Grip (the CLU's right handle) to the tube's front ~0.80 m."""
+    g = Gun(sk, rig, 0.80, cap=1.25)
+    T, B, C = MAT_TUBE, MAT_BLACK, MAT_FURN
+    z = 0.07
+    _gcyl(sk, -0.38, 0.70, 0.070, z=z, mat=T, seg=14)                        # the tube
+    for x0, x1, r in ((0.66, 0.80, 0.098), (-0.46, -0.34, 0.098)):           # end caps (front, rear)
+        _gcyl(sk, x0, x1, r, z=z, mat=T, seg=14)
+        _gcyl(sk, x1 - 0.015 if x0 > 0 else x0, x1 if x0 > 0 else x0 + 0.015, r * 0.88, z=z, mat=B, seg=14)
+    for x in (0.64, -0.32):                                                    # cap rims
+        _gcyl(sk, x, x + 0.02, 0.080, z=z, mat=B, seg=14)
+    _gbox(sk, -0.33, -0.12, 0.10, z - 0.15, z - 0.07, B, r=0.3)               # battery coolant unit
+    for x in (-0.10, 0.36):                                                    # strap swivels and the strap
+        _gcyl(sk, x, x + 0.025, 0.074, z=z, mat=MAT_STRAP, seg=12)
+    sk.group = MAT_STRAP
+    sk.rbox(Vector((0.13, -0.075, z - 0.04)), (0.46, 0.006, 0.020), r=0.0)
+    # the CLU on the left of the tube, from the middle back towards the gunner's eye
+    y = 0.155
+    sk.group = C
+    sk.rbox(Vector((-0.02, y, z + 0.02)), (0.36, 0.17, 0.22), r=0.25)        # main body
+    sk.rbox(Vector((0.16, y, z + 0.05)), (0.06, 0.16, 0.17), r=0.3)          # sight head
+    sk.group = B
+    sk.cyl(Vector((0.19, y, z + 0.05)), Vector((0.215, y, z + 0.05)), 0.062, seg=12)   # objective ring
+    sk.group = MAT_OPTIC
+    sk.cyl(Vector((0.215, y, z + 0.05)), Vector((0.218, y, z + 0.05)), 0.054, seg=12)  # lens
+    sk.group = B
+    sk.cyl(Vector((-0.20, y - 0.02, z + 0.06)), Vector((-0.27, y - 0.02, z + 0.06)), 0.030, 0.036, seg=10)  # eyecup
+    sk.rbox(Vector((-0.06, y + 0.09, z + 0.03)), (0.12, 0.02, 0.06), r=0.3)  # switch panel
+    for yy in (y + 0.07, y - 0.07):                                            # the two handles under the CLU
+        sk.group = B
+        R = Matrix.Rotation(math.radians(-12), 3, "Y")
+        sk.rbox(Vector((0.03, yy, z - 0.13)), (0.035, 0.032, 0.11), r=0.35, rot=R)
+    sk.group = B                                                               # the hand position on the right
+    _slant(sk, 0.02, z - 0.07, 0.026, 0.032, 0.09, 10, B)
+    return g
+
+
+def rifle_m82a1(sk, rig):
+    """Barrett M82A1 (.50 BMG, the US Army's M107 from 2002): a long flat receiver, the 29" barrel with its big
+    double-chamber muzzle brake, a 10-round box magazine ahead of the grip, the bipod swung down under the
+    receiver's front, a long scope, carry handle and the padded butt. Grip to muzzle ~1.05 m. Wrapped with a
+    team-coloured rag at the fore-end (reads from above)."""
+    g = Gun(sk, rig, 1.05, cap=1.3, floor=1.15)
+    B, M = MAT_BLACK, MAT_METAL
+    _gbox(sk, -0.12, 0.42, 0.060, -0.045, 0.070, B, r=0.2)          # upper + lower receiver
+    _gbox(sk, 0.10, 0.40, 0.064, -0.040, 0.020, B, r=0.3)          # the barrel shroud / fore-end
+    _gcyl(sk, 0.40, 0.95, 0.018, z=0.025, mat=M, seg=10)            # barrel
+    sk.group = B                                                     # muzzle brake: a block with two ports
+    sk.rbox(Vector((1.00, 0, 0.025)), (0.10, 0.070, 0.050), r=0.2)
+    sk.group = MAT_METAL
+    for x in (0.975, 1.025):
+        sk.rbox(Vector((x, 0, 0.025)), (0.018, 0.074, 0.036), r=0.0)
+    _gbox(sk, -0.42, -0.12, 0.050, -0.050, 0.060, B, r=0.2)         # stock
+    _gbox(sk, -0.46, -0.41, 0.056, -0.070, 0.070, MAT_PAD, r=0.4)   # recoil pad
+    _gbox(sk, -0.33, -0.16, 0.040, -0.085, -0.050, B, r=0.3)        # monopod / grip under the butt
+    _slant(sk, 0.0, -0.045, 0.030, 0.036, 0.11, 18, B)             # pistol grip
+    _gbox(sk, 0.06, 0.16, 0.050, -0.150, -0.045, B, r=0.2)          # 10-round magazine
+    _gcyl(sk, -0.05, 0.30, 0.024, z=0.125, mat=B, seg=10)           # scope tube
+    _gcyl(sk, 0.22, 0.34, 0.034, z=0.125, mat=B, seg=10)            # objective bell
+    _gcyl(sk, -0.09, -0.02, 0.030, z=0.125, mat=B, seg=10)          # eyepiece
+    sk.group = MAT_OPTIC
+    sk.cyl(Vector((0.34, 0, 0.125)), Vector((0.342, 0, 0.125)), 0.030, seg=10)
+    for x in (0.02, 0.22):                                           # scope rings
+        _gbox(sk, x, x + 0.03, 0.040, 0.070, 0.105, B, r=0.0)
+    _gbox(sk, 0.08, 0.20, 0.014, 0.075, 0.150, B, r=0.0)            # carry handle
+    for s in (1, -1):                                                # the bipod's legs, splayed forward-down
+        sk.group = B
+        sk.cyl(Vector((0.38, s * 0.02, -0.03)), Vector((0.52, s * 0.10, -0.26)), 0.010, seg=6)
+        sk.cyl(Vector((0.52, s * 0.10, -0.26)), Vector((0.54, s * 0.11, -0.28)), 0.016, seg=6)
+    sk.group = MAT_TEAM                                              # the rag round the fore-end
+    sk.cyl(Vector((0.22, 0, -0.010)), Vector((0.34, 0, -0.010)), 0.045, seg=10)
+    return g
+
+
+def rifle_qbz95(sk, rig, bayonet=True):
+    """QBZ-95 (PLA, 5.8 mm, 2003): a bullpup: the magazine behind the pistol grip, a long carrying handle with
+    the sight on top, the short barrel with its flash hider. Black polymer. Grip to muzzle ~0.50 m."""
+    g = Gun(sk, rig, 0.50)
+    B, M = MAT_BLACK, MAT_METAL
+    _gbox(sk, -0.38, 0.26, 0.046, -0.040, 0.050, B, r=0.4)        # the body, butt to fore-end
+    _gbox(sk, -0.40, -0.36, 0.048, -0.070, 0.055, B, r=0.3)       # butt plate
+    _gbox(sk, -0.24, 0.20, 0.022, 0.050, 0.065, B, r=0.0)         # carrying handle base
+    _gbox(sk, -0.20, 0.16, 0.026, 0.090, 0.108, B, r=0.3)         # the handle
+    for x in (-0.20, 0.13):
+        _gbox(sk, x, x + 0.03, 0.022, 0.060, 0.095, B, r=0.0)
+    _gcyl(sk, 0.26, 0.45, 0.010, z=0.012, mat=M)                  # barrel
+    _gcyl(sk, 0.45, 0.50, 0.015, z=0.012, mat=B)                  # flash hider
+    _slant(sk, 0.0, -0.035, 0.028, 0.034, 0.10, 15, B)           # pistol grip (forward)
+    _slant(sk, -0.16, -0.035, 0.024, 0.060, 0.14, 14, B)         # magazine behind it
+    _gbox(sk, 0.0, 0.06, 0.010, -0.070, -0.040, B, r=0.0)         # trigger guard
+    if bayonet:
+        sk.group = M
+        sk.poly([Vector((0.44, -0.003, -0.012)), Vector((0.66, 0.0, -0.018)), Vector((0.44, 0.003, -0.030))])
+        sk.poly([Vector((0.44, 0.003, -0.012)), Vector((0.44, -0.003, -0.030)), Vector((0.66, 0.0, -0.018))])
+        _gbox(sk, 0.40, 0.45, 0.016, -0.032, -0.006, B)
+    return g
+
+
+def launcher_pf89(sk, rig):
+    """PF-89 (Type 89 80 mm, PLA from 1989): a slim olive one-shot tube with the folding optical sight and the
+    grip/trigger group under it, the shoulder rest behind. Grip to muzzle ~0.62 m."""
+    g = Gun(sk, rig, 0.62, cap=1.25)
+    T, B = MAT_TUBE, MAT_BLACK
+    _gcyl(sk, -0.38, 0.62, 0.050, z=0.06, mat=T, seg=12)
+    _gcyl(sk, 0.58, 0.62, 0.056, z=0.06, mat=B, seg=12)                     # muzzle cover rim
+    _gcyl(sk, -0.42, -0.36, 0.058, z=0.06, mat=B, seg=12)                   # rear cap
+    _slant(sk, 0.0, 0.0, 0.026, 0.034, 0.10, 15, B)                          # grip and trigger group
+    _gbox(sk, -0.04, 0.08, 0.030, -0.02, 0.012, B, r=0.3)
+    _slant(sk, -0.20, 0.01, 0.03, 0.06, 0.07, -10, B)                        # shoulder rest
+    sk.group = B
+    sk.rbox(Vector((0.08, 0.075, 0.10)), (0.10, 0.03, 0.06), r=0.3)         # optical sight on the left
+    sk.group = MAT_OPTIC
+    sk.rbox(Vector((0.13, 0.075, 0.10)), (0.006, 0.024, 0.04), r=0.2)
+    return g
+
+
+def _tuft(sk, p, d, L, w, rng, mats):
+    """One ghillie tuft: a thin three-sided cone of jute from p along d (a bit random), w wide at its root."""
+    d = (d + Vector((rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35), rng.uniform(-0.25, 0.1)))).normalized()
+    sk.group = mats[rng.randrange(len(mats))]
+    sk.cyl(p, p + d * L * rng.uniform(0.7, 1.3), w * rng.uniform(0.8, 1.2), 0.0, seg=3, caps=(True, False),
+           phase=rng.uniform(0, 2.1))
+
+
+def ghillie_suit(sk, body, info, rig, mats=(MAT_CLOTH, MAT_PAD, MAT_HAIR), hood=True, density=1.0, seed=7):
+    """A sniper's ghillie suit: a hood and many layered jute tufts over the head, shoulders, back, arms and legs,
+    hanging down and out so they break up the figure. Every tuft rides the bone of the part it grows on (head,
+    chest, arm and leg chains), so it moves with EA's animations. ~1500 triangles at density 1."""
+    import random
+    rng = random.Random(seed)
+    m = body.m
+    H = info["H"]
+    ring, at = so.torso_ring_fn(info)
+    down = Vector((0, 0, -1))
+    # the hood over the head (the cloth under the tufts)
+    hc = info["head_c"] + Vector((-0.012 * H, 0, 0.020 * H))
+    if hood:
+        sk.on(bone="head")
+        sk.group = mats[0]
+        sk.ellipsoid(hc, 0.140 * H, 0.132 * H, 0.140 * H, seg=12, rings=5, z0=-0.45, z1=1.0, squash_top=0.9)
+        for k in range(int(40 * density)):
+            a = rng.uniform(0, 2 * math.pi)
+            e = rng.uniform(-0.2, 1.0)
+            if math.cos(a) > 0.6 and e < 0.55:       # keep the face open
+                continue
+            n = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)))
+            p = hc + Vector((n.x * 0.130 * H, n.y * 0.122 * H, n.z * 0.130 * H))
+            _tuft(sk, p, (n * 0.4 + down).normalized(), 0.16 * H, 0.022 * H, rng, mats)
+    # shoulders, back and chest: rings of tufts from the shoulders down to the belt, thicker at the back
+    sk.on(bone="chest")
+    zs = [info["sh_z"] + m(0.04) - m(0.07) * i for i in range(6)]
+    for row, z in enumerate(zs):
+        if row >= 3:
+            sk.on(chain=("torso",))
+        hw, hd, _ = at(z)
+        cnt = int((16 - row) * density)
+        for i in range(cnt):
+            a = 2 * math.pi * (i + rng.random() * 0.6) / cnt
+            ca, sa = math.cos(a), math.sin(a)
+            if ca > 0.2 and row >= 2:                # the chest stays thinner (the gun, the hands)
+                if rng.random() < 0.6:
+                    continue
+            p = Vector((info["cx"](z) + (hd + m(0.03)) * ca, (hw + m(0.02)) * sa, z))
+            out = Vector((ca, sa, 0))
+            _tuft(sk, p, (out * 0.45 + down).normalized(), m(0.22 if ca < 0 else 0.15), m(0.035), rng, mats)
+    # arms: tufts along the upper and the forearm, hanging down (T-pose: the arm lies along y)
+    for s in "lr":
+        sk.on(chain=("arm", s))
+        a0, a1, a2 = rig.j["shoulder_" + s], rig.j["elbow_" + s], rig.j["wrist_" + s]
+        for (p0, p1), k_n in (((a0, a1), 9), ((a1, a2), 7)):
+            for i in range(int(k_n * density)):
+                t = (i + rng.random()) / (k_n * density)
+                c = p0.lerp(p1, t)
+                ph = rng.uniform(-math.pi, math.pi)
+                off = Vector((math.cos(ph), 0, math.sin(ph))) * m(0.055)
+                _tuft(sk, c + off, (off.normalized() * 0.3 + down).normalized(), m(0.15), m(0.028), rng, mats)
+    # legs: the back and the sides of the thighs and shins (the front stays clearer: kneeling, prone)
+    for s in "lr":
+        sk.on(chain=("leg", s))
+        h0, k0, a0 = rig.j["hip_" + s], rig.j["knee_" + s], rig.j["ankle_" + s]
+        for (p0, p1), k_n in (((h0, k0), 12), ((k0, a0 + Vector((0, 0, m(0.20)))), 8)):
+            for i in range(int(k_n * density)):
+                t = (i + rng.random()) / (k_n * density)
+                c = p0.lerp(p1, t)
+                ph = rng.uniform(math.pi * 0.35, math.pi * 1.65)        # mostly the back and the sides
+                off = Vector((math.cos(ph), math.sin(ph), 0)) * m(0.075)
+                _tuft(sk, c + off, (off.normalized() * 0.35 + down).normalized(), m(0.17), m(0.030), rng, mats)
+
+
+def armbands(sk, body, rig, mat=MAT_TEAM2, sides="lr"):
+    """Team-coloured armbands on the upper arms (where a ghillie leaves the team nowhere else to show)."""
+    m = body.m
+    for s in sides:
+        sh, el = rig.j["shoulder_" + s], rig.j["elbow_" + s]
+        sk.on(bone="upper_" + s)
+        sk.group = mat
+        c0, c1 = sh.lerp(el, 0.30), sh.lerp(el, 0.55)
+        sk.cyl(c0, c1, m(0.068), seg=10)
+
+
+def marker_panel(sk, body, info, mat=MAT_TEAM):
+    """A VS-17 style marker panel tied on the back (snipers carry one to be seen by friendly aircraft): a flat
+    team-coloured sheet on the upper back, reads from above."""
+    m = body.m
+    ring, at = so.torso_ring_fn(info)
+    z = info["sh_z"] - m(0.10)
+    hw, hd, _ = at(z)
+    sk.on(bone="chest")
+    sk.group = mat
+    sk.rbox(Vector((info["cx"](z) - hd - m(0.06), 0, z + m(0.03))), (m(0.02), m(0.26), m(0.18)), r=0.1)

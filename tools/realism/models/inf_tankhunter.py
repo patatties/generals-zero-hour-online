@@ -1,8 +1,8 @@
-"""China Tank Hunter -> a PLA anti-tank gunner with the PF-98 (realism mod, Real-units on).
+"""China Tank Hunter -> a PLA anti-tank gunner of 2003 with the PF-89 (realism mod, Real-units on).
 
-Type 07 woodland digital, QGF-03 helmet with team band, load-bearing vest (team colour), a pack for the rounds,
-the PF-98 120 mm launcher with its fire control sight. EA's BONE_WARHEAD (the visible RPG round) gets no geometry:
-the PF-98's round sits in the tube. Model: NIMSST_SKN on NIMSST_SKL.
+Type 99 woodland, a patrol cap with team band, load-bearing vest (team colour), a big pack for the rounds, the
+PF-89 80 mm launcher with its optical sight. EA's BONE_WARHEAD (the visible RPG round) gets no geometry: the PF-89's
+round sits in the tube.
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,8 +19,7 @@ def build(sk, rig):
     kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=False, kind="vest")
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR, ifak=False)
     kit.assault_pack(sk, body, info, mat=MAT_GEAR, size=1.3)
-    kit.knee_pads(sk, body, rig, mat=MAT_PAD)
-    info["gun"] = kit.launcher_pf98(sk, rig)
+    info["gun"] = kit.launcher_pf89(sk, rig)
     return info
 
 

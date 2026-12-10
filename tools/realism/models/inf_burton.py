@@ -28,7 +28,7 @@ def build(sk, rig):
 
 
 SPEC = dict(unit="burton", texture="ZHCA_RM_Burton.tga", attack="AIHERO_ATA", build=build,
-            palette=us_palette(skin=(0.72, 0.54, 0.41), uniform=(0.34, 0.36, 0.28), MAT_CLOTH=dict(col=(0.30, 0.30, 0.27)),
+            palette=us_palette(skin=(0.72, 0.54, 0.41), uniform="m81", MAT_CLOTH=dict(col=(0.30, 0.30, 0.27)),
                                MAT_HAIR=dict(col=(0.24, 0.17, 0.11))),
             models=[dict(skn="AIHERO_SKN", skl="AIHERO_SKL", mesh="AIHERO1_SKIN")])
 
