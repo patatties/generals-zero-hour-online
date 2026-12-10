@@ -53,6 +53,7 @@ Output goes to `%USERPROFILE%\GeneralsBuild\realism`:
 | `zh-content-realism.pak` | the one-file `generals.exe`: `mod\pack.ps1` puts it next to the exe |
 | `renders\<unit>_*.png` | turntable renders of the exported files (`-Render`) |
 | `realunits\` | names, image INI and cameos: `Data\ZHO\RealUnitNames.txt`, `Data\INI\MappedImages\HandCreated\RM_Cameos.ini`, `Art\Textures\RM_Cameo_*.tga`, `cameo-preview\*.png`, `realunits-report.txt` |
+| `sounds\` | weapon sounds (entries with `Sounds`): `Data\Audio\Sounds\rm_*.wav`, `Data\INI\SoundEffects\RM_RealUnitSounds.ini`, `Data\ZHO\RealUnitSounds.txt` |
 | `out\build-report.txt`, `out\preview\abrams.blend` | triangle counts; the scene, for inspection (the Abrams) |
 | `out\build-report-leopard2.txt`, `out\preview-leopard2\` | the same for the Leopard 2 |
 | `out\build-report-f16.txt`, `out\preview-f16\` | the same for the F-16 (`f16.blend`, texture PNGs, `bake.npz`) |
@@ -174,6 +175,52 @@ EA's picture ends up in the built pak (it is the cameo's background), as EA's ow
 4. `build.ps1 -Out <dir> -Units <unit> -CameosOnly` and compare `realunits\cameo-preview\RM_Cameo_X_portrait2x.png`
    / `_button2x.png` with `_ea_portrait.png` / `_ea_button.png`. Then the in-game build panel (`cameoshots.ps1`).
 
+## Real sounds (the A-10's gun)
+
+With Real-units on, an A-10C salvo sounds as it does near the target of a real strafe: first the 30 mm rounds landing
+(a dense crackle of bursts), and a moment later, because the rounds fly faster than sound, the gun itself: a loud, deep
+tearing "BRRRRT" of 65-70 rounds a second, rolling back from the landscape after it stops. Off, it plays EA's gun sound
+as before.
+
+* **The sound** is made by `sounds.py` from scratch (numpy: sine waves and seeded noise, no recording; the same
+  output on every run), one salvo per wav. The impacts (1.0-1.5 s): per round a sharp crack, a low thump and a spray
+  of dirt, at the firing rate but scattered in time, a low rumble that builds, a short diffuse room, about 6 dB
+  softer than the gun. Then a gap (0.35-0.75 s) and the gun, as long as the salvo: per round a crack, a mid "slap" and
+  a low thump, 14-15 ms apart so they fuse into a buzz whose pitch is the firing rate (the barrels spin up over
+  0.15 s); a noise layer opened by every round for the tearing grain; soft saturation; a low-pass for a few hundred
+  metres of air; a low shelf so the buzz lives in its harmonics (small speakers); then the report (echoes 0.3-1.2 s
+  late and a 2 s rolling tail, dull). Three variants (`rm_a10gau8_a/b/c`: salvo 1.2 s at 69/s, gun 0.5 s after the
+  impacts; 1.5 s at 66/s, 0.35 s; 1.0 s at 70/s, 0.75 s; 5.2-5.8 s in all), 44100 Hz mono 16-bit PCM like EA's gun
+  sound `vspewe1a-c` (mono: the game places it in 3D). Level: the gun part's RMS 0.25 (EA's samples 0.18-0.2, of
+  which the game stacks up to three), peaks under -0.5 dBFS, event `Volume = 80` as EA's. The first version's casing
+  pings were dropped (Peter, after a real strafe video: impacts first, then the BRRRT).
+* **Impacts at the impact point?** The impacts are baked into the same wav, played at the A-10. Playing them where
+  the rounds land would need a second, per-impact sound hook in the weapon code; the jet fires from at most 450
+  units, so at RTS distance the difference is small, and the bake keeps the engine change to the one remap.
+* **Which sound the gun had**: `Weapon A10ThunderboltVulcan` (used only by `AmericaJetA10Thunderbolt` and its
+  `AirF_`, `Lazr_`, `SupW_` copies) has `FireSound = SpectreGunshipGattlingWeapon`, which the AC-130's
+  `SpectreGattlingGun` plays too. So replacing EA's wav files (`vspewe1a-c`) would change the AC-130 as well, and the
+  INI can't change (Weapon.ini is in the INI CRC). The missiles (`A10ThunderboltMissileWeapon`) have no fire sound and
+  stay as they are.
+* **How it is hooked up**: the pak carries a new event `RM_A10Gau8` (`Data\INI\SoundEffects\RM_RealUnitSounds.ini`;
+  the audio INI is loaded without the INI CRC, and `Data\INI\SoundEffects\*.ini` after EA's), the wavs
+  (`Data\Audio\Sounds\rm_a10gau8_*.wav`) and `Data\ZHO\RealUnitSounds.txt` with the line
+  `A10ThunderboltVulcan = RM_A10Gau8`. The engine (`WeaponStore::applyRealUnitSounds`, Weapon.cpp, only when
+  `zhoRealUnits()`) sets that weapon template's fire sound to the event in `postProcessLoad`, after the INI CRC is
+  taken. `game.log`: `real units: 1 weapon fire sounds ...`.
+* **Why it stays in sync**: `FiringTracker::shotFired` hands a fire sound without `FireSoundLoopTime` to the audio
+  system and forgets it (nothing in the logic waits on it or reads it back; the audio picks its variant with the
+  audio random, not the logic's). Weapons with a `FireSoundLoopTime` (looping fire sounds, whose timing the logic
+  follows) are refused. Sync check: an all-AI game with A-10s (stress spawn) recorded with Real-units on and off and
+  each replay played back with it on and off: no mismatch.
+* **One salvo per strafe**: the game asks for the fire sound at every shot (the A-10 fires every 2 logic frames for 3-4
+  s of a strafe). The event has `Limit = 1` without `interrupt`: the first shot plays a whole salvo, the shots during it
+  are dropped (also from a second A-10 at the same time), and the next salvo starts with the first shot after it ended.
+  Not a `ZHO_*` name on purpose: those get a distance delay (`AudioEventRTS::zhoDistanceDelayMsec`), and a delayed
+  request counts against its own limit when it is due, so a `Limit = 1` event would never play.
+* **Adding a sound**: an entry in `sounds.py`'s `SOUNDS` (weapon, event, variants, INI text, generator) and
+  `Sounds = @('<name>')` in the unit's `build.ps1` entry. Listen to `sounds.py <dir> <name> --demo <dir>`.
+
 ## Files
 
 | file | what it does |
@@ -207,6 +254,9 @@ EA's picture ends up in the built pak (it is the cameo's background), as EA's ow
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
 | `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs (with the EA images each texture replaces and where they are in EA's UI textures) |
 | `cameo.py` | renders the cameos (build button and selection portrait) in Blender: the new unit in EA's own cameo picture, at the original's angle, place and size (match mode; `--fit` fits the keys), or the v1 desert look (`Match = $false`) |
+| `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs |
+| `cameo.py` | renders the cameos (build button and selection portrait) from the new W3D files in Blender |
+| `sounds.py` | synthesizes the Real-units weapon sounds (numpy, from scratch: the A-10's GAU-8 salvo, impacts then gun) and writes their AudioEvent INI and `Data\ZHO\RealUnitSounds.txt` |
 | `cameoshots.ps1` | in-game shots of a USA build panel (War Factory, Airfield) with the cameos, and posted mouse moves for the name tooltip |
 | `overview.py` | one grid of the still shots: rows = view, columns = original / new at RTS distance and zoomed (needs Pillow) |
 
@@ -613,6 +663,8 @@ Notes common to the batch:
   exhausts on the `EXHAUST` bones (just where the pods sit on the real jet), the Mavericks on the `MISSILE` bones.
   The bones need the wing about 0.4 m higher than the real low wing and 5 degrees of dihedral on the outer panels
   (real 7). Six AGM-65 on LAU-117 rails, two GBU-12 inboard.
+* Its gun fires with the GAU-8 sound (`Sounds = @('a10gau8')`, see "Real sounds" above); EA's gun sound is the
+  AC-130 gattling's and stays for the AC-130.
 
 ### What the Spectre gunship is made of (AC-130J Ghostrider)
 
