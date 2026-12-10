@@ -2,10 +2,12 @@
 # the background. Started hidden by the Task Scheduler task that install.ps1 registers (at logon, restarted on
 # failure); never needs a window, sound, mouse or keyboard.
 #
-#   - the runner and everything it starts run at Idle priority on every core: whatever Peter runs (a game, the
-#     desktop) always goes first, the build gets what is left. Bakes use the CPU only, the GPU stays free
-#   - every 30 s it writes hosts\<COMPUTERNAME>.json (its heartbeat) to the share; submit.ps1 only sends work while
-#     that is fresh, and takes a job back (deletes running\<id>.json) when it goes stale: the runner then stops it
+#   - everything it starts runs at Idle priority on every core: whatever Peter runs (a game, the desktop) always
+#     goes first, the build gets what is left. Bakes use the CPU only, the GPU stays free. The runner itself (it
+#     mostly sleeps) runs at BelowNormal, so a game that takes every core cannot starve its heartbeat
+#   - a thread of its own writes hosts\<COMPUTERNAME>.json (its heartbeat) every 15 s, also while the main loop
+#     is busy (git, copying results); requesters only send work while it is fresh, and take a job back when it
+#     stops changing for minutes: the runner then stops that job
 #   - one job at a time; the realism output dir stays the same between jobs, so a bake cache in it is kept
 param(
     [string]$Farm = '\\172.16.1.198\public\ZHO-buildfarm',   # W:\ZHO-buildfarm
@@ -14,7 +16,7 @@ param(
     [switch]$Once    # handle at most one job, then stop (testing)
 )
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = 5
+$RunnerVersion = 6
 
 # one runner per machine
 $mutex = New-Object Threading.Mutex($false, 'Global\ZHO-buildfarm-runner')
@@ -28,9 +30,11 @@ function Log([string]$m) {
 }
 if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 5MB) { Move-Item -Force $logFile "$logFile.old" }
 
-# --- background only: idle priority --------------------------------------------------------------
+# --- background only --------------------------------------------------------------------------------------------------
+# the runner: BelowNormal (it only polls; Idle let a game starve it for minutes and its heartbeat went stale). Every
+# process it starts is set to Idle at once (Start-Job below) and kept there (Set-TreeIdle).
 $me = Get-Process -Id $PID
-$me.PriorityClass = 'Idle'
+$me.PriorityClass = 'BelowNormal'
 Log ("runner v{0} started on {1}, farm {2}" -f $RunnerVersion, $env:COMPUTERNAME, $Farm)
 
 # keep a job's whole process tree at idle priority (build.ps1 raises Blender to BelowNormal; a game build's
@@ -68,24 +72,55 @@ function Read-Json([string]$path) {
     for ($i = 0; $i -lt 5; $i++) { try { return (Get-Content $path -Raw -ErrorAction Stop | ConvertFrom-Json) } catch { Start-Sleep -Milliseconds 400 } }
     $null
 }
-# a shared bake's requester touches batches\<batch>.alive while it waits; gone 3 minutes: its jobs are dropped
+# a shared bake's requester rewrites batches\<batch>.alive while it waits (its own thread, every 15 s). Judged by
+# this machine's clock only: the mark must CHANGE (seq/utc) within 10 minutes; the clocks of the two machines are
+# never compared (this one runs without the time service, a few minutes of skew must not drop a live bake).
+$script:batchSeen = @{}
 function Test-BatchAlive($job) {
     if ($job.type -ne 'bake' -or -not $job.batch) { return $true }   # (bakes queued before runner v5 have no mark)
     $a = Join-Path $dirs.batches "$($job.batch).alive"
-    $t = if (Test-Path $a) { (Get-Item $a).LastWriteTimeUtc } else { try { ([datetime]$job.utc).ToUniversalTime() } catch { [datetime]::MinValue } }
-    ((Get-Date).ToUniversalTime() - $t).TotalMinutes -lt 3
+    $v = if (Test-Path $a) { $m = Read-Json $a; if ($m) { "$($m.seq)|$($m.utc)" } else { $null } } else { 'none' }
+    $s = $script:batchSeen[$job.batch]
+    if (-not $s -or ($v -and $v -ne $s.v)) { $script:batchSeen[$job.batch] = @{ v = $v; t = Get-Date }; return $true }
+    ((Get-Date) - $s.t).TotalMinutes -lt 10
 }
 $script:state = 'idle'; $script:jobId = $null; $script:swept = [datetime]::MinValue; $script:dropped = $null
+
+# the heartbeat: a thread of its own (highest in this process), so nothing the main loop does (git, robocopy, CIM queries, a
+# game taking every core) can hold it up. The main loop only sets $hb.state / $hb.job.
+$hb = [hashtable]::Synchronized(@{ state = 'idle'; job = $null; stop = $false; ok = $false; error = $null; beats = 0 })
+$hbPs = [powershell]::Create()
+[void]$hbPs.AddScript({
+    param($hb, $path, $hostName, $version)
+    [Threading.Thread]::CurrentThread.Priority = 'Highest'   # BelowNormal + 2: level with a game's normal threads
+    $seq = 0
+    while (-not $hb.stop) {
+        try {
+            $seq++
+            $json = ConvertTo-Json -InputObject ([ordered]@{ host = $hostName; utc = (Get-Date).ToUniversalTime().ToString('o'); seq = $seq
+                state = $hb.state; job = $hb.job; runner = $version })
+            $tmp = "$path.hb.tmp"
+            [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
+            for ($i = 0; ; $i++) { try { [IO.File]::Copy($tmp, $path, $true); break } catch { if ($i -ge 9) { throw }; Start-Sleep -Milliseconds 300 } }
+            [IO.File]::Delete($tmp)
+            $hb.ok = $true; $hb.beats = $seq; $hb.error = $null
+        } catch { $hb.ok = $false; $hb.error = $_.Exception.Message }
+        for ($w = 0; $w -lt 15 -and -not $hb.stop; $w++) { Start-Sleep -Seconds 1 }
+    }
+}).AddArgument($hb).AddArgument((Join-Path $dirs.hosts "$env:COMPUTERNAME.json")).AddArgument($env:COMPUTERNAME).AddArgument($RunnerVersion)
+$script:hbErr = $null
 function Send-Heartbeat {
+    # the share's folders, and the state for the heartbeat thread; $true while the share is reachable
     try {
         foreach ($d in $dirs.Values) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force $d | Out-Null } }
-        Write-Json (Join-Path $dirs.hosts "$env:COMPUTERNAME.json") ([ordered]@{
-            host = $env:COMPUTERNAME; utc = (Get-Date).ToUniversalTime().ToString('o'); state = $script:state
-            job = $script:jobId; runner = $RunnerVersion
-        })
+        $hb.state = $script:state; $hb.job = $script:jobId
+        if ($hb.error -and $hb.error -ne $script:hbErr) { Log "heartbeat failed: $($hb.error)" }
+        $script:hbErr = $hb.error
         return $true
-    } catch { Log "heartbeat failed: $($_.Exception.Message)"; return $false }
+    } catch { Log "share not reachable: $($_.Exception.Message)"; return $false }
 }
+foreach ($d in $dirs.Values) { try { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force $d | Out-Null } } catch { } }
+$hbHandle = $hbPs.BeginInvoke()
 
 # --- one job ----------------------------------------------------------------------------------------------------------
 $src = Join-Path $Root 'src'
@@ -143,9 +178,11 @@ function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
     $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WorkingDirectory $src -NoNewWindow -PassThru `
         -RedirectStandardOutput $jobLog -RedirectStandardError "$jobLog.err"
     $handle = $p.Handle   # keeps ExitCode readable
+    try { $p.PriorityClass = 'Idle' } catch { }   # at once (it starts at the runner's BelowNormal)
+    $treeIdle = [datetime]::MinValue
     $last = Get-Date
     while (-not $p.WaitForExit(5000)) {
-        Set-TreeIdle $p.Id
+        if (((Get-Date) - $treeIdle).TotalSeconds -ge 15) { Set-TreeIdle $p.Id; $treeIdle = Get-Date }
         if (-not (Test-Path $runningFile) -or -not (Test-BatchAlive $job)) {
             Log "job $($job.id): taken back by the requester (or it is gone), stopping"
             Stop-Tree $p.Id
