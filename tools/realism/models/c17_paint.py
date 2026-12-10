@@ -15,6 +15,8 @@ import math
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust=0.0, streak_len=0.35, fade=0.6, light=0.45, mottle=0.6)   # aircraft: no ground dust, short exhaust / oil streaks
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -191,7 +193,7 @@ def paint(maps, geo, variant="new"):
     grime = style.GRIME
     style.GRIME = 0.08
     try:
-        return style.compose(c, variant, layers=[("c17_grey", None)], extra=extras)
+        return style.compose(c, variant, layers=[("c17_grey", None)], extra=extras, weather=WEATHER)
     finally:
         style.GRIME = grime
 

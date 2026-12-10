@@ -12,6 +12,8 @@ stripes on the tow hooks and the gattling mount). Team colour is geometry (HOUSE
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -151,13 +153,13 @@ def detail_addons(c: Canvas):
 def paint_tank(maps, geo, variant="new"):
     c = Canvas(maps, geo)
     detail_tank(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)])
+    return style.compose(c, variant, layers=[(SCHEME, None)], weather=WEATHER)
 
 
 def paint_addons(maps, geo, variant="new"):
     c = Canvas(maps, geo)
     detail_addons(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)])
+    return style.compose(c, variant, layers=[(SCHEME, None)], weather=WEATHER)
 
 
 if __name__ == "__main__":

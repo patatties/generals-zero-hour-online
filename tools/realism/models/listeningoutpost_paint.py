@@ -17,6 +17,8 @@ import math
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
 from style import Canvas, _nearest, _periodic
 
 MAST_OFF = 8.0
@@ -165,7 +167,7 @@ def paint(maps, geo, variant="new"):
     c = Canvas(maps, geo)
     detail(c)
     wg, ws, wb = style.camo_weights(c, CAMO)
-    return style.compose(c, variant, layers=[("pla_green", wg), ("pla_sand", ws), ("pla_brown", wb)])
+    return style.compose(c, variant, layers=[("pla_green", wg), ("pla_sand", ws), ("pla_brown", wb)], weather=WEATHER)
 
 
 if __name__ == "__main__":

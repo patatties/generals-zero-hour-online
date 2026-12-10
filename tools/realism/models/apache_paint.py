@@ -11,6 +11,8 @@ a chevron on the nose, hazard stripes on the tail wheel strut root.
 import numpy as np
 
 import style
+import weather  # noqa: E402
+WEATHER = weather.Weather(dust=0.0, streak_len=0.35, fade=0.6, light=0.45, mottle=0.6)   # aircraft: no ground dust, short exhaust / oil streaks
 from style import Canvas, _nearest, _periodic
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
@@ -134,7 +136,7 @@ def paint(maps, geo, variant="new", scheme="army"):
     c = Canvas(maps, geo)
     detail(c, scheme)
     sch = "apache_od" if scheme == "army" else "apache_grey"
-    return style.compose(c, variant, layers=[(sch, None)], extra=extra)
+    return style.compose(c, variant, layers=[(sch, None)], extra=extra, weather=WEATHER)
 
 
 if __name__ == "__main__":
