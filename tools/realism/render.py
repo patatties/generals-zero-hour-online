@@ -132,6 +132,11 @@ for k, path in enumerate(models):
                 mul.inputs[7].default_value = (*team, 1)
                 col = mul.outputs[2]
             nt.links.new(col, bsdf.inputs["Base Color"])
+            if "blur" in (tn.image.name or "").lower():     # rotor blur discs: alpha blended, as in the game
+                tn.image.alpha_mode = "STRAIGHT"
+                nt.links.new(tn.outputs["Alpha"], bsdf.inputs["Alpha"])
+                mat.blend_method = "BLEND"
+                o.visible_shadow = False
         o.data.materials.clear()
         o.data.materials.append(mat)
 
