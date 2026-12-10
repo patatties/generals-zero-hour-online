@@ -416,7 +416,8 @@ $allUnits = [ordered]@{
     # buttons are photographs of real soldiers: they stay EA's (the owner's choice), upscaled by the HD textures like
     # every other EA texture (mod/hdtex). No Cameo here.
     ranger = @{        # US Army rifleman, XM7
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'ranger')
         Infantry = $true
         Extract = @('art\w3d\airngr')
@@ -424,7 +425,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     missiledefender = @{        # US Army Javelin gunner
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'missiledefender')
         Infantry = $true
         Extract = @('art\w3d\nithnt')
@@ -432,7 +434,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     pathfinder = @{        # US Army sniper, Mk22 MRAD
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'pathfinder')
         Infantry = $true
         Extract = @('art\w3d\aipfdr')
@@ -440,7 +443,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     pilot = @{        # USAF aircrew after ejection
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'pilot')
         Infantry = $true
         Extract = @('art\w3d\airplt')
@@ -448,7 +452,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     burton = @{        # US Army Special Forces operator
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'burton')
         Infantry = $true
         Extract = @('art\w3d\aihero')
@@ -456,7 +461,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     redguard = @{        # PLA rifleman, QBZ-191 with bayonet
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'redguard')
         Infantry = $true
         Extract = @('art\w3d\nicnsc')
@@ -464,7 +470,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     tankhunter = @{        # PLA anti-tank gunner, PF-98
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'tankhunter')
         Infantry = $true
         Extract = @('art\w3d\nimsst')
@@ -472,7 +479,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     hacker = @{        # PLA cyber operator, field terminal and satcom
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'hacker')
         Infantry = $true
         Extract = @('art\w3d\nihckr')
@@ -480,7 +488,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     blacklotus = @{        # PLA special operations officer
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'blacklotus')
         Infantry = $true
         Extract = @('art\w3d\nihero')
@@ -488,7 +497,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     minigunner = @{        # PLA heavy gunner, microgun (Infantry general)
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'minigunner')
         Infantry = $true
         Extract = @('art\w3d\nicnsc')
@@ -496,7 +506,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     rebel = @{           # GLA militia rifleman of 2003, AK-47 (and the Toxin general's)
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'rebel')
         Infantry = $true
         Extract = @('art\w3d\uirgrd')
@@ -504,7 +515,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     rpgtrooper = @{      # GLA RPG gunner, RPG-7 (TunnelDefender; the Toxin general's)
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'rpgtrooper')
         Infantry = $true
         Extract = @('art\w3d\uitunf')
@@ -512,7 +524,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     stinger = @{         # GLA air-defence gunner, SA-7
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'stinger')
         Infantry = $true
         Extract = @('art\w3d\uismsd')
@@ -520,7 +533,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     terrorist = @{       # GLA suicide bomber, explosive vest
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'terrorist')
         Infantry = $true
         Extract = @('art\w3d\uitrst')
@@ -528,7 +542,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     hijacker = @{        # GLA car thief, civilian
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'hijacker')
         Infantry = $true
         Extract = @('art\w3d\uihjck')
@@ -536,7 +551,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     saboteur = @{        # GLA infiltrator, all black (on the worker's skeleton)
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'saboteur')
         Infantry = $true
         Extract = @('art\w3d\uisabotr', 'art\w3d\uiwrkr')
@@ -544,7 +560,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     jarmenkell = @{      # GLA sniper hero, SVD, long coat on EA's cloth bones
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'jarmenkell')
         Infantry = $true
         Extract = @('art\w3d\uihero')
@@ -552,7 +569,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     worker = @{          # GLA labourer, hard hat and work vest
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'worker')
         Infantry = $true
         Extract = @('art\w3d\uiwrkr')
@@ -560,7 +578,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     mob1 = @{            # GLA Angry Mob member 1, civilian
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'mob1')
         Infantry = $true
         Extract = @('art\w3d\uimob')
@@ -568,7 +587,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     mob2 = @{            # GLA Angry Mob member 2, civilian
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'mob2')
         Infantry = $true
         Extract = @('art\w3d\uimob')
@@ -576,7 +596,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     mob3 = @{            # GLA Angry Mob member 3, civilian
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'mob3')
         Infantry = $true
         Extract = @('art\w3d\uimob')
@@ -584,7 +605,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     mob4 = @{            # GLA Angry Mob member 4, civilian
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'mob4')
         Infantry = $true
         Extract = @('art\w3d\uimob')
@@ -592,7 +614,8 @@ $allUnits = [ordered]@{
         Renders = [ordered]@{}
     }
     mob5 = @{            # GLA Angry Mob member 5, civilian
-        Script  = 'models\infantry_hdb.py'
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
         Args    = @('--unit', 'mob5')
         Infantry = $true
         Extract = @('art\w3d\uimob')
@@ -645,8 +668,8 @@ foreach ($u in $(if ($CameosOnly) { $Units } else { @() })) {
         if (Test-Path $big) { & $python -I (Join-Path $here 'bigtool.py') extract $big $orig @($allUnits[$u].Extract) | Out-Null }
     }
 }
-# 0. infantry: EA's own textures of its infantry (ZHCA_*), whose paint infantry_hdb.py carries over onto the new
-# models (read at build time, never packed, never committed)
+# 0. infantry: EA's own textures of its infantry (ZHCA_*): infantry_hd.py makes their HD versions from them and
+# from mod\hdtex's 4x upscales (%USERPROFILE%\GeneralsBuild\hdtex\work; read at build time, never committed)
 if (-not $CameosOnly -and @($Units | Where-Object { $allUnits[$_].Infantry }).Count) {
     foreach ($big in (Join-Path $SteamDir 'ZH_Generals\Textures.big'), (Join-Path $SteamDir 'TexturesZH.big')) {
         if (Test-Path $big) { & $python -I (Join-Path $here 'bigtool.py') extract $big $orig 'art\textures\zhca_' | Out-Null }
@@ -709,9 +732,11 @@ if (-not $CameosOnly) {
     $queue = New-Object Collections.Queue
     try {
     $farmLib = Join-Path $repo 'tools\buildfarm\farmlib.ps1'
-    if ($toBake.Count -ge 2 -and -not $Local -and -not $env:ZHO_FARM_JOB -and (Test-Path $farmLib)) {
+    # LocalOnly: units whose inputs only this machine has (infantry: mod\hdtex's upscales of EA's textures)
+    $farmUnits = @($toBake | Where-Object { -not $allUnits[$_].LocalOnly })
+    if ($farmUnits.Count -ge 2 -and -not $Local -and -not $env:ZHO_FARM_JOB -and (Test-Path $farmLib)) {
         . $farmLib
-        $farm = New-FarmBatch $repo $toBake $Size $Samples
+        $farm = New-FarmBatch $repo $farmUnits $Size $Samples
         if ($farm -is [string]) { $farm; $farm = $null } else { [array]::Reverse($toBake) }
     }
     foreach ($u in $toBake) { $queue.Enqueue($u) }

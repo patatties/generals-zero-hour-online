@@ -1,21 +1,24 @@
-"""HD remaster of an EA soldier (alternative to the 2003 redesign; realism mod, Real-units on):
+"""Real-units infantry: EA's soldiers refined in high detail (realism mod, Real-units on; the owner's choice "EA
+verfijnd", proposal A of the 2026-12-10 review):
 
-    blender -b --factory-startup --python infantry_hd.py -- --unit <ranger|...> --orig <dir with EA's files> --eatex <EA texture dirs;...>
-            --hdtex <dir with the 4x upscaled EA textures (hdtex up-realesrgan-x4plus)> --out <dir>
-            [--size 1024] [--samples 32] [--levels 2] [--mix 0.65]
+    blender -b --factory-startup --python infantry_hd.py -- --unit <ranger|...|mob1..5> --orig <dir with EA's models>
+            [--eatex <EA texture dirs;...>, default <orig>/../Textures] [--hdtex <mod/hdtex's 4x upscales>]
+            --out <dir> [--size 1024] [--samples 32] [--levels 2] [--mix 0.65]
 
 The soldier stays EA's: EA's own skin mesh (its silhouette, proportions, UV layout and painted texture, team colour
-where EA puts it), on EA's skeleton with EA's PICKBOX. What changes:
+where EA puts it), on EA's skeleton with EA's PICKBOX, every other EA sub-object kept as it is (flags, packs, the
+Toxin tanks, the mob's pistols, AKs, molotovs and rocks). What changes:
   * geometry: EA's low-poly skin subdivided (Catmull-Clark mixed with a plain split, --mix, so the volumes keep
-    EA's size instead of shrinking), each new vertex on the bone that weighs most;
-  * texture: EA's 64 x 64 texture at 512 x 512 from the 4x upscale (hdtex), with a fine fabric grain and
-    sharpening; the team-colour mask (alpha) is EA's, scaled up;
-  * weapon: EA's box-shaped weapon parts (the triangles on the gun bones) give way to a real weapon of the kit
-    (M16A2, Javelin, QBZ-95, PF-89, AK-47, RPG-7), built, baked and painted as for the 2003 set, with its own
-    texture and muzzle flash. EA's named sub-objects (the RPG's warhead, the Toxin tanks) stay EA's.
+    EA's size instead of shrinking), each new vertex on the bone that weighs most; hands, feet and props (cases,
+    boxes) take the plain split only, so they keep EA's shape instead of turning to points and blobs;
+  * texture: EA's 64 x 64 texture at 512 x 512 from mod/hdtex's 4x AI upscale (Real-ESRGAN), with a fine fabric
+    grain and sharpening; the team colour covers exactly EA's team texels (EA's mask, smooth edges);
+  * weapon: where the unit has one, EA's box-shaped weapon parts (the triangles on the gun bones) give way to a real
+    weapon of the kit (M16A2, Javelin, Barrett M82A1, M4, QBZ-95, PF-89, microgun, AK-47, RPG-7, SA-7, SVD), built,
+    baked and painted as for the 2003 set, with its own texture and muzzle flash.
 
-Output: <out>/Art/W3D/<skn>.w3d, <out>/Art/Textures/ZHCA_HD_<Unit>.tga (body, 512) and ZHCA_HD_<Unit>W.tga (weapon,
-256), <out>/build-report-hd-<unit>.txt.
+Output: <out>/Art/W3D/<skn>.w3d, <out>/Art/Textures/ZHCA_HD_<EA texture>.tga (body, 512; units sharing an EA texture
+share it) and ZHCA_HD_<Unit>W.tga (weapon, 256), <out>/build-report-hd-<unit>.txt.
 """
 import argparse, importlib, math, os, sys
 
@@ -45,7 +48,24 @@ WEAPONS = {
     "tankhunter": lambda sk, rig: kit.launcher_pf89(sk, rig),
     "rebel": lambda sk, rig: gla.ak47(sk, rig),
     "rpgtrooper": lambda sk, rig: gla.rpg7(sk, rig),
+    "pathfinder": lambda sk, rig: kit.rifle_m82a1(sk, rig),
+    "burton": lambda sk, rig: kit.carbine_m4(sk, rig),
+    "minigunner": lambda sk, rig: kit.microgun(sk, rig),
+    "stinger": lambda sk, rig: gla.sa7(sk, rig),
+    "jarmenkell": lambda sk, rig: gla.svd(sk, rig),
 }
+# units without a weapon of their own (EA's model whole: its props, cases and the mob's pistols, AKs, molotovs and
+# rocks stay EA's): pilot, hacker, blacklotus, terrorist, hijacker, saboteur, worker, mob1..5
+# EA's sub-objects the kit's weapon replaces (besides the gun-bone triangles of the skin and EA's MUZZLEFX01)
+DROP = {"redguard": ("BAYONETTE",), "minigunner": ("MINI01", "BAYONETTE")}
+# vertices that keep EA's shape when subdivided (no Catmull-Clark rounding): hands, feet and EA's props (cases,
+# packs, the worker's box: everything on a BONE_* bone), so fingers, toes and boxes don't turn to points and blobs
+HARD = ("HAND", "FOOT", "TOE", "FINGER")
+
+
+def hard_bone(name):
+    n = name.upper()
+    return n.startswith("BONE") or any(h in n for h in HARD)
 # EA's weapon parts: triangles with a vertex on one of these bones go (the kit's weapon replaces them)
 GUN_BONES = ("BONE-GUN", "BONE_GUN", "BONE_WARHEAD", "BONE_GUNCLIP", "BONE_CLIP", "BONE-CLIP")
 
@@ -55,8 +75,11 @@ def args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--unit", required=True)
     ap.add_argument("--orig", required=True)
-    ap.add_argument("--hdtex", required=True)
-    ap.add_argument("--eatex", required=True, help="EA's texture folders, ';'-separated (for the team mask)")
+    ap.add_argument("--hdtex", default=os.path.join(os.path.expanduser("~"), "GeneralsBuild", "hdtex", "work",
+                                                    "up-realesrgan-x4plus"),
+                    help="the 4x upscales of mod/hdtex (build-hdtex.ps1 -Upscaler ...: its work folder)")
+    ap.add_argument("--eatex", default="", help="EA's texture folders, ';'-separated; default <orig>/../Textures "
+                                                "(build.ps1 extracts them there)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--size", type=int, default=1024)
     ap.add_argument("--samples", type=int, default=32)
@@ -114,14 +137,14 @@ def hd_texture(ea_tga, up_png, size=BODY_TEX, seed=1):
     grain = 0.6 * grain + 0.4 * _blur(grain, 2) * 3
     rgb *= (1 + 0.035 * weave + 0.03 * grain)[..., None]
     rgb = np.clip(rgb, 0, 1)
-    a = _resize(np.repeat(ea[..., 3:4], 4, -1), size, size)[..., 0]
-    team = a < 0.985
+    t0 = (ea[..., 3:4] < 0.985).astype(np.float32)                 # EA's team texels
+    team = _resize(np.repeat(t0, 4, -1), size, size)[..., 0] > 0.5    # the same area, smooth edges
     alpha = np.where(team, 0.1, 1.0).astype(np.float32)
     return np.concatenate([rgb, alpha[..., None]], -1), float(team.mean())
 
 
 # ------------------------------------------------------------------------------------------- EA's body
-def ea_body(skn, skl, name):
+def ea_body(skn, skl, name, strip_gun=True):
     """EA's skin of <skn> at the bind pose of <skl>, without its weapon parts, as a Blender object: positions
     welded, raw (D3D) UVs per corner, a vertex group per bone. Returns (object, texture name, mesh name)."""
     hier, piv = w3dskin.read_skeleton(skl)
@@ -131,7 +154,7 @@ def ea_body(skn, skl, name):
     skins = [m for m in meshes if m.get("inf")]
     m = max(skins, key=lambda m: len(m.get("tris", [])))
     vs, _ = w3dskin.to_model(m["verts"], None, m["inf"], bind)
-    gun = {i for i, n in enumerate(names) if n in GUN_BONES}
+    gun = {i for i, n in enumerate(names) if n in GUN_BONES} if strip_gun else set()
     tris = [t for t in m["tris"] if not any(m["inf"][i] in gun for i in t)]
     bm = bmesh.new()
     key, vmap, vbone = {}, {}, {}
@@ -172,11 +195,12 @@ def ea_body(skn, skl, name):
             groups[b] = ob.vertex_groups.new(name=names[b])
         groups[b].add([v.index], 1.0, "REPLACE")
     bm.free()
-    return ob, m["tex"][0], m["name"], names
+    return ob, m["tex"][0], m["name"], names, [x["name"] for x in meshes if x is not m]
 
 
 def subdivide(ob, levels, mix):
-    """Catmull-Clark mixed with a plain split (mix = share of Catmull-Clark): rounder, EA's volumes kept."""
+    """Catmull-Clark mixed with a plain split (mix = share of Catmull-Clark): rounder, EA's volumes kept. Vertices
+    on hands, feet and props (hard_bone) take the plain split only: EA's shape exactly."""
     import bpy as _b
     bm = bmesh.new()
     bm.from_mesh(ob.data)
@@ -206,7 +230,14 @@ def subdivide(ob, levels, mix):
         b = np.empty_like(a)
         cc.vertices.foreach_get("co", a)
         sm.vertices.foreach_get("co", b)
-        cc.vertices.foreach_set("co", mix * a + (1 - mix) * b)
+        gname = {g.index: g.name for g in ob.vertex_groups}
+        w = np.full(len(cc.vertices), mix, np.float32)
+        for v in cc.vertices:
+            best = max(v.groups, key=lambda g: g.weight, default=None)
+            if best is not None and hard_bone(gname.get(best.group, "")):
+                w[v.index] = 0.0
+        w = np.repeat(w, 3)
+        cc.vertices.foreach_set("co", w * a + (1 - w) * b)
     else:
         print("subdivide: topology differs, Catmull-Clark only", flush=True)
     cc.update()
@@ -257,10 +288,11 @@ def body_data(ob, names):
 def run():
     a = args()
     unit = a.unit
-    mod = importlib.import_module("inf_" + unit)
-    spec = mod.SPEC
+    if unit.startswith("mob") and unit[3:].isdigit():          # the Angry Mob's members: inf_mob.spec(n)
+        spec = importlib.import_module("inf_mob").spec(int(unit[3:]))
+    else:
+        spec = importlib.import_module("inf_" + unit).SPEC
     Unit = "".join(w.capitalize() for w in unit.split("_"))[:10]
-    body_tex = f"ZHCA_HD_{Unit}.tga"
     gun_tex = f"ZHCA_HD_{Unit}W.tga"
     w3d_dir = os.path.join(a.out, "Art", "W3D")
     tex_dir = os.path.join(a.out, "Art", "Textures")
@@ -278,22 +310,25 @@ def run():
         if spec.get("skip_unused") else ()
     skip = tuple(dict.fromkeys(skip + tuple(spec.get("skip", ()))))
     rig = so.Rig(find(a.orig, first["skl"] + ".w3d"), attack, skip=skip)
-    sk = so.Skin(unit + "_gun", rig)
-    gun = WEAPONS[unit](sk, rig)
-    gob = so.to_object(sk)
-    infantry.drop_buried(gob, rig.S)
-    rmlib.smooth_by_angle([gob], 40)
-    infantry.unwrap(gob, {})
-    bake = max(512, a.size // 2)
-    maps = rmlib.bake([gob], bake, samples=a.samples, scale=rig.S * 0.22, zmin=0.0, zmax=16.0,
-                      passes=("coverage", "ao", "aoshort", "light", "mask", "pos", "nrm", "ids"))
-    grgba = ip.paint(maps, spec["palette"], dict(S=rig.S))
-    grgba = ip.downsample(grgba, bake // GUN_TEX)
-    grgba[..., 3] = 1.0                       # no team colour on the weapon
-    ip.write_tga(os.path.join(tex_dir, gun_tex.lower()), grgba)
-    rmlib.save_png(os.path.join(prev, "weapon.png"), grgba[..., :3])
-    gob.hide_render = True
-    report.append(f"weapon scale {gun.k / rig.S:.2f} x the soldier's; muzzle {gun.short:+.2f} units short of MUZZLE01")
+    gun = gob = sk = None
+    if unit in WEAPONS:
+        sk = so.Skin(unit + "_gun", rig)
+        gun = WEAPONS[unit](sk, rig)
+        gob = so.to_object(sk)
+        infantry.drop_buried(gob, rig.S)
+        rmlib.smooth_by_angle([gob], 40)
+        infantry.unwrap(gob, {})
+        bake = max(512, a.size // 2)
+        maps = rmlib.bake([gob], bake, samples=a.samples, scale=rig.S * 0.22, zmin=0.0, zmax=16.0,
+                          passes=("coverage", "ao", "aoshort", "light", "mask", "pos", "nrm", "ids"))
+        grgba = ip.paint(maps, spec["palette"], dict(S=rig.S))
+        grgba = ip.downsample(grgba, bake // GUN_TEX)
+        grgba[..., 3] = 1.0                       # no team colour on the weapon
+        ip.write_tga(os.path.join(tex_dir, gun_tex.lower()), grgba)
+        rmlib.save_png(os.path.join(prev, "weapon.png"), grgba[..., :3])
+        gob.hide_render = True
+        report.append(f"weapon scale {gun.k / rig.S:.2f} x the soldier's; muzzle {gun.short:+.2f} units short of MUZZLE01")
+    eatex = a.eatex or os.path.join(os.path.dirname(os.path.normpath(a.orig)), "Textures")
 
     # the body texture (one per EA texture; every model of a unit shares EA's)
     done_tex = {}
@@ -301,21 +336,26 @@ def run():
         skn_p = find(a.orig, mdl["skn"] + ".w3d")
         skl_p = find(a.orig, mdl["skl"] + ".w3d")
         r = rig if mdl["skl"] == first["skl"] else so.Rig(skl_p, skip=skip)
-        ob, ea_tex, mesh_name, names = ea_body(skn_p, skl_p, mdl["skn"] + "_hd")
+        ob, ea_tex, mesh_name, names, others = ea_body(skn_p, skl_p, mdl["skn"] + "_hd", strip_gun=gun is not None)
         n0 = len(ob.data.polygons)
         subdivide(ob, a.levels, a.mix)
         if ea_tex.lower() not in done_tex:
             base = os.path.splitext(ea_tex)[0].lower()
             up = os.path.join(a.hdtex, f"Art~Textures~{base}.tga.rgb.png")
             src = None
-            for d in a.eatex.split(";"):
+            for d in eatex.split(";"):
                 try:
                     src = find(d, base + ".tga")
                     break
                 except FileNotFoundError:
                     pass
+            if src is None:
+                raise FileNotFoundError(f"EA's texture {base}.tga not in {eatex}")
+            if not os.path.exists(up):
+                raise FileNotFoundError(f"no 4x upscale of {base} in {a.hdtex} (mod/hdtex/build-hdtex.ps1 -Upscaler)")
             rgba, team = hd_texture(src, up)
-            tname = body_tex if not done_tex else body_tex.replace(".tga", f"{len(done_tex)}.tga")
+            # named after EA's texture: units sharing one (the mob) share ours
+            tname = "ZHCA_HD_" + os.path.splitext(ea_tex)[0][5 if ea_tex.upper().startswith("ZHCA_") else 0:] + ".tga"
             ip.write_tga(os.path.join(tex_dir, tname.lower()), rgba)
             rmlib.save_png(os.path.join(prev, f"{os.path.splitext(tname)[0].lower()}.png"), rgba[..., :3])
             for nm, t in (("blue", (0.12, 0.32, 0.85)), ("red", (0.85, 0.12, 0.10))):
@@ -325,22 +365,27 @@ def run():
             report.append(f"{tname}: from {ea_tex} ({BODY_TEX}x{BODY_TEX}, team area {team * 100:.1f} %)")
         bd = body_data(ob, names)
         bd.update(name=mesh_name[:15], texture=done_tex[ea_tex.lower()])
-        sd = so.skin_data(gob, r, sk.ctxs)
-        sd.update(name="HDARMS", texture=gun_tex)
-        rigid = []
-        if spec.get("own_flash", True):
-            g2 = kit.Gun.__new__(kit.Gun)
-            g2.__dict__.update(gun.__dict__)
-            g2.rig = r
-            rigid.append(kit.muzzle_flash(r, g2, spec.get("flash", 1.0)))
-        if mdl.get("flag"):
-            rigid += kit.flag_parts(r, mdl["flag"], mdl.get("pole", "ATpanelroof.tga"))
+        parts, rigid = [bd], []
+        if gun is not None:
+            sd = so.skin_data(gob, r, sk.ctxs)
+            sd.update(name="HDARMS", texture=gun_tex)
+            parts.append(sd)
+            if spec.get("own_flash", True):
+                g2 = kit.Gun.__new__(kit.Gun)
+                g2.__dict__.update(gun.__dict__)
+                g2.rig = r
+                rigid.append(kit.muzzle_flash(r, g2, spec.get("flash", 1.0)))
+        # every other EA sub-object stays EA's, as it is (flags, packs, the Toxin tanks, the mob's props, EA's
+        # muzzle flashes where the weapon is EA's), except what the kit's weapon replaces
+        drop = set(DROP.get(unit, ())) | ({"MUZZLEFX01"} if gun is not None and spec.get("own_flash", True) else set())
+        keepn = [n.split(".")[-1] for n in others if n.split(".")[-1].upper() not in drop]
         boxes = w3dskin.read_boxes(skn_p)
-        keep = w3dskin.read_raw_meshes(skn_p, mdl.get("keep", ()))
+        keep = w3dskin.read_raw_meshes(skn_p, keepn)
         path = os.path.join(w3d_dir, mdl["skn"].lower() + ".w3d")
-        n = w3dskin.write_skin(path, mdl["skn"].upper(), r.hier, r.piv, [bd, sd], rigid, boxes=boxes, raw=keep)
+        n = w3dskin.write_skin(path, mdl["skn"].upper(), r.hier, r.piv, parts, rigid, boxes=boxes, raw=keep)
         report.append(f"{mdl['skn']}: {n} triangles (body {len(bd['tris'])} from EA's {n0} faces, weapon "
-                      f"{len(sd['tris'])}){'' if boxes else ', NO PICKBOX'}")
+                      f"{len(parts[1]['tris']) if gun is not None else 'EA'}; EA's {', '.join(keepn) or '-'})"
+                      f"{'' if boxes else ', NO PICKBOX'}")
         bpy.data.objects.remove(ob)
     with open(os.path.join(a.out, f"build-report-hd-{unit}.txt"), "w") as f:
         f.write("\n".join(report) + "\n")
