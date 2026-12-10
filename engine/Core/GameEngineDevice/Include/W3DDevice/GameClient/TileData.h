@@ -47,19 +47,21 @@ typedef struct {
 #define FLIPPED_MASK	0x2		//AND this with TBlendTileInfo.inverted to get forced flip state (for horizontal/vertical flips).
 
 // Texels per terrain tile (a tile covers 2x2 height map cells). EA's tiles are 64; with HD terrain tiles
-// (ZhoPak::hdTerrainCount, Art\Terrain\x.tga at twice EA's size) the renderer uses 128. The value is decided
+// (ZhoPak::hdTerrainCount, Art\Terrain\x.tga at twice or four times EA's size, ZhoPak::hdTerrainScale) the
+// renderer uses 128 or 256, as far as the device takes the atlas (32 tiles wide). The value is decided
 // once, when the first map loads (TileData::pixelExtent), and everything that derives from it (tile layout in
 // the terrain texture atlas, its width, the tile borders, UVs, mips) follows it. Render only: the game logic
 // never reads tile pixels.
 #define TILE_PIXEL_EXTENT_SD 64
 #define TILE_PIXEL_EXTENT_HD 128
-#define TILE_PIXEL_EXTENT_MAX TILE_PIXEL_EXTENT_HD
+#define TILE_PIXEL_EXTENT_UHD 256
+#define TILE_PIXEL_EXTENT_MAX TILE_PIXEL_EXTENT_UHD
 #define TILE_PIXEL_EXTENT (TileData::pixelExtent())
 #define TILE_BYTES_PER_PIXEL 4
 /// big enough for a tile of any extent (static buffers)
 #define DATA_LEN_BYTES (TILE_PIXEL_EXTENT_MAX*TILE_PIXEL_EXTENT_MAX*TILE_BYTES_PER_PIXEL)
 #define DATA_LEN_PIXELS (TILE_PIXEL_EXTENT_MAX*TILE_PIXEL_EXTENT_MAX)
-/// Width of the terrain texture atlas: 2048 for EA's 64 texel tiles (was 1024 jba), 4096 for 128, so a
+/// Width of the terrain texture atlas: 2048 for EA's 64 texel tiles (was 1024 jba), 4096 for 128, 8192 for 256, so a
 /// map's tiles fit exactly as before.
 #define TEXTURE_WIDTH (TileData::atlasWidth())
 
@@ -69,7 +71,7 @@ create the D3D texture in the game and 3d windows, and to create DIB data for th
 class TileData : public RefCountClass
 {
 protected:
-	enum { MAX_LEVELS = 8 };	///< 128, 64, ... 1
+	enum { MAX_LEVELS = 9 };	///< 256, 128, ... 1
 
 	Int m_extent;			///< texels per side of the full size tile
 	Int m_numLevels;	///< m_extent and its mips down to 1x1
@@ -106,9 +108,13 @@ public:
 	Bool hasRGBDataForWidth(Int width);
 	UnsignedByte *getRGBDataForWidth(Int width);
 
-	/// Texels per terrain tile: TILE_PIXEL_EXTENT_HD when HD terrain tiles are in use and the device takes
-	/// a texture atlas of 32 tiles wide, else TILE_PIXEL_EXTENT_SD. Decided on the first call, then fixed.
+	/// Texels per terrain tile: 64 x the HD terrain tiles' scale (TILE_PIXEL_EXTENT_HD or _UHD) when they are in
+	/// use and the device takes a texture atlas of 32 tiles wide (else the next smaller size that it takes), else
+	/// TILE_PIXEL_EXTENT_SD. Decided on the first call, then fixed.
 	static Int pixelExtent();
 	/// Width of the terrain texture atlas (and the blend edge texture): 32 tiles.
 	static Int atlasWidth() {return 32*pixelExtent();}
+	/// Mip levels of the terrain atlas: EA's 3 (64, 32, 16 texels a tile) plus one per doubling, so the smallest
+	/// level is 16 texels a tile and the tile borders (TILE_OFFSET) still hold 2 texels there, as EA's did.
+	static Int atlasMipLevels();
 };

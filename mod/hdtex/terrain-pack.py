@@ -1,14 +1,15 @@
-# Writes the recreated terrain tiles (terrain-hd.py output, PNG at 2x) as the files the engine reads:
-# <out>\HDTerrain\Art\Terrain\<name>.tga.zl, uncompressed TGA in the bit depth and row order of EA's own file, ZL9
-# packed (the engine's CompressionManager format, like HdTex.cs WriteZl). mod\pack.ps1 adds that folder to
-# zh-content-hdtex.pak; ZhoPak.cpp serves it under EA's name and the terrain is drawn at 128 texels a cell.
+# Writes the recreated terrain tiles (terrain-hd.py output, PNG at 2x or 4x) as the files the engine reads:
+# <out>\HDTerrain\Art\Terrain\<name>.tga.zl (2x) or <out>\HDTerrain4\... (4x), uncompressed TGA in the bit depth
+# and row order of EA's own file, ZL9 packed (the engine's CompressionManager format, like HdTex.cs WriteZl).
+# mod\pack.ps1 adds that folder to zh-content-realism-terrain.pak; ZhoPak.cpp serves it under EA's name and the
+# terrain is drawn at 128 (2x) or 256 (4x) texels a cell. All tiles of one run must have the same scale.
 #   python -I terrain-pack.py <hd png dir> <out dir> <archive.big>...   (the archives for EA's headers and alpha)
 import io, os, struct, sys, zlib
 from PIL import Image
 
 hd, out = sys.argv[1], sys.argv[2]
-dst_dir = os.path.join(out, "HDTerrain", "Art", "Terrain")
-os.makedirs(dst_dir, exist_ok=True)
+dst_dir = None
+scale = 0
 
 ea = {}   # leaf -> (exact name in the archive, raw bytes); first archive wins, like the game
 for big in sys.argv[3:]:
@@ -36,8 +37,13 @@ for f in sorted(os.listdir(hd)):
     orig = Image.open(io.BytesIO(raw))
     img = Image.open(os.path.join(hd, f)).convert("RGB")
     w, h = img.size
-    if orig.size[0] * 2 != w or orig.size[1] * 2 != h:
-        print(f"skip {leaf}: {img.size} is not 2x {orig.size}"); continue
+    s = w // orig.size[0]
+    if s not in (2, 4) or orig.size[0] * s != w or orig.size[1] * s != h or (scale and s != scale):
+        print(f"skip {leaf}: {img.size} is not {scale or '2x or 4'}x {orig.size}"); continue
+    if not scale:
+        scale = s
+        dst_dir = os.path.join(out, "HDTerrain" if s == 2 else "HDTerrain4", "Art", "Terrain")
+        os.makedirs(dst_dir, exist_ok=True)
     if bpp == 32:
         a = orig.convert("RGBA").getchannel("A").resize((w, h), Image.BILINEAR)
         img = Image.merge("RGBA", (*img.split(), a))
@@ -50,4 +56,4 @@ for f in sorted(os.listdir(hd)):
     with open(os.path.join(dst_dir, fname + ".zl"), "wb") as o:
         o.write(b"ZL9\0" + struct.pack("<I", len(tga)) + zlib.compress(tga, 9))
     n += 1
-print(f"{n} HD terrain tiles -> {dst_dir}")
+print(f"{n} HD terrain tiles at {scale}x -> {dst_dir}")

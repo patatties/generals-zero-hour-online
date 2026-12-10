@@ -912,6 +912,56 @@ DECLARE_PERF_TIMER(GameEngine_update)
 /** -----------------------------------------------------------------------------------------------
  * Update the game engine by updating the GameClient and GameLogic singletons.
  */
+/** Test aid: env ZHO_FPS_LOG=<seconds> writes the render frame rate of a match to game.log every that many
+	seconds ("fps: 87.3 avg, worst frame 21.4 ms, 437 frames in 5.0 s, logic frame 1234, running"), for fps
+	before/after comparisons in background test runs; "paused" windows measure the drawing alone (a still scene).
+	A window ends early when the game pauses or resumes. Off (no cost) when the variable is not set. */
+static void zhoFpsLog()
+{
+	static double s_interval = -1.0;
+	if (s_interval < 0.0) {
+		const char *v = getenv("ZHO_FPS_LOG");
+		s_interval = (v && *v) ? atof(v) : 0.0;
+		if (s_interval < 0.0) s_interval = 0.0;
+	}
+	if (s_interval <= 0.0)
+		return;
+	static LARGE_INTEGER s_freq, s_start, s_last;
+	static Int s_frames = 0;
+	static double s_worst = 0.0;
+	static Bool s_paused = FALSE;
+	LARGE_INTEGER now;
+	QueryPerformanceCounter(&now);
+	if (!TheGameLogic || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame()) {
+		s_frames = 0;
+		s_start.QuadPart = 0;
+		return;
+	}
+	const Bool paused = TheGameLogic->isGamePaused();
+	if (s_start.QuadPart != 0 && paused != s_paused)
+		s_start.QuadPart = 0;	// a window is all running or all paused
+	s_paused = paused;
+	if (s_start.QuadPart == 0) {
+		QueryPerformanceFrequency(&s_freq);
+		s_start = s_last = now;
+		s_frames = 0;
+		s_worst = 0.0;
+		return;
+	}
+	const double dt = (double)(now.QuadPart - s_last.QuadPart) / (double)s_freq.QuadPart;
+	s_last = now;
+	++s_frames;
+	if (dt > s_worst) s_worst = dt;
+	const double span = (double)(now.QuadPart - s_start.QuadPart) / (double)s_freq.QuadPart;
+	if (span >= s_interval) {
+		ZhoLogWrite("fps: %.1f avg, worst frame %.1f ms, %d frames in %.1f s, logic frame %u, %s", s_frames / span,
+			s_worst * 1000.0, s_frames, span, TheGameLogic->getFrame(), s_paused ? "paused" : "running");
+		s_start = now;
+		s_frames = 0;
+		s_worst = 0.0;
+	}
+}
+
 void GameEngine::update()
 {
 	USE_PERF_TIMER(GameEngine_update)
@@ -1087,6 +1137,7 @@ void GameEngine::execute()
 			}
 
 			TheFramePacer->update();
+			zhoFpsLog();
 		}
 
 #ifdef PERF_TIMERS

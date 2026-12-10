@@ -59,6 +59,9 @@ public:
 	int update(WorldHeightMap *htMap); ///< Sets the pixels, and returns the actual height of the texture.
 	Bool updateFlat(WorldHeightMap *htMap, Int xCell, Int yCell, Int cellWidth, Int pixelsPerCell); ///< Sets the pixels.
 	void setLOD(Int LOD);
+	/// GZHO: trilinear + anisotropic sampling of the terrain atlas on this stage when HD terrain tiles are in use
+	/// (no change otherwise). The terrain shaders call it after they set EA's filters.
+	static void applyHdFilter(unsigned int stage);
 };
 
 
