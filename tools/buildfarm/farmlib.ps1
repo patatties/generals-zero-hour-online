@@ -16,7 +16,7 @@ function Resolve-FarmShare {
         }
         # a mapped drive that Windows shows as Disconnected is only reconnected by Explorer: connect the share
         # once with the saved credentials (never asks), then look again
-        if ($try -eq 0) { & net.exe use '\\172.16.1.198\public' 2>&1 | Out-Null }
+        if ($try -eq 0) { & cmd.exe /c 'net use \\172.16.1.198\public <nul >nul 2>&1'   # <nul: a password prompt fails at once }
     }
     $null
 }
