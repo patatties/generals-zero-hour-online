@@ -79,6 +79,24 @@ def read_meshes(path):
     return out, hlod
 
 
+def read_boxes(path):
+    """EA's collision boxes of a model (PICKBOX: what a mouse click hits; the engine casts the pick ray at the
+    render objects, and the thin skin alone is hard to hit). Returns [(bone index, raw W3D_CHUNK_BOX payload)]."""
+    d = open(path, "rb").read()
+    boxes, subs = {}, {}
+    for cid, a, b, _ in chunks(d):
+        if cid == 0x740:
+            nm = cstr(d[a + 8:a + 40]).upper()
+            boxes[nm] = d[a:b]
+        elif cid == 0x700:
+            for c, x, y, _s in chunks(d, a, b):
+                if c in (0x702, 0x705, 0x706, 0x707):     # LOD array, aggregates, proxies
+                    for c2, x2, y2, _ in chunks(d, x, y):
+                        if c2 == 0x704:
+                            subs[cstr(d[x2 + 4:x2 + 36]).upper()] = struct.unpack_from("<I", d, x2)[0]
+    return [(subs.get(nm, 0), raw) for nm, raw in boxes.items()]
+
+
 def _q_slerp(a, b, t):
     dot = sum(x * y for x, y in zip(a, b))
     if dot < 0:
@@ -251,12 +269,13 @@ def _to_bone(v, bone):
     return quat_rot(inv, tuple(v[i] - bone[0][i] for i in range(3)))
 
 
-def write_skin(path, name, hier, pivots, skins, rigid=()):
+def write_skin(path, name, hier, pivots, skins, rigid=(), boxes=()):
     """name: the model (e.g. AIRNGR_SKN); hier: EA's skeleton name (AIRNGR_SKL), whose pivots are given (bind
     pose). skins: dicts(name, texture, verts, normals (model space), uvs (D3D, v down), tris, bones: pivot index
     per vertex). rigid: dicts(name, bone (pivot name), kind 'body'|'fx', texture, verts, normals, uvs, tris) in
     model space, written in their bone's space and attached to it (muzzle flash, flag pole). Vertices of a skin
-    are sorted by bone (the engine transforms runs of the same bone together). Returns the triangle count."""
+    are sorted by bone (the engine transforms runs of the same bone together). boxes: read_boxes() of EA's model
+    (its PICKBOX), written as they are, on their bone. Returns the triangle count."""
     bind = pose(pivots)
     index = {p["name"].upper(): i for i, p in enumerate(pivots)}
     data, subs, ntri = b"", [], 0
@@ -290,6 +309,9 @@ def write_skin(path, name, hier, pivots, skins, rigid=()):
         subs.append((bi, m["name"]))
         if m.get("kind") != "fx":
             ntri += len(m["tris"])
+    for bi, raw in boxes:
+        data += _chunk(0x740, raw)
+        subs.append((bi, cstr(raw[8:40]).split(".", 1)[-1]))
     lod = _chunk(0x703, struct.pack("<If", len(subs), 3.4028234663852886e38)) + b"".join(
         _chunk(0x704, struct.pack("<I", bi) + _name(name + "." + n, 32)) for bi, n in subs)
     hlod = _chunk(0x701, struct.pack("<II", 0x10000, 1) + _name(name, 16) + _name(hier, 16)) + _chunk(0x702, lod, True)

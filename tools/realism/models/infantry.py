@@ -179,7 +179,11 @@ def run(spec):
             rigid += kit.flag_parts(r, mdl["flag"], mdl.get("pole", "ATpanelroof.tga"))
         rigid += [p(r, info) for p in mdl.get("extra", [])]
         path = os.path.join(w3d_dir, mdl["skn"].lower() + ".w3d")
-        n = w3dskin.write_skin(path, mdl["skn"].upper(), r.hier, r.piv, [sd], rigid)
+        # EA's PICKBOX (the box a click hits), so the soldier is as easy to select as EA's
+        boxes = w3dskin.read_boxes(find(a.orig, mdl["skn"] + ".w3d"))
+        n = w3dskin.write_skin(path, mdl["skn"].upper(), r.hier, r.piv, [sd], rigid, boxes=boxes)
+        if not boxes:
+            report.append(f"{mdl['skn']}: EA's model has no PICKBOX")
         used = sorted({r.piv[b]["name"] for b in sd["bones"]})
         report.append(f"{mdl['skn']}: {n} triangles ({len(sd['tris'])} skin), {len(sd['verts'])} vertices on "
                       f"{len(used)} of {len(r.piv)} bones of {r.hier}: {', '.join(used)}")

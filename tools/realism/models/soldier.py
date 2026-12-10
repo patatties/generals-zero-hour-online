@@ -435,6 +435,12 @@ def build_body(sk, body, mat_shirt=MAT_UNIFORM, mat_pants=MAT_UNIFORM, sleeves="
         pts = [p0, sh + d * m(0.06), sh.lerp(el, 0.55), el - d * m(0.02), el + d * m(0.04), el.lerp(wr, 0.55), wr - d * m(0.05)]
         rad = [(m(0.070), m(0.078)), (m(0.066), m(0.070)), (m(0.058), m(0.060)), (m(0.054), m(0.056)),
                (m(0.052), m(0.054)), (m(0.047), m(0.048)), (m(0.044), m(0.044))]
+        if not rig.has["fore_l"]:
+            # no forearm bone (EA moves the hand bone to bend the arm): as EA, the elbow ring rides the upper arm,
+            # the wrist ring the hand, and the forearm between them stretches straight (rings in between would
+            # ride the hand and kink at the elbow)
+            pts, rad = pts[:4] + pts[6:], rad[:4] + rad[6:]
+            sk.on(chain=("segs", (("upper_" + s, sh, el), ("hand_" + s, wr - d * m(0.05), wr + d * m(0.10)))))
         if sleeves == "rolled":
             sk.sweep(pts[:4], rad[:4], seg=9, up=Vector((0, 0, 1)), caps=(False, True))
             sk.group = MAT_SKIN
@@ -443,7 +449,10 @@ def build_body(sk, body, mat_shirt=MAT_UNIFORM, mat_pants=MAT_UNIFORM, sleeves="
             sk.sweep(pts, rad, seg=12, up=Vector((0, 0, 1)), caps=(False, True))
         # joint fillers: a rigid skin bends at the joint, a ball there keeps the sleeve closed (deltoid, elbow)
         sk.group = mat_shirt if sleeves != "rolled" else MAT_SKIN
+        if not rig.has["fore_l"]:
+            sk.on(bone="upper_" + s)
         sk.ellipsoid(el, m(0.050), m(0.050), m(0.050), seg=10, rings=6)
+        sk.on(chain=("arm", s))
         sk.group = mat_shirt
         sk.ellipsoid(sh + d * m(0.02) + Vector((0, 0, m(0.01))), m(0.072), m(0.075), m(0.070), seg=10, rings=6)
         # hand / glove: a mitten (palm down in the T-pose) with a thumb
@@ -472,8 +481,17 @@ def build_body(sk, body, mat_shirt=MAT_UNIFORM, mat_pants=MAT_UNIFORM, sleeves="
         rad = [(m(0.096), m(0.100)), (m(0.090), m(0.095)), (m(0.076), m(0.082)), (m(0.066), m(0.070)),
                (m(0.068), m(0.074)), (m(0.057), m(0.060)), (m(0.054), m(0.055))]
         rad = [(a * body.loose, b_ * body.loose) for a, b_ in rad]
+        if not rig.has["calf_l"]:
+            # no calf bone (EA's animations move the foot bone to bend the leg): as EA, the knee ring rides the
+            # thigh and the boot-top ring the foot; the shin between them stretches straight. Rings in between
+            # would ride the foot and kink below the knee.
+            pts, rad = pts[:4] + pts[6:], rad[:4] + rad[6:]
+            sk.on(chain=("segs", (("thigh_" + s, hp, kn), ("foot_" + s, Vector((an.x, an.y, boot_top)), an))))
         sk.sweep(pts, rad, seg=12, up=Vector((1, 0, 0)), caps=(False, True))
+        if not rig.has["calf_l"]:
+            sk.on(bone="thigh_" + s)
         sk.ellipsoid(kn + Vector((m(0.012), 0, 0)), m(0.066), m(0.066), m(0.060), seg=10, rings=6)   # knee filler
+        sk.on(chain=("leg", s))
         # boot: shaft, foot, sole
         bk = S * body.bootk
         sk.group = MAT_BOOT

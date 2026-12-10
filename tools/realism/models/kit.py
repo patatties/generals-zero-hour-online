@@ -177,7 +177,7 @@ def knee_pads(sk, body, rig, mat=MAT_PAD):
     m = body.m
     for s in "lr":
         kn = rig.j["knee_" + s]
-        sk.on(chain=("leg", s))
+        sk.on(chain=("leg", s)) if rig.has["calf_l"] else sk.on(bone="thigh_" + s)   # no calf bone: rides the thigh
         sk.group = mat
         sk.rbox(kn + Vector((m(0.075), 0, -m(0.01))), (m(0.035), m(0.10), m(0.13)), r=0.45)
 
