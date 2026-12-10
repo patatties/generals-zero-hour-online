@@ -146,7 +146,7 @@ def casts_shadow(m):
 
 def shadow_parts(container, m, bone, allow_split=True):
     """The mesh dicts to write for m: made clean for the engine's shadow volumes (shadowfix.py) and, when its shadow
-    volume would not fit the engine's dynamic buffer, cut into parts on the same bone (m's name, then <name>_2 ...)."""
+    volume would not fit the engine's shadow buffers (4096 indices), cut into parts on the same bone (m's name, then <name>_2 ...)."""
     if not casts_shadow(m):
         return [m]
     kind = KINDS[m["kind"]]

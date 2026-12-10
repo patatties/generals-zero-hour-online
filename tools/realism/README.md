@@ -529,18 +529,20 @@ already cream). Tune from the saved bakes without baking again:
   mesh along every edge the engine cannot link cleanly (the split points move 0.0002 units, far below a pixel), checks
   the result with the engine's own rules for many light directions, and flags a mesh that is really open as two-sided
   (`W3D_MESH_FLAG_TWO_SIDED`), so its back closes the volume. `shadowcheck.py` runs on every built file (build step
-  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a moving mesh's volume is drawn
-  through a shared buffer of 4096 vertices / 8192 indices and is skipped when bigger). The INI is unchanged. EA's own
+  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a volume over 4096 vertices or 4096
+  indices is not drawn at all, see Size below). The INI is unchanged. EA's own
   models have open edges too, but none of the unbalanced silhouettes.
   **What a new unit must do to pass step 3b**: nothing special, as long as every mesh is written with
   `w3dwrite.write` (directly or through `rmlib.export_w3d`): the writer repairs each opaque mesh itself (blended and
   alpha-tested kinds such as `fx` cast no shadow and are left alone; `shadow=False` in a mesh dict skips the repair (the check still applies),
   only for meshes the INI never shows). A script that writes mesh chunks some other way must run `shadowfix.fix` on
-  them. Size: one moving mesh (a rotor, a turret, or any mesh of a unit that turns, banks or pitches) is drawn
-  through the engine's shared dynamic shadow buffer (4096 vertices / 8192 indices) and gets no shadow at all when its
-  volume is bigger (`dynbuf`; the first Leopard 2 chassis was). `w3dwrite` therefore cuts a mesh whose worst volume
-  is over 6800 indices into parts on the same bone, `<name>`, `<name>_2`, ... (the build log says so; both sides
-  drawn). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
+  them. Size: a mesh that is not turning (a hovering helicopter's hull, a parked tank's chassis) keeps its volume in
+  a static slot of the engine's `W3DBufferManager`, which has slots of at most 128 x 32 = 4096 vertices and 4096
+  indices (6 per silhouette edge); a bigger volume gets no slot and no shadow at all (`volbuf`: the AH-64E's and
+  CH-47F's hulls cast none, only their rotors did). A turning mesh uses the shared dynamic buffer (4096 vertices / 8192
+  indices). `w3dwrite` therefore cuts a mesh whose worst volume is over 3960 indices into parts on the same bone,
+  `<name>`, `<name>_2`, ... (the build log says so; both sides drawn). A plain debris file (no bones, one mesh) cannot be cut: the check
+  allows it the dynamic limit and prints a `note` when it is over 4096 indices (no shadow once the piece lies still). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
   (`HideSubObject`, `ShowSubObject`, upgrade parts) must stay small enough not to be cut: check the log line. Run
   `python shadowcheck.py <out>\Art\W3D` to see the silhouette sizes (`sil`, `vol`) per mesh.
 * **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
