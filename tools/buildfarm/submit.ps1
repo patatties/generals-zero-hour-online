@@ -6,7 +6,7 @@
 # The farm builds exactly -Ref (default: this checkout's HEAD commit), which must be pushed to GitHub. Results land in
 # -Dest (default %USERPROFILE%\GeneralsBuild\farm-results\<id>); never in the default realism output, so a bake that
 # runs on this machine is not touched. Falls back to running here when no host's heartbeat is fresh, when no host
-# takes the job within -ClaimMinutes, or when the host goes away mid-job (it is taken back and stopped there).
+# takes it (a busy host is waited for; an idle one gets -ClaimMinutes), or when the host goes away mid-job (it is taken back and stopped there).
 # -NoFallback: exit 3 instead. Exit codes: 0 ok, 1 the job failed (no fallback: it would fail here too), 3 no farm.
 param(
     [string]$Ref = '',
@@ -22,6 +22,7 @@ param(
     [string]$Farm = '',            # default: $env:ZHO_FARM, else W:\ZHO-buildfarm, else \\172.16.1.198\public\ZHO-buildfarm
     [int]$ClaimMinutes = 5,
     [int]$StaleMinutes = 4,
+    [int]$LostMinutes = 8,
     [switch]$NoFallback
 )
 $ErrorActionPreference = 'Stop'
@@ -77,7 +78,11 @@ function Invoke-Local([string]$why) {
 
 # 1. is a host up?
 if (-not $Farm -or -not (Test-Path $Farm)) { Invoke-Local "the farm share is not reachable ($(if ($Farm) { $Farm } else { 'W:\ZHO-buildfarm' }))" }
-if (-not (Get-FarmHost)) { Invoke-Local 'no build-farm host is on' }
+$h0 = Get-FarmHost
+if (-not $h0) { Invoke-Local 'no build-farm host is on' }
+# mid-job the host counts as gone only when its heartbeat stops changing for -LostMinutes (this machine's clock)
+$watch = [pscustomobject]@{ Host = $h0.host; HostSeen = "$($h0.seq)|$($h0.utc)"; HostChanged = Get-Date }
+$script:FarmLostMinutes = $LostMinutes
 
 # 2. the job
 $job = [ordered]@{ id = $id; type = $type; ref = $Ref; from = $env:COMPUTERNAME; utc = (Get-Date).ToUniversalTime().ToString('o') }
@@ -93,13 +98,24 @@ $resDir = Join-Path $Farm "results\$id"
 $result = Join-Path $resDir 'result.json'
 "farm: queued $id ($type at $Ref)"
 
-# 3. taken within -ClaimMinutes?
-$t0 = Get-Date
-while ((Test-Path $q) -and ((Get-Date) - $t0).TotalMinutes -lt $ClaimMinutes) { Start-Sleep 10 }
-if (Test-Path $q) {
-    $back = $true
-    try { Remove-Item $q -ErrorAction Stop } catch { $back = $false }   # taken just now
-    if ($back) { Invoke-Local "no host took the job within $ClaimMinutes minutes" }
+# 3. taken? While the host is busy (with earlier jobs) this waits for it; given back only when the host is gone, or
+# idle for -ClaimMinutes without taking it
+$idleSince = $null
+while (Test-Path $q) {
+    Start-Sleep 10
+    if (-not (Test-Path $q)) { break }
+    $why = $null
+    if (-not (Test-FarmHostAlive $watch)) { $why = "$($watch.Host) went away before taking the job" }
+    else {
+        $h = Read-FarmJson (Join-Path $Farm "hosts\$($watch.Host).json")
+        if ($h -and $h.state -eq 'idle') { if (-not $idleSince) { $idleSince = Get-Date } } else { $idleSince = $null }
+        if ($idleSince -and ((Get-Date) - $idleSince).TotalMinutes -ge $ClaimMinutes) { $why = "$($watch.Host) stayed idle for $ClaimMinutes minutes without taking the job" }
+    }
+    if ($why) {
+        $back = $true
+        try { Remove-Item $q -ErrorAction Stop } catch { $back = $false }   # taken just now
+        if ($back) { Invoke-Local $why }
+    }
 }
 
 # 4. wait; take it back when the host goes away
@@ -107,8 +123,7 @@ $h = $null
 while (-not (Test-Path $result)) {
     Start-Sleep 20
     if (Test-Path $result) { break }
-    $h = Get-FarmHost
-    if (-not $h) {
+    if (-not (Test-FarmHostAlive $watch)) {
         Remove-Item -Force $running -ErrorAction SilentlyContinue   # the host stops the job when it comes back
         Invoke-Local 'the build-farm host went away during the job'
     }

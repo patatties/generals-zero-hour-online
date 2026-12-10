@@ -5,8 +5,10 @@
 # the front (oldest name first), this machine from the back, each claiming a job by taking its file out of the queue.
 # Whatever machine is faster simply bakes more units; they meet in the middle. A unit the host took comes back as
 # units\<unit> (bake outputs and manifest) and is checked here like a local bake. When the host goes away, its unit
-# is taken back and baked here. batches\<batch>.alive is touched while this machine waits: the host drops the jobs
-# of a batch whose requester is gone.
+# is taken back and baked here. batches\<batch>.alive is rewritten every 15 s by a thread of its own while this
+# machine bakes (so long checks or copies here never let it lapse): the host drops the jobs of a batch whose mark
+# stopped changing for 10 minutes. Both sides judge 'gone' by their own clock only (a mark that stops changing),
+# never by comparing the two machines' clocks.
 
 # the queue share: $env:ZHO_FARM when set, else the W: drive (as Peter's machines map \\172.16.1.198\public, with
 # the credentials saved for that name), else the NAS by address
@@ -22,7 +24,8 @@ function Resolve-FarmShare {
     $null
 }
 $script:FarmShare = Resolve-FarmShare
-$script:FarmStaleMinutes = 4
+$script:FarmStaleMinutes = 4    # to START sharing: a heartbeat at most this old (clocks may differ a little)
+$script:FarmLostMinutes = 8     # mid-bake: the host is gone when its heartbeat has not changed for this long
 
 # git without PowerShell 5.1 turning its harmless stderr (warnings) into a terminating error under
 # $ErrorActionPreference = 'Stop': the exit code decides. Returns stdout lines; $LASTEXITCODE as git left it.
@@ -90,9 +93,10 @@ function New-FarmBatch([string]$repo, [string[]]$units, [int]$size, [int]$sample
     $c = Get-FarmCommit $repo
     if (-not $c.sha) { return "farm: $($c.why): baking here only (push it to share the bake with $($h.host))" }
     $batch = '{0:yyyyMMdd-HHmmss}-{1}' -f (Get-Date), $env:COMPUTERNAME.ToLowerInvariant()
-    $b = [pscustomobject]@{ Host = $h.host; Batch = $batch; Jobs = [ordered]@{}; Taken = @{}; Alive = [datetime]::MinValue }
+    $b = [pscustomobject]@{ Host = $h.host; Batch = $batch; Jobs = [ordered]@{}; Taken = @{}; Alive = [datetime]::MinValue
+                           HostSeen = "$($h.seq)|$($h.utc)"; HostChanged = Get-Date; Keep = $null }
     New-Item -ItemType Directory -Force (Join-Path $script:FarmShare 'batches') | Out-Null
-    Update-FarmBatch $b
+    Start-FarmKeepAlive $b
     $i = 0
     foreach ($u in $units) {
         $id = '{0}-{1:D3}-{2}' -f $batch, $i++, $u
@@ -105,14 +109,39 @@ function New-FarmBatch([string]$repo, [string[]]$units, [int]$size, [int]$sample
     $b
 }
 
-# this machine is still there (at most every 20 s)
-function Update-FarmBatch($b) {
-    if (((Get-Date) - $b.Alive).TotalSeconds -lt 20) { return }
-    try {
-        Write-FarmJson (Join-Path $script:FarmShare "batches\$($b.Batch).alive") ([ordered]@{ batch = $b.Batch; from = $env:COMPUTERNAME
-            utc = (Get-Date).ToUniversalTime().ToString('o') })
-        $b.Alive = Get-Date
-    } catch { }
+# this machine is still there: a thread of its own rewrites batches\<batch>.alive every 15 s (seq counts up), until
+# Stop-FarmBatch. Above-normal thread priority: Blender here at below normal never holds it up.
+function Start-FarmKeepAlive($b) {
+    $sync = [hashtable]::Synchronized(@{ stop = $false })
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript({
+        param($sync, $path, $batch, $from)
+        [Threading.Thread]::CurrentThread.Priority = 'AboveNormal'
+        $seq = 0
+        while (-not $sync.stop) {
+            try {
+                $seq++
+                $json = ConvertTo-Json -InputObject ([ordered]@{ batch = $batch; from = $from; seq = $seq; utc = (Get-Date).ToUniversalTime().ToString('o') })
+                [IO.File]::WriteAllText("$path.tmp", $json, (New-Object Text.UTF8Encoding $false))
+                for ($i = 0; ; $i++) { try { [IO.File]::Copy("$path.tmp", $path, $true); break } catch { if ($i -ge 9) { throw }; Start-Sleep -Milliseconds 300 } }
+                [IO.File]::Delete("$path.tmp")
+            } catch { }
+            for ($w = 0; $w -lt 15 -and -not $sync.stop; $w++) { Start-Sleep -Seconds 1 }
+        }
+    }).AddArgument($sync).AddArgument((Join-Path $script:FarmShare "batches\$($b.Batch).alive")).AddArgument($b.Batch).AddArgument($env:COMPUTERNAME)
+    $b.Keep = @{ Sync = $sync; Ps = $ps; Handle = $ps.BeginInvoke() }
+}
+function Update-FarmBatch($b) { }   # (the keep-alive thread does it; kept for callers)
+
+# mid-bake: is the host still there? Its heartbeat must keep CHANGING (seq/utc); judged by this machine's clock
+function Test-FarmHostAlive($b) {
+    $f = Join-Path $script:FarmShare "hosts\$($b.Host).json"
+    $h = Read-FarmJson $f
+    if ($h) {
+        $v = "$($h.seq)|$($h.utc)"
+        if ($v -ne $b.HostSeen) { $b.HostSeen = $v; $b.HostChanged = Get-Date }
+    }
+    ((Get-Date) - $b.HostChanged).TotalMinutes -lt $script:FarmLostMinutes
 }
 
 # $true: this machine bakes $u (it took the job out of the queue, or there is no job); $false: the host has it
@@ -145,7 +174,8 @@ function Receive-FarmUnit($b, [string]$u, [string]$dest, [string]$log) {
         $b.Jobs.Remove($u); $b.Taken.Remove($u)
         return @{ state = 'ok'; seconds = [int]($r.minutes * 60); host = $r.host }
     }
-    if (-not (Get-FarmHost)) {
+    if (-not (Test-FarmHostAlive $b)) {
+        Write-Warning "farm: $($b.Host)'s heartbeat has not changed for $($script:FarmLostMinutes) minutes (last: $($b.HostSeen))"
         Remove-Item -Force (Join-Path $script:FarmShare "running\$id.json") -ErrorAction SilentlyContinue   # the host stops it when it is back
         $b.Jobs.Remove($u); $b.Taken.Remove($u)
         return @{ state = 'lost' }
@@ -162,5 +192,6 @@ function Stop-FarmBatch($b) {
         Remove-Item -Recurse -Force (Join-Path $script:FarmShare "results\$id") -ErrorAction SilentlyContinue
     }
     $b.Jobs.Clear()
+    if ($b.Keep) { $b.Keep.Sync.stop = $true; try { [void]$b.Keep.Ps.EndInvoke($b.Keep.Handle) } catch { }; $b.Keep.Ps.Dispose(); $b.Keep = $null }
     Remove-Item -Force (Join-Path $script:FarmShare "batches\$($b.Batch).alive") -ErrorAction SilentlyContinue
 }
