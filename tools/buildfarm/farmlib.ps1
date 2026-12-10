@@ -10,8 +10,13 @@
 # the queue share: $env:ZHO_FARM when set, else the W: drive (as Peter's machines map \\172.16.1.198\public, with
 # the credentials saved for that name), else the NAS by address
 function Resolve-FarmShare {
-    foreach ($d in @($env:ZHO_FARM, 'W:\ZHO-buildfarm', '\\172.16.1.198\public\ZHO-buildfarm') | Where-Object { $_ }) {
-        try { if (Test-Path (Join-Path $d 'hosts')) { return $d } } catch { }
+    for ($try = 0; $try -lt 2; $try++) {
+        foreach ($d in @($env:ZHO_FARM, 'W:\ZHO-buildfarm', '\\172.16.1.198\public\ZHO-buildfarm') | Where-Object { $_ }) {
+            try { if (Test-Path (Join-Path $d 'hosts')) { return $d } } catch { }
+        }
+        # a mapped drive that Windows shows as Disconnected is only reconnected by Explorer: connect the share
+        # once with the saved credentials (never asks), then look again
+        if ($try -eq 0) { & net.exe use '\\172.16.1.198\public' 2>&1 | Out-Null }
     }
     $null
 }
