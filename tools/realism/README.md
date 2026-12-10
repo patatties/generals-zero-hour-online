@@ -558,7 +558,7 @@ no characters, no unit insignia. Team colour is big `HOUSECOLOR*` meshes where E
 | unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
 |---|---|---|---|---|
 | `dragon` | ChinaTankDragon (`NVDragon`) | ZBD-04A Flamethrower | 4.5 | 6932, 6744, 4444, 248 + 1328 |
-| `t62a` | ChinaTankBattleMaster (`NVBtMstr`, Nuke general `NVBtMstrNG`) | T-62A | 4.6 | 6732, 6148, 3816, 1340 + 352; NG 7360, 6776 |
+| `t62a` | ChinaTankBattleMaster (`NVBtMstr`, Nuke general `NVBtMstrNG`) | T-62A | 4.6 | 6864, 6280, 3884, 1372 + 352; NG 7492, 6908 |
 | `overlord` | ChinaTankOverlord (`NVOvrlrd`, add-ons `NVOvrlrd_G/_S/_B`) | Type 99A | 4.95 | 7016, 6564, 5472, 104 + 290 + 84; gattling 1136, 1136; tower 1668, 1276; bunker 584, 368 |
 | `emperor` | Tank_ChinaTankEmperor (`NVOvrlrdT`) | Type 99A Command | 4.95 | 7530, 6814, (the Overlord's hulk), rubble 5468 |
 | `gattlingtank` | ChinaTankGattling (`NVGattTank`) | PGZ-09 SPAAG | 4.5 | 6512, 6236, 3956, 1064 + 816 |
@@ -621,12 +621,17 @@ The owner swapped the first Battlemaster (a Type 96B, `modelsattlemaster.py`, k
   `TREADFX01/02`, `FLAG`. EA's has no tread meshes; ours adds `TREADSL01`/`TREADSR01` on `CHASSIS`. `_D`:
   REALLYDAMAGED and RUBBLE; `_D1`: hulk; `_D2` (turret) / `_D3` (barrel): debris, single-bone files thrown from the
   turret and barrel bones' places, so the meshes sit at their own places relative to those bones.
-* S = 4.6 (hull 6.63 m, curve 4.65, -1 %, so the gun axis on the fixed muzzle bone sits at 1.96 m). 40.9 units long with
-  the gun (EA's 37.5), 15.8 wide over the fender boxes (EA's 16.5). The cast dome turret (a plan radius per direction
-  scaled per height, lofted: one closed mesh) sits 2.55 m behind the nose; the muzzle bone is 4.82 m ahead of it, so
-  the 115 mm gun overhangs the nose by 2.27 m (real 2.71) and is about 1 m short. Five big "starfish" road wheels with
-  the T-62's wide gaps between wheels 3-4-5, no return rollers (the upper track run lies on the wheels), front idler,
-  rear sprocket. The `FLAG` bone ends up 0.12 m inside the rear deck.
+* S = 4.6 (curve 4.65 for the real 6.63 m hull, -1 %, so the gun axis on the fixed muzzle bone sits at 1.96 m). The
+  hull is drawn 6.20 m long (-6.5 %): the owner found the true length too long. The turret sits over the third road
+  wheel as on the real tank (2.55 m behind the nose); the muzzle bone is 4.82 m ahead of it, so the 115 mm gun
+  overhangs the nose by 2.27 m (real 2.71). The cast dome (a plan radius per direction scaled per height, lofted: one
+  closed mesh). Five big "starfish" road wheels with the T-62's wide gaps between wheels 3-4-5, no return rollers (the
+  upper track run lies on the wheels), front idler, rear sprocket. The `FLAG` bone ends up 0.12 m inside the rear deck.
+* Paint depth (owner: "more Generals-style depth, fewer flat areas"): `t62a_paint.depth` adds plate vignettes (dark
+  towards every plate edge), a mottle, rain streaks, a darker dome skirt and flanks, cast pitting, a weld bead, plate
+  seams and bolt rows. The vignettes, mottle and streaks multiply the final colour (compose's `extra` hook): the lit
+  tops sit above the tone match's 90th percentile, which squeezes them, so darkening before the match hardly shows.
+  Own scheme `pla_green_deep` (pla_green's colours, wider top value spread), more grime, dust and edge chips.
 * Kit: Luna L-2G infrared searchlight right of the gun, DShKM on the loader's hatch (the 1972 fit), commander's cupola
   with its IR light, hand rails, whip antenna, snorkel and tarp roll across the turret rear, splash board on the glacis,
   three fuel tanks on the right fender, stowage boxes on the left, two 200 l drums and the unditching log on the rear.
@@ -636,7 +641,7 @@ The owner swapped the first Battlemaster (a Type 96B, `modelsattlemaster.py`, k
   along the hull sides, red bands on the drums and the bore evacuator, a wooden log.
 * Nuke general's T-62A (EA's has a bigger, ribbed barrel and a pipe loop): a yellow "isotope" canister with trefoils
   and hazard bands behind the turret, coolant pipes arching over the dome, a heavier gun with heat-sink fins and a
-  muzzle brake, trefoils instead of the number; own texture and its own cameo `RM_Cameo_T62ANG`. 7360 triangles (5 %
+  muzzle brake, trefoils instead of the number; own texture and its own cameo `RM_Cameo_T62ANG`. 7492 triangles (7 %
   over the 7000 budget).
 * EA's build button label is `CONTROLBAR:ConstructGLATankBattleMaster` (sic); it is renamed with the rest.
 

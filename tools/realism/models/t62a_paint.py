@@ -1,4 +1,4 @@
-"""Paints the T-62A atlas (t62a.py) in the realism mod's shared style 2 (style.py), PLA olive (pla_green).
+"""Paints the T-62A atlas (t62a.py) in the realism mod's shared style 2 (style.py), PLA olive (pla_green_deep: pla_green with a wider top value spread).
 
 This file only draws the tank's own detail: deck seams and bolt rows, grille slats, the "starfish" road wheels (five
 round holes and a bolt circle per wheel), straps on the fender boxes and fuel tanks, and the decals: a big red star
@@ -17,12 +17,17 @@ import numpy as np
 import style
 from style import Canvas, _nearest, _periodic
 from battlemaster_paint import trefoil
+from abrams_paint import _vnoise
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 (OBJ_CHASSIS, OBJ_WHEELS, OBJ_TURRET, OBJ_BARREL, OBJ_HC01, OBJ_HC02, OBJ_HC03, OBJ_REACTOR, OBJ_BARREL_NG,
  OBJ_HC02_NG) = range(10)
 GROUND = 0.0
-SCHEME = "pla_green"
+# PLA olive with a wider top value spread than the shared pla_green (same colours): deeper shadows and occlusion on the
+# big tops (the dome, the deck), highlights as light as before
+SCHEME = style.scheme("pla_green_deep", [(0.09, 0.11, 0.07), (0.19, 0.22, 0.13), (0.30, 0.35, 0.21), (0.44, 0.50, 0.32),
+                                          (0.60, 0.66, 0.46), (0.79, 0.83, 0.67), (0.90, 0.92, 0.81)],
+                      np.array([0.26, 0.48, 0.66, 0.79, 0.87]), np.array([0.05, 0.09, 0.16, 0.27, 0.42]))
 NUMBER = "407"
 CODE = "3-07"
 G_BOX_L = (10, 11, 12)
@@ -170,11 +175,102 @@ def detail(c: Canvas, ng=False):
     c.fill(tarp & (np.abs(_periodic(y, 0.48)) < 0.018), "dark", 0.55)
 
 
+def depth(c: Canvas):
+    """The originals' painted depth (owner: "more Generals-style depth and shadows, fewer flat open areas"): deeper
+    contact shadows than the bake gives, a broad airbrushed light / dark mottle, rain streaks down the sides, a pitted
+    cast dome with its weld bead, and plate seams with bolt rows on every big face."""
+    g = c.geo
+    x, y, z = c.x, c.y, c.z
+    ay, sy = np.abs(y), np.sign(y)
+    deck_z, tx, nose, tail = g["deck"], g["tx"], g["nose"], g["tail"]
+    hy, fy, spz = g["hull_y"], g["fend_y"], g["spon_z"]
+    body = c.cov & (c.paint == BODY)
+    steel = body & np.isin(c.obj, [OBJ_CHASSIS, OBJ_TURRET, OBJ_BARREL, OBJ_REACTOR, OBJ_BARREL_NG])
+    hull = body & (c.obj == OBJ_CHASSIS)
+    tur = body & (c.obj == OBJ_TURRET)
+    # These shade the final colour after the tone match (compose's extra hook): the lit tops all sit above the match's
+    # 90th percentile, where it squeezes everything into the last few per cent, so darkening before it hardly shows.
+    c.post = np.zeros(c.cov.shape, np.float32)
+
+    def post(where, amount):
+        c.post = np.maximum(c.post, np.where(where, amount, 0).astype(np.float32))
+
+    # contact shadows under and around every part (deeper than the sun bake alone)
+    # (short-range AO only: the long-range AO is near 0 on most faces of a closed hull and would darken everything)
+    c.fill(steel, "dark", np.clip((0.75 - c.aos) * 1.2, 0, 0.50))
+    # broad airbrushed mottle: no big face one flat tone
+    n = _vnoise(x, y, z, 2.2, 3, seed=11)
+    post(steel, np.clip((n - 0.50) * 0.9, 0, 0.18))
+    c.fill(steel & c.top(0.5), "lite", np.clip((0.46 - n) * 1.0, 0, 0.22))
+    # airbrushed plate vignettes (the originals: light middle, dark towards every plate edge) on the big flat faces
+    def vignette(where, u, v, k=0.45, start=0.35):
+        r = np.maximum(np.abs(u), np.abs(v))
+        post(where, np.clip((r - start) / (1 - start), 0, 1) ** 1.2 * k)
+    gx0, gx1 = g["glacis"][1][0], g["glacis"][0][0]
+    glc = hull & (c.nx > 0.25) & (c.nz > 0.6) & (x > gx0 - 0.02)
+    vignette(glc, y / hy, (x - (gx0 + gx1) / 2) / ((gx1 - gx0) / 2))
+    dk = hull & c.top(0.9) & (np.abs(z - deck_z) < 0.04) & (ay < hy)
+    fx0, fx1 = tx - 1.35, gx0                               # front deck (beside the turret)
+    vignette(dk & (x > fx0), y / hy, (x - (fx0 + fx1) / 2) / ((fx1 - fx0) / 2), k=0.35)
+    ex0, ex1 = tail, tx - 1.35                              # engine deck
+    vignette(dk & (x <= fx0), y / hy, (x - (ex0 + ex1) / 2) / ((ex1 - ex0) / 2))
+    fdt = hull & c.top(0.8) & (ay > hy) & (np.abs(z - (spz + 0.04)) < 0.02)
+    vignette(fdt, (ay - (hy + fy) / 2) / ((fy - hy) / 2), _periodic(x, 0.70, 0.35) / 0.35, k=0.35, start=0.3)
+    hsd = hull & c.side(0.85) & (np.abs(ay - hy) < 0.012) & (z > spz + 0.04)
+    vignette(hsd, _periodic(x, 1.20, 0.50) / 0.60, (z - (spz + deck_z) / 2) / ((deck_z - spz) / 2), k=0.30)
+    rrp = hull & c.rear(0.7) & (x < tail + 0.12)
+    vignette(rrp, y / hy, (z - 0.95) / 0.45, k=0.35)
+    # the dome: darker towards its flanks and skirt, light crown
+    tr = np.hypot(x - tx, y)
+    post(tur & (z > deck_z), np.clip((tr - 0.50) / 0.75, 0, 1) ** 1.3 * 0.38)
+    # rain and dust streaks down the vertical faces
+    vert = np.abs(c.nz) < 0.45
+    st = _vnoise(x, y, z, 3.0, 2, seed=13, sz=0.12)
+    post(steel & vert, np.clip((st - 0.50) * 1.2, 0, 0.28))
+    # the cast dome: fine pitting, a darker skirt low on the dome, the weld bead round its base
+    pit = _vnoise(x, y, z, 16.0, 2, seed=12)
+    c.fill(tur & (pit > 0.64), "dark", 0.30)
+    post(tur & vert, np.clip((1.75 - z) * 1.2, 0, 0.30))
+    c.seam(z - (deck_z + 0.07), tur & (np.abs(z - (deck_z + 0.07)) < 0.05), w=0.022, k=0.85)
+    # hull sides above the fenders: vertical plate seams, a bolt row at the deck edge
+    hs = hull & c.side(0.85) & (np.abs(ay - hy) < 0.012) & (z > spz + 0.04)
+    c.seam(_nearest(x, [tx + 1.10, tx - 0.10, tx - 1.30, tx - 2.50]), hs)
+    # fenders: section seams across, a bolt row along the outer edge
+    fd = hull & c.top(0.8) & (ay > hy) & (np.abs(z - (spz + 0.04)) < 0.02)
+    c.seam(_periodic(x, 0.70, 0.0), fd)
+    c.bolts(_periodic(x, 0.20, 0.05), ay - (fy - 0.04), fd & (np.abs(ay - (fy - 0.04)) < 0.03), r=0.018)
+    # glacis: the two plate joints beside the driver's plate, a bolt row along the top weld
+    gl = hull & (c.nx > 0.25) & (c.nz > 0.6) & (x > g["glacis"][1][0] - 0.02)
+    c.seam(_nearest(ay, [0.95]) * sy, gl)
+    c.bolts(_periodic(y, 0.18, 0.05), x - (g["glacis"][1][0] + 0.15), gl & (np.abs(x - (g["glacis"][1][0] + 0.15)) < 0.03),
+            r=0.018)
+    # deck: the engine deck's plate outline with bolts, seams across the front deck
+    deck = hull & c.top(0.9) & (np.abs(z - deck_z) < 0.03)
+    c.rect(x, y, (tx - 1.55 + tail + 0.15) / 2, 0.0, (tx - 1.55 - tail - 0.15) / 2, hy - 0.20, deck, w=0.016)
+    edge_d = np.minimum((tx - 1.55 - tail - 0.15) / 2 - np.abs(x - (tx - 1.55 + tail + 0.15) / 2), (hy - 0.20) - ay)
+    c.bolts(_periodic(x + y, 0.22, 0.0), edge_d - 0.06, deck & (np.abs(edge_d - 0.06) < 0.03), r=0.016)
+    c.seam(_nearest(x, [tx + 1.30]), deck & (ay < hy - 0.05))
+    # rear plate: a panel outline and its bolts
+    rr = hull & c.rear(0.7) & (x < tail + 0.12) & (z > 0.80)
+    c.rect(-y, z, 0.0, 1.15, hy - 0.15, 0.17, rr, w=0.014)
+    # the gun: section joints
+    gun = body & np.isin(c.obj, [OBJ_BARREL, OBJ_BARREL_NG])
+    c.seam(_nearest(x, [g["muzzle_x"] - 2.40, g["muzzle_x"] - 3.10]), gun, w=0.012)
+
+
 def paint(maps, geo, variant="new", ng=False):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged'; ng: the Nuke general's decals."""
     c = Canvas(maps, geo)
+    depth(c)
     detail(c, ng)
-    return style.compose(c, variant, layers=[(SCHEME, None)])
+    # this unit gets more grime and dust than the style's default (the originals' weathered look)
+    keep = style.GRIME, style.DUST, style.CHIPS
+    style.GRIME, style.DUST, style.CHIPS = 0.70, 0.55, 0.45
+    try:
+        return style.compose(c, variant, layers=[(SCHEME, None)],
+                             extra=lambda c, col, s: col * (1 - c.post[..., None]))
+    finally:
+        style.GRIME, style.DUST, style.CHIPS = keep
 
 
 if __name__ == "__main__":

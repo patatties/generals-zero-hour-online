@@ -18,12 +18,12 @@ TREADFX01/02, FLAG. Tread meshes TREADSL01 / TREADSR01 on CHASSIS (scrolled). _D
 _D3 = one bone BARREL01 at the origin.
 
 Built in metres, x forward, y left, z up, origin on the ground at the model origin (world = S * metres), after the
-T-62A (T-62 obr. 1972 fit: DShK on the loader's hatch): hull 6.63 m, 3.40 m over the fenders (real 3.30), the cast
+T-62A (T-62 obr. 1972 fit: DShK on the loader's hatch): hull 6.20 m (real 6.63: compressed, the owner found the true length too long), 3.40 m over the fenders (real 3.30), the cast
 "frying pan" dome turret, five big road wheels with the T-62's wide gaps between the third, fourth and fifth, no return
 rollers, rear sprocket, the 115 mm U-5TS smoothbore with its bore evacuator a third back from the muzzle, the Luna
 L-2G infrared searchlight right of the gun, three fuel tanks on the right fender, two 200 l drums and the unditching log
 on the rear. S = 4.6 game units per metre (the scale curve gives 4.65 for the 6.63 m hull; 4.6 is -1 %, so the gun axis
-on EA's fixed muzzle bone sits at 1.96 m). The turret centre on TURRET01 is 2.55 m behind the nose; the muzzle bone is
+on EA's fixed muzzle bone sits at 1.96 m). The turret centre on TURRET01 is 2.55 m behind the nose, over the third road wheel (as on the real tank); the muzzle bone is
 4.82 m ahead of it, so the gun overhangs the nose by 2.27 m (real 2.71) and is about 1 m short. The gun axis is level
 at the muzzle bone's height (no turret pitch in the INI).
 
@@ -93,7 +93,8 @@ G_CANISTER, G_PIPES = 50, 51
 
 # ============================================================================================ hull
 NOSE = TX + 2.55
-TAIL = NOSE - 6.63
+TAIL = TX - 3.65              # 6.20 m hull (real 6.63, -6.5 %: the owner found the true length too long; the turret
+                              # sits over the third road wheel as on the real tank)
 DECK = 1.38
 SPON_Z = 1.00                 # sponson bottom = fender level (the track runs on the road wheels' tops at 0.98)
 HULL_Y = 1.42                 # upper hull half width
@@ -156,9 +157,16 @@ def hull(b):
         b.box((TAIL - 0.02, s * 0.80, 0.72), (0.14, 0.14, 0.16), PAINT_METAL)
     # engine deck: two long louvre grilles, the transverse rear grille, a hatch between the louvres
     for s in (1, -1):
-        b.box((-1.95 + TX * 0.0, s * 0.62, DECK + 0.015), (1.50, 0.80, 0.03), PAINT_GRILLE)
+        b.box((TX - 2.30, s * 0.62, DECK + 0.015), (1.20, 0.80, 0.03), PAINT_GRILLE)
+        # raised louvre frames
+        b.box((TX - 2.30, s * 0.62, DECK + 0.005), (1.30, 0.90, 0.02))
     b.box((TAIL + 0.45, 0.0, DECK + 0.012), (0.40, 2.30, 0.024), PAINT_GRILLE)
-    b.box((-1.95, 0.0, DECK + 0.02), (0.90, 0.32, 0.04), PAINT_METAL)
+    b.box((TX - 2.30, 0.0, DECK + 0.02), (0.90, 0.32, 0.04), PAINT_METAL)
+    # an access plate on the front deck right of the driver, lifting eyes on the deck corners
+    b.box((G1[0] - 0.05, -0.62, DECK + 0.01), (0.46, 0.56, 0.02))
+    for s in (1, -1):
+        for xx in (G1[0] - 0.30, TAIL + 0.20):
+            b.box((xx, s * (HULL_Y - 0.10), DECK + 0.04), (0.10, 0.04, 0.08), PAINT_METAL)
     # exhaust on the left fender at the rear (the T-55 / T-62's)
     b.box((TAIL + 0.95, HULL_Y + 0.03, SPON_Z + 0.20), (0.60, 0.08, 0.26))
     b.box((TAIL + 0.95, HULL_Y + 0.075, SPON_Z + 0.20), (0.50, 0.012, 0.18), PAINT_GRILLE)
@@ -166,11 +174,11 @@ def hull(b):
     for s in (1, -1):
         b.box((TAIL - 0.02, s * 1.30, 1.24), (0.05, 0.14, 0.10), PAINT_LIGHT)
         b.group = G_DRUM_L if s > 0 else G_DRUM_R
-        b.cyl((TAIL - 0.32, s * 0.08, 1.16), (TAIL - 0.32, s * 1.02, 1.16), 0.29, seg=14)
+        b.cyl((TAIL - 0.24, s * 0.08, 1.20), (TAIL - 0.24, s * 1.02, 1.20), 0.29, seg=14)
         for yy in (0.32, 0.78):
-            b.cyl((TAIL - 0.32, s * yy - 0.03, 1.16), (TAIL - 0.32, s * yy + 0.03, 1.16), 0.305, seg=14,
+            b.cyl((TAIL - 0.24, s * yy - 0.03, 1.20), (TAIL - 0.24, s * yy + 0.03, 1.20), 0.305, seg=14,
                   paint=PAINT_METAL)
-        b.box((TAIL - 0.08, s * 0.55, 0.88), (0.22, 0.90, 0.05), PAINT_METAL)
+        b.box((TAIL - 0.06, s * 0.55, 0.92), (0.18, 0.90, 0.05), PAINT_METAL)
         b.group = 0
     b.group = G_LOG
     b.cyl((TAIL - 0.14, -1.42, 0.68), (TAIL - 0.14, 1.42, 0.68), 0.12, seg=10)
@@ -178,7 +186,7 @@ def hull(b):
     for s in (1, -1):
         b.box((TAIL - 0.08, s * 1.20, 0.68), (0.10, 0.06, 0.30), PAINT_METAL)     # log brackets
     # tow cable along the right fender edge
-    b.tube([(TAIL + 0.40, -1.66, SPON_Z + FEND_T + 0.03), (TAIL + 1.75, -1.66, SPON_Z + FEND_T + 0.03)], 0.03)
+    b.tube([(TAIL + 0.15, -1.66, SPON_Z + FEND_T + 0.03), (TAIL + 1.30, -1.66, SPON_Z + FEND_T + 0.03)], 0.03)
 
 
 def fender_kit(b, hc):
@@ -209,11 +217,11 @@ def fender_kit(b, hc):
     hc.group = b.group = 0
 
 
-ROAD_X = [TX + 1.36, TX + 0.49, TX - 0.38, TX - 1.40, TX - 2.47]   # the T-62's wide gaps between wheels 3, 4 and 5
+ROAD_X = [TX + 1.60, TX + 0.80, TX, TX - 0.95, TX - 1.90]   # turret over wheel 3; the T-62's wide gaps between 3, 4 and 5
 WHEEL_R = 0.41
 TRACK_T = 0.08
 WHEEL_Z = TRACK_T + WHEEL_R
-IDLER = (NOSE - 0.38, 0.52, 0.28)
+IDLER = (NOSE - 0.30, 0.52, 0.26)
 SPROCKET = (TAIL + 0.38, 0.55, 0.30)
 TRK_Y0, TRK_Y1 = 1.04, 1.62
 
@@ -407,6 +415,10 @@ def turret(b):
         b.box((rx + 0.02, y, 1.60), (0.14, 0.05, 0.26), PAINT_METAL)
     b.group = 0
     b.box((dome_pt(math.pi, 1.95)[0] + 0.01, 0.35, 1.95), (0.06, 0.34, 0.28), PAINT_METAL)
+    # lifting eyes on the dome
+    for ang in (35, 145, 215, 325):
+        p = dome_pt(math.radians(ang), 2.12, 0.0)
+        b.box(p, (0.10, 0.10, 0.08), PAINT_METAL, rot_z=math.radians(ang))
 
 
 def gun(ng=False):

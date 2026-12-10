@@ -25,7 +25,7 @@ measured extent in game units (visible meshes, guns and blades included); EA L =
 | `ugv` | robotic combat vehicle (THeMIS-class) | 2.94 (tracks) x 2.49 x 1.40 | ~4.5 | 5.22 | 4.8 | -8 % | 19.1 x 11.8 | 25.3 | the tracks fill EA's track footprint at 4.8; 5.2 would overrun it |
 | `hmmwv` | HMMWV M1151 | 4.57 x 2.31 x 1.90 | 4.6 | 5.18 | 5.30 | +2 % | 27.2 x 15.1 | 25.4 | S from the TIRE bones' wheelbase (3.30 m) |
 | `m997` | M997 ambulance | 5.2 x 2.16 x 2.6 | 5.2 | 5.00 | 5.30 | +6 % | 29.2 x 16.5 | 27.1 | the HMMWV's wheel bones |
-| `t62a` | T-62A | 6.63 (hull; 8.9 with gun as modelled, real 9.34) x 3.44 (fender boxes) x 2.41 (cupola) | 6.63 | 4.65 | 4.6 | -1 % | 40.9 x 15.8 | 37.5 | gun axis on EA's muzzle bone (1.96 m up); the gun about 1 m short of it; NG version the same |
+| `t62a` | T-62A | 6.63 (hull, drawn 6.20; 9.0 with gun and drums as modelled, real 9.34) x 3.44 (fender boxes) x 2.41 (cupola) | 6.63 | 4.65 | 4.6 | -1 % | 41.4 x 15.8 | 37.5 | hull drawn 6.5 % short (owner: too long); turret over road wheel 3; gun axis on EA's muzzle bone (1.96 m up); NG version the same |
 | `chinadozer` | GCZ-110-style engineering vehicle | 6.9 x 3.74 (blade; 3.40 hull) x 3.07 (cab roof) | 6.9 | 4.59 | 4.57 | 0 % | 39.5 x 17.1 | 39.7 | tread bones = the Type 96 track centres |
 | `mshorad` | M-SHORAD Stryker | 6.95 x 2.72 x ~3.3 | 7.0 | 4.57 | 4.6 | +1 % | 33.3 x 13.7 | 27.3 | |
 | `leonidas` | Stryker Leonidas HPM | 6.95 x 2.72 x 2.15 (roof) | 7.0 | 4.57 | 4.2 | -8 % | 29.9 x 12.0 | 28.7 | array top on EA's beam bone |
