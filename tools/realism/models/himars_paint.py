@@ -144,6 +144,14 @@ def detail(c: Canvas):
     c.bolts(a8, best - 0.27, rim & (np.abs(best - 0.27) < 0.045), r=0.028)
     c.seam(best - (wrin - 0.04), rim, w=0.02, k=0.7)
 
+    # ---- faces seen only with the module raised (its underside, the cradle and turntable tops under it): the bake is
+    # of the stowed pose, where they are shut in; give them the light of an open but shaded face, not black
+    shut = c.cov & (((c.obj == OBJ_TURRET) & (c.nz > 0.7) & (z > g["deck_z"] + 0.12)) |
+                    ((c.obj == OBJ_TURRETEL) & (c.nz < -0.7)))
+    c.ao = np.where(shut, np.maximum(c.ao, 0.62), c.ao)
+    c.aos = np.where(shut, np.maximum(c.aos, 0.75), c.aos)
+    c.light = np.where(shut, np.maximum(c.light, 0.45), c.light)
+
     # ---- launcher module (TURRETEL, it tilts whole): recessed side panels, rivet rows, seams, emblem, stencils
     lx0, lx1, lz0, lz1, ly0, ly1 = g["llm"]
     lm = (ly0 + ly1) / 2
@@ -210,6 +218,11 @@ def _extras(variant):
         # amber roof marker lights and front indicators (the style makes front lenses white)
         amber = (c.paint == LIGHT) & (((c.group == 11) & (c.z > 2.6)) | ((c.x > 3.2) & (np.abs(c.y - c.geo["yt"]) > 1.0)))
         col = np.where(amber[..., None], np.array(AMBER, np.float32) * (0.7 + 0.3 * np.clip(s, 0, 1))[..., None], col)
+        # the module's underside, seen only when it is raised: olive in the shade, as the sides' darker half (the
+        # style treats faces turned down as unseen and leaves them near black)
+        under = c.cov & (c.obj == OBJ_TURRETEL) & (c.nz < -0.7) & (c.paint == BODY)
+        uc = POD.colour(np.clip(0.42 + 0.08 * (c.nm - 0.5) - 0.10 * (1 - c.aos), 0, 1)) * (1 - 0.85 * c.dark)[..., None]
+        col = np.where(under[..., None], uc, col)
         if variant == "damaged":
             # the right windscreen cracked: white crack lines from an impact point
             g = (c.paint == GLASS) & (c.x > 3.15) & (c.y < c.geo["yt"])
