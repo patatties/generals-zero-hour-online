@@ -234,6 +234,8 @@ as before.
 | `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
 | `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
 | `scale.md` | the realism scale curve (S per real size, compressed for big vehicles) and every unit's S, real and game size |
+| `models\weather.py` | the weathering pass every unit gets on top of its paint (the standard: see "Weathering"): AO depth, near-black seams with a lit lip, grime, mottle, streaks traced down the surfaces, dust, edge highlights, chips, EA-style damage |
+| `texmeasure.py` | measures a texture's painted look (EA's through their W3D UVs, ours from the saved bakes): the numbers of the weathering standard |
 | `models\style.py` | the shared Generals-style paint ("style 2", numpy) of the batch A units: the originals' value blocks (light tops, dark olive sides), black outlines, decals (star-in-shield emblem, stencils, chevrons, hazard stripes, tactical signs), team colour in big solid `HOUSECOLOR*` areas, damage; built on `abrams_paint`'s canvas |
 | `models\hmmwv.py`, `hmmwv_paint.py` | HMMWV M1151 on the Humvee (`avhummer*`) |
 | `models\m997.py`, `m997_paint.py` | M997 ambulance on the Ambulance (`avambulance*`) |
@@ -307,7 +309,8 @@ as before.
   about 0.3 m too long; the hull is 38 units long. The turret ring is put at the height where the gun axis meets the
   muzzle bone (1.74 m); the turret bone is higher, which does not matter for a turret that only turns.
 * **Version 4** (owner, 9 Dec: "precies zo" as his reference photo of a desert M1A2, but still Generals): clean light
-  desert sand all over (`abrams_sand_paint.py`, style 2, scheme `us_sand`: cream tops, warm tan sides, little grime);
+  desert sand all over (`abrams_sand_paint.py`, style 2, scheme `us_sand`: cream tops, warm tan sides; since the
+  weathering standard with `weather.py`: desert earth low down, grime and streaks, near-black seams with lit lips);
   dark only on the tracks, the road wheels' rubber, the front mud flaps, the muzzle, the guns and the vision blocks.
   Straight side skirts with vertical panel seams and a bold dark **L4** on their rear half; a wide flat turret whose
   front is a sharp wedge (the cheeks run back from the mantlet at about 45 degrees and lean back 0.3 m, flat roof);
@@ -345,6 +348,83 @@ hatch rims, straps, wheel bolt circles, grille slats, bumper codes, the coalitio
 patches from 3D value noise; dust towards the ground; chipped edges; a tone curve onto the originals' value
 range and a gradient map through their three tones. `python models\abrams_paint.py <out>\preview\bake.npz <dir>`
 paints from saved bakes, for tuning without baking again.
+
+## Weathering (the standard for every realism model)
+
+The owner, after the Abrams v4 and the Leopard 2: the models are good, "but Generals' own models have more depth,
+weathering". `models\weather.py` is that pass, shared by every unit: it goes on top of a unit's paint (style 1 or
+style 2), in the originals' painted style (soft painted shapes, not photo noise), and it is the standard from now on.
+
+**What EA's textures do.** Measured on the body paint of `avpaladin`, `avleopard` (Crusader), `avtomahawk`,
+`avhummer` and `uvscorpion`, mapped through their W3D UVs and world face normals (game units for the radii;
+the measuring script reads the `.big` files at run time, nothing of EA's is kept):
+
+| measure (body paint you can see; ours at 2048, Abrams / Leopard 2) | EA (5 units) | before | with `weather.py` (v2) |
+|---|---|---|---|
+| value of the tops / of the sides (medians) | 0.70-0.90 / 0.41-0.53 | 0.89 / 0.49, 0.43 / 0.33 | 0.87 / 0.30, 0.35 / 0.25 |
+| recesses: 2 % / 5 % of texels vs. the mean around them (r = 2 units) | 0.04-0.07 / 0.07-0.20 | 0.20/0.26, 0.25/0.35 | 0.11/0.14, 0.17/0.24 |
+| highlights: 95 % / 98 % vs. the mean around them | 1.75-1.86 / 2.06-2.18 | 1.41/1.67, 1.35/1.53 | 1.61/1.98, 1.52/1.81 |
+| mottle: median band-pass amplitude (0.4-2.5 units) | 0.070-0.078 | 0.021, 0.021 | 0.077, 0.029 |
+| colour variation (hue spread) | 0.19-0.38 | 0.031, 0.19 (camo) | 0.078, 0.18 |
+| damaged: value, saturation vs. intact | 0.72-0.86 x, 0.84-1.2 x | 0.69 x, 0.69 x (grey); 0.67 x, 1.2 x | 0.77 x, 0.98 x; 0.78 x, 0.96 x |
+| hulk: value, saturation vs. intact | 0.52 x, 0.74 x | 0.50 x, 0.52 x; 0.44 x, 1.2 x | 0.55 x, 0.87 x; 0.53 x, 0.86 x |
+
+v1 (the first pass) brought the mottle, the colour and the damage to EA's; its recess / highlight ratios barely
+moved and in game the units still read flatter than the originals. v2 adds what makes most of that difference, the
+painted light (the top / side value split, sides falling off towards the ground) and outlines 2-4 texels wide; the
+ratios are now about halfway (recesses) and close (highlights). The rest is texel density: EA paints at a few times
+lower density, so a painted seam is a bigger share of a panel. The sides sit a little darker than EA's median (with
+the game's own sun on top they read about like the Paladin's); `light` < 1 lifts them.
+
+In words: every gap, seam and recess is painted nearly black (the darkest texels are 1/20 of their surroundings);
+next to it a light lip (the lit bevel) and panels that darken towards their seams, so each panel reads as a raised
+plate; edges facing up catch a light line; inside the panels soft brown-olive grime clouds; the tops are not one
+colour; dirt collects low down and in corners. The damaged textures keep the paint's colour (they are not grey):
+black soot blotches with a thin light (blistered) rim and a rust band, on paint that is only a little darker.
+
+**What `weather.py` does** (`weather.apply(c, col, variant, W)`, after the paint, extras and decals, before the
+outlines; `weather.damage(c, col, variant, W)` for `damaged` / `hc_damaged` / `hulk`). It reads only the unit's canvas:
+the Blender bakes of the real geometry (`rmlib.bake`: AO over 1.2 m and over 0.22 m, the sun light with cast shadows,
+the convex-edge mask, object-space noises, position and normal per texel) and the drawn lines (`c.dark`, `c.lite`).
+
+| layer | knob | what |
+|---|---|---|
+| colour | `vary`, `fade` | a tone per part / face group / face orientation, a slow warm-cool drift, sun-faded (lighter, greyer) tops |
+| mottle | `mottle` | soft dirt clouds (0.2-1 m, from 3D noise): darker and browner, a few cleaner patches |
+| painted light | `light` | EA's value structure baked into the paint: tops lit, sides darker and falling off towards the ground (lighter in their upper part), faces turned down and the underside dark; the sides follow the sun bake a little |
+| depth | `depth` | the AO bakes, mostly the short range (corners, gaps, under lips), as a warm olive-brown shadow (`ao_rgb`) |
+| lines | `lines` | the drawn seams / bolts / slots near black, a grime halo along them, panels darkening towards their seams (~18 cm), the lit lip beside each line (embossed) |
+| grime | `grime` | grime in concave corners (short AO low, not on convex edges) |
+| streaks | `streaks`, `streak_len` | oil / soot (and here and there rust) running down from bolts, seams, grilles and the lips of top faces: traced down the real surfaces in a 3 cm voxel grid (`down_trace`), so a streak starts under what it comes from, follows sloped faces and stops where the surface ends |
+| dust | `dust`, `dust_height`, `dust_rgb` | dust and dried earth low on the hull, skirts and running gear with a ragged top line; settled dust in the corners of top faces |
+| keep | `keep` | the tops back to their median value before the pass (one gain for the whole unit, so the painted light's top / side split stays): weathering adds contrast, it does not darken the unit's lit faces |
+| outline | `outline` | dark outline lines 2-4 texels wide (at 2048) along every face-group / part border and the drawn seams, so edges and panel breaks read at RTS distance, as in the originals |
+| edges | `edges` | a light bevel on convex edges facing up / the light (`edge_rgb`) |
+| chips | `chips` | dark primer chips in small clusters on some edges |
+| damage | `soot_rgb`, `blister_rgb`, `burn_rust_rgb` | soot blotches from the unit's hits (`geo["hits"]`) and 3D noise (damaged 24 %, hulk 45 % of the surface), light rim, rust band; the paint keeps its colour (damaged 0.86 x value, 12 % less saturated; hulk 0.66 x, 30 %) |
+
+Team colour stays clean: the `hc` / `hc_damaged` textures get `Weather.hc` (35 %) of every layer, so the
+`HOUSECOLOR*` areas keep their depth but read as solid team colour. Decals (unit numbers, the Abrams' L4 and corner
+brackets, crosses) are painted before the pass, so they get the same dirt and stay as bold.
+
+**Using it in a unit** (the Abrams and the Leopard 2 do this; nothing else changes):
+
+```python
+import weather
+WEATHER = weather.Weather(dust_rgb=(0.58, 0.48, 0.34))       # the standard, with the unit's own dirt colour
+# style 2 (style.py): pass it to compose; it then replaces style's light DUST / CHIPS and style.damage
+return style.compose(c, variant, layers=[(SCHEME, None)], weather=WEATHER)
+# own compose (style 1): after paint, extras and markings, before the outlines and the damage
+col = weather.apply(c, col, variant, WEATHER)
+if variant in ("damaged", "hulk", "hc_damaged"):
+    col = weather.damage(c, col, variant, WEATHER)
+```
+
+`style.compose(..., weather=None)` (the default) paints exactly as before, so units that don't pass it are unchanged.
+Per unit only the colours need a thought: `dust_rgb` (desert units a warm brown earth darker than the paint, green
+and grey units a light dust), `grime_rgb`, and for very light schemes `fade` lower (the Abrams has 0.5: its tops are
+already cream). Tune from the saved bakes without baking again:
+`python models\weather.py <out>\preview-<unit>\bake.npz <unit>_paint <dir> [new,damaged,hulk,hc]`.
 
 ## Notes
 
