@@ -61,7 +61,7 @@ $env:ZHO_STRESS_TARGET = $Target
 $o = & $zh start -Exe $Exe -Saves $saves -GameArgs ("-xres $w -yres $h -autoSkirmish `"$Map`" -autoSkirmishAI 2 " +
     "-autoSkirmishMinutes 10 -autoSkirmishSeed $Seed -autoSkirmishStress $Units -stressFormation")
 $launcher = [int]([regex]::Match(($o -join ' '), 'pid (\d+)').Groups[1].Value)
-$shots = @()
+$shotFiles = @()
 try {
     $t0 = Get-Date
     $game = $null
@@ -92,7 +92,7 @@ try {
         if ($new) {
             $f = Join-Path $Out ("{0}_{1:d4}.png" -f $Label, $frame)
             Move-Item $new[0].FullName $f -Force
-            $shots += $f
+            $shotFiles += $f
         } else { Write-Warning "${Label}: no screenshot at frame $frame" }
         $frame += $Every
         [FsWin]::Send($hwnd, $WM_SCENE, 1, $frame) | Out-Null   # pause again there ...
@@ -101,8 +101,8 @@ try {
 } finally {
     & $zh stop -Exe $Exe -Saves $saves -Run $launcher | Out-Null
 }
-$shots
-if ($shots -and (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+$shotFiles
+if ($shotFiles -and (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     $gif = Join-Path $Out "$Label.gif"
     & ffmpeg -loglevel error -y -framerate 4 -pattern_type sequence -i (Join-Path $Out "$Label`_%04d.png") `
         -vf 'scale=800:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse' $gif 2>$null
