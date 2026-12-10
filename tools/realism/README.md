@@ -498,11 +498,11 @@ if variant in ("damaged", "hulk", "hc_damaged"):
 | units | `WEATHER` |
 |---|---|
 | US desert tan: HMMWV, M997, HIMARS, M-SHORAD, Leonidas, UGV, dozer (and the Abrams) | `dust_rgb=(0.58, 0.48, 0.34)`, `grime_rgb=(0.22, 0.17, 0.11)`: desert earth darker than the paint |
-| PLA green: ZTZ-99A (Overlord, Emperor), PGZ-09, ZBD-04A (Dragon, ECM), PLZ-05, 2S7, ZBL-08 (Troop crawler, Listening outpost), SX2190, GCZ-110 | `dust_rgb=(0.64, 0.58, 0.45)`, `grime_rgb=(0.17, 0.16, 0.11)`: light dust (the Leopard 2 has the same) |
-| aircraft: F-22, AH-64E, CH-47F, A-10C, AC-130J, C-17, RQ-4, J-10C, H-6K, Y-20A | `dust=0`, `streak_len=0.35`, `fade=0.6`, `light=0.45`, `mottle=0.6`: no ground dust, short exhaust / oil streaks, a softer painted light (a fuselage has no ground to darken towards) |
+| PLA green: T-62A (Battlemaster), ZTZ-99A (Overlord, Emperor), PGZ-09, ZBD-04A (Dragon, ECM), PLZ-05, 2S7, ZBL-08 (Troop crawler, Listening outpost), SX2190, GCZ-110 | `dust_rgb=(0.64, 0.58, 0.45)`, `grime_rgb=(0.17, 0.16, 0.11)`: light dust (the Leopard 2 has the same) |
+| aircraft: F-22, AH-64E, CH-47F, Mi-17 (Helix), A-10C, AC-130J, C-17, RQ-4, J-10C, H-6K, Y-20A | `dust=0`, `streak_len=0.35`, `fade=0.6`, `light=0.45`, `mottle=0.6`: no ground dust, short exhaust / oil streaks, a softer painted light (a fuselage has no ground to darken towards) |
 
-Not here, on their own branches: the Z-8 (`helix`, replaced by the Mi-17 on realism/mi8), the ZTZ-96B (`battlemaster`,
-replaced by the T-62A on realism/t62a), the F-35 and the F-16 (realism/jetswap). They need the same line there.
+The T-62A and the Mi-17 got it once they were on main (realism/weather-t62a-mi17); the Mi-17's own earlier
+`weather()` pass went with it. Not here: the F-35 and the F-16 (realism/jetswap); they need the same line there.
 Per unit only the colours need a thought: `dust_rgb` (desert units a warm brown earth darker than the paint, green
 and grey units a light dust), `grime_rgb`, and for very light schemes `fade` lower (the Abrams has 0.5: its tops are
 already cream). Tune from the saved bakes without baking again:
@@ -1233,9 +1233,8 @@ bones, every variant and add-on, rotors on our own animation.
   (EA's hub -0.75) and the cockpit is stretched 1.08x ahead of the cockpit bulkhead, so the nose reaches EA's gun
   bones (minigun x 27.1, gattling turret x 25.7). The outrigger tips (`WEAPONA`, 2.9 m behind the mast) sit just
   behind the main gear, the speaker posts just ahead of it, the bunker compartments over the fuel tanks.
-* Paint: PLA olive with soft dark green-brown blotches, then a weathering pass (`helix_paint.weather`): painted AO in
-  the recesses, darker panel gaps, worn light edges and chips, oily dirt low on the belly and the tanks, rain
-  streaks, and soot from both exhausts back along the cowling and the boom. Decals: star and bars on the boom, nose
+* Paint: PLA olive with soft dark green-brown blotches, then the shared weathering standard (`weather.py`, aircraft
+  settings): painted light, AO in the recesses, outlines, worn edges and chips, grime and short streaks. Decals: star and bars on the boom, nose
   number "17", fictional serial "G-1717", yellow boom band, red/white tail rotor.
 * The rotor debris `HelixBlades` is labelled `OBJECT:Comanche` and the hulk `OBJECT:ComancheHull` (shared with the
   USA helicopters): both labels stay.
