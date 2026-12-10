@@ -19,7 +19,6 @@ def build(sk, rig):
     kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=False, kind="vest")
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR, ifak=False)
     kit.ammo_backpack(sk, body, info, mat=MAT_GEAR)
-    kit.knee_pads(sk, body, rig, mat=MAT_PAD)
     info["gun"] = kit.microgun(sk, rig)
     return info
 

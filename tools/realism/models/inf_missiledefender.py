@@ -1,6 +1,6 @@
-"""USA Missile Defender -> a US Army Javelin gunner (realism mod, Real-units on).
+"""USA Missile Defender -> a US Army Javelin gunner of 2003 (realism mod, Real-units on).
 
-OCP, ECH helmet, plate carrier (team colour) with a shoulder patch (team colour), the FGM-148 Javelin with its
+DCU, the PASGT with a team band, the Interceptor vest (team colour) with a shoulder patch, the FGM-148 Javelin (launch tube with end caps and BCU) with its
 Command Launch Unit; a pack on EA's BONE_PACK and a pouch on BONE_SIDEBAG (both animated by EA's reload).
 Model: NITHNT_SKN on NITHNT_SKL (the Missile Defender and the generals' copies).
 """
@@ -15,15 +15,13 @@ from inf_common import *  # noqa: E402,F401,F403
 def build(sk, rig):
     body = so.Body(rig, bulk=1.0)
     info = so.build_body(sk, body, sleeves="full", gloves=True)
-    kit.helmet(sk, info, "ach", mat=MAT_HELMET)
-    kit.headset(sk, info)
-    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=False)
+    kit.helmet_pasgt(sk, info, mat=MAT_HELMET, band=MAT_TEAM2, goggles=False)
+    kit.plate_carrier(sk, body, info, mat=MAT_TEAM, pouches=MAT_TEAM, front_mags=2, radio=False, kind="vest")
     kit.belt(sk, body, info, mat=MAT_GEAR, pouches=MAT_GEAR)
-    kit.knee_pads(sk, body, rig, mat=MAT_PAD)
     kit.shoulder_patch(sk, body, rig, "l", mat=MAT_TEAM2)
     kit.prop_box(sk, rig, "BONE_PACK", (0.1, -1.3, -1.0), (0.9, 1.1, 0.9), MAT_GEAR, grow=1.35)
     kit.prop_box(sk, rig, "BONE_SIDEBAG", (-0.4, -1.0, -1.2), (0.6, 1.0, 1.1), MAT_GEAR, grow=1.1)
-    info["gun"] = kit.launcher_javelin(sk, rig)
+    info["gun"] = kit.launcher_javelin_2003(sk, rig)
     return info
 
 

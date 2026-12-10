@@ -485,6 +485,97 @@ $allUnits = [ordered]@{
         Models  = @('nicnsci_skn')
         Renders = [ordered]@{}
     }
+    rebel = @{           # GLA militia rifleman of 2003, AK-47 (and the Toxin general's)
+        Script  = 'models\inf_rebel.py'
+        Infantry = $true
+        Extract = @('art\w3d\uirgrd')
+        Models  = @('uirgrd_skn', 'uirgrd_f_skn', 'uirgrdtox_skn', 'uirgrdtoxf_skn')
+        Renders = [ordered]@{}
+    }
+    rpgtrooper = @{      # GLA RPG gunner, RPG-7 (TunnelDefender; the Toxin general's)
+        Script  = 'models\inf_rpgtrooper.py'
+        Infantry = $true
+        Extract = @('art\w3d\uitunf')
+        Models  = @('uitunf_skn', 'uitunf_skn2', 'uitunftox_skn')
+        Renders = [ordered]@{}
+    }
+    stinger = @{         # GLA air-defence gunner, SA-7
+        Script  = 'models\inf_stinger.py'
+        Infantry = $true
+        Extract = @('art\w3d\uismsd')
+        Models  = @('uismsd_skn')
+        Renders = [ordered]@{}
+    }
+    terrorist = @{       # GLA suicide bomber, explosive vest
+        Script  = 'models\inf_terrorist.py'
+        Infantry = $true
+        Extract = @('art\w3d\uitrst')
+        Models  = @('uitrst_skn')
+        Renders = [ordered]@{}
+    }
+    hijacker = @{        # GLA car thief, civilian
+        Script  = 'models\inf_hijacker.py'
+        Infantry = $true
+        Extract = @('art\w3d\uihjck')
+        Models  = @('uihjck_skn')
+        Renders = [ordered]@{}
+    }
+    saboteur = @{        # GLA infiltrator, all black (on the worker's skeleton)
+        Script  = 'models\inf_saboteur.py'
+        Infantry = $true
+        Extract = @('art\w3d\uisabotr', 'art\w3d\uiwrkr')
+        Models  = @('uisabotr_skn')
+        Renders = [ordered]@{}
+    }
+    jarmenkell = @{      # GLA sniper hero, SVD, long coat on EA's cloth bones
+        Script  = 'models\inf_jarmenkell.py'
+        Infantry = $true
+        Extract = @('art\w3d\uihero')
+        Models  = @('uihero_skn', 'uihero_skn2')
+        Renders = [ordered]@{}
+    }
+    worker = @{          # GLA labourer, hard hat and work vest
+        Script  = 'models\inf_worker.py'
+        Infantry = $true
+        Extract = @('art\w3d\uiwrkr')
+        Models  = @('uiwrkr_skn')
+        Renders = [ordered]@{}
+    }
+    mob1 = @{            # GLA Angry Mob member 1, civilian
+        Script  = 'models\inf_mob1.py'
+        Infantry = $true
+        Extract = @('art\w3d\uimob')
+        Models  = @('uimob01_skn')
+        Renders = [ordered]@{}
+    }
+    mob2 = @{            # GLA Angry Mob member 2, civilian
+        Script  = 'models\inf_mob2.py'
+        Infantry = $true
+        Extract = @('art\w3d\uimob')
+        Models  = @('uimob02_skn')
+        Renders = [ordered]@{}
+    }
+    mob3 = @{            # GLA Angry Mob member 3, civilian
+        Script  = 'models\inf_mob3.py'
+        Infantry = $true
+        Extract = @('art\w3d\uimob')
+        Models  = @('uimob03_skn')
+        Renders = [ordered]@{}
+    }
+    mob4 = @{            # GLA Angry Mob member 4, civilian
+        Script  = 'models\inf_mob4.py'
+        Infantry = $true
+        Extract = @('art\w3d\uimob')
+        Models  = @('uimob04_skn')
+        Renders = [ordered]@{}
+    }
+    mob5 = @{            # GLA Angry Mob member 5, civilian
+        Script  = 'models\inf_mob5.py'
+        Infantry = $true
+        Extract = @('art\w3d\uimob')
+        Models  = @('uimob05_skn')
+        Renders = [ordered]@{}
+    }
 }
 if (-not $Units) { $Units = @($allUnits.Keys) }
 $Units = @($Units | ForEach-Object { $_.Split(',') } | Where-Object { $_ })

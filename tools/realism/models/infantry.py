@@ -136,7 +136,13 @@ def run(spec):
     rmlib.reset_scene()
     first = spec["models"][0]
     attack = find(a.orig, spec["attack"] + ".w3d") if spec.get("attack") else None
-    rig = so.Rig(find(a.orig, first["skl"] + ".w3d"), attack)
+    # spec skip_unused: treat the bones EA's skin leaves unused as absent (GLA: calves, clavicles, pelvis, neck)
+    skip = so.unused_bones(find(a.orig, first["skn"] + ".w3d"), find(a.orig, first["skl"] + ".w3d")) \
+        if spec.get("skip_unused") else ()
+    # spec skip: more of them to build without (a forearm EA's animations do not keep at the hand: the forearm then
+    # stretches from the upper arm to the hand)
+    skip = tuple(dict.fromkeys(skip + tuple(spec.get("skip", ()))))
+    rig = so.Rig(find(a.orig, first["skl"] + ".w3d"), attack, skip=skip)
     sk = so.Skin(unit, rig)
     info = spec["build"](sk, rig)
     ob = so.to_object(sk)
@@ -159,6 +165,8 @@ def run(spec):
         rmlib.save_png(os.path.join(prev, f"texture_{name}.png"), ip.team_preview(rgba, t))
     rmlib.save_png(os.path.join(prev, "team_mask.png"), np.repeat(1 - rgba[..., 3:4], 3, -1))
 
+    if skip:
+        print(f"{unit}: EA's skin leaves {', '.join(skip)} unused: built without them", flush=True)
     report = [f"{unit}: S = {rig.S:.2f} game units per metre, texture {tex} {TEX_SIZE}x{TEX_SIZE} (team area "
               f"{float((rgba[..., 3] < 0.99).mean()) * 100:.1f} %, atlas filled {float(maps['coverage'][..., 0].mean()) * 100:.0f} %); "
               f"{dropped} buried faces removed"]
@@ -166,11 +174,11 @@ def run(spec):
     if gun is not None:
         report.append(f"weapon scale {gun.k / rig.S:.2f} x the soldier's; muzzle {gun.short:+.2f} units short of MUZZLE01")
     for mdl in spec["models"]:
-        r = rig if mdl["skl"] == first["skl"] else so.Rig(find(a.orig, mdl["skl"] + ".w3d"))
+        r = rig if mdl["skl"] == first["skl"] else so.Rig(find(a.orig, mdl["skl"] + ".w3d"), skip=skip)
         sd = so.skin_data(ob, r, sk.ctxs)
         sd.update(name=mdl.get("mesh", mdl["skn"].upper() + "_SKIN")[:15], texture=tex)
         rigid = []
-        if gun is not None:
+        if gun is not None and spec.get("own_flash", True):
             g2 = kit.Gun.__new__(kit.Gun)
             g2.__dict__.update(gun.__dict__)
             g2.rig = r
@@ -179,7 +187,15 @@ def run(spec):
             rigid += kit.flag_parts(r, mdl["flag"], mdl.get("pole", "ATpanelroof.tga"))
         rigid += [p(r, info) for p in mdl.get("extra", [])]
         path = os.path.join(w3d_dir, mdl["skn"].lower() + ".w3d")
-        n = w3dskin.write_skin(path, mdl["skn"].upper(), r.hier, r.piv, [sd], rigid)
+        # EA's PICKBOX (the box a click hits), so the soldier is as easy to select as EA's
+        boxes = w3dskin.read_boxes(find(a.orig, mdl["skn"] + ".w3d"))
+        # EA sub-objects the game shows and hides by name (the mob's weapons, the worker's box), kept as they are
+        keep = w3dskin.read_raw_meshes(find(a.orig, mdl["skn"] + ".w3d"), mdl.get("keep", ()))
+        if len(keep) != len(mdl.get("keep", ())):
+            raise RuntimeError(f"{mdl['skn']}: keep {mdl.get('keep')} found only {[k[2] for k in keep]}")
+        n = w3dskin.write_skin(path, mdl["skn"].upper(), r.hier, r.piv, [sd], rigid, boxes=boxes, raw=keep)
+        if not boxes:
+            report.append(f"{mdl['skn']}: EA's model has no PICKBOX")
         used = sorted({r.piv[b]["name"] for b in sd["bones"]})
         report.append(f"{mdl['skn']}: {n} triangles ({len(sd['tris'])} skin), {len(sd['verts'])} vertices on "
                       f"{len(used)} of {len(r.piv)} bones of {r.hier}: {', '.join(used)}")

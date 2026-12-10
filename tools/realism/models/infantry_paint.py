@@ -81,7 +81,30 @@ def camo_m81(P):
     return _mix(layers, (0.62, 0.58, 0.42))
 
 
-CAMO = {"ocp": camo_ocp, "type07": camo_type07, "m81": camo_m81}
+def camo_dcu(P):
+    """DCU (the US three-colour desert pattern, 2003): a light khaki base with large pale tan and soft brown
+    shapes."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2] * 0.75
+    layers = [
+        (_blot(x, y, z, 4.5, 0.48, 51, soft=0.03), (0.78, 0.69, 0.53)),     # pale tan
+        (_blot(x, y, z, 5.5, 0.60, 63, soft=0.03), (0.50, 0.40, 0.29)),     # brown
+    ]
+    return _mix(layers, (0.69, 0.62, 0.47))
+
+
+def camo_type99(P):
+    """PLA Type 99 woodland (the Army's pattern around 2003): a light green ground with dark green, brown and a
+    little black in soft woodland shapes."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2] * 0.7
+    layers = [
+        (_blot(x, y, z, 5.0, 0.48, 71), (0.27, 0.34, 0.20)),
+        (_blot(x, y, z, 6.5, 0.58, 83), (0.42, 0.32, 0.21)),
+        (_blot(x, y, z, 9.0, 0.68, 97), (0.12, 0.12, 0.10)),
+    ]
+    return _mix(layers, (0.52, 0.56, 0.38))
+
+
+CAMO = {"ocp": camo_ocp, "type07": camo_type07, "m81": camo_m81, "dcu": camo_dcu, "type99": camo_type99}
 
 
 # ------------------------------------------------------------------------------------------- paint
