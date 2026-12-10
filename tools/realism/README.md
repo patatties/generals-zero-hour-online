@@ -2,8 +2,8 @@
 
 A "realism" look for Zero Hour units, made **from scratch by scripts**: the USA **Paladin** is drawn as an
 **M1A2 Abrams** in desert sand (version 4: the owner's reference photo, with crew in the hatches), the USA **Crusader** as a **Leopard 2A6**, and the USA
-**Aurora** bomber as an **F-35A Lightning II** with open bays and bombs (the **Stealth fighter** is the
-**F-16C Fighting Falcon**: the two jets swapped places, see "The jet swap" below). (The Abrams started on the Crusader;
+**Aurora** bomber as an **F-35A Lightning II** with open bays and bombs (see "The jet swap" below; the **Stealth
+fighter** stays EA's). (The Abrams started on the Crusader;
 it moved to the Paladin, the bigger tank, when the Leopard 2 came.) Batch A adds seven USA ground units: the **Humvee** as an
 **HMMWV M1151**, the **Ambulance** as an **M997**, the **Tomahawk** launcher as an **M142 HIMARS**, the **Avenger**
 as an **M-SHORAD Stryker**, the **Microwave tank** as a **Stryker with a Leonidas HPM**, the **Sentry Drone** as a
@@ -30,14 +30,14 @@ Test runs (`-background`) skip the pre-launcher: set `ZHO_REALISM=1` yourself (`
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Render
-powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Units f16 -Out %USERPROFILE%\GeneralsBuild\realism-f16 -Render
+powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 -Units f35 -Out %USERPROFILE%\GeneralsBuild\realism-f35 -Render
 ```
 
 The release builds it too: `mod\release-full.ps1` runs `build.ps1 -IfChanged` (it only bakes again when a script
 in `tools\realism` changed: `realism-source.txt` in the output holds their hash) and `mod\pack.ps1` copies
 `zh-content-realism.pak` next to `generals.exe` (`-RealismDir`, `-NoRealism`; a warning when it is missing or
 older than the scripts). From there it goes the way of every content pak: next to the exe on W:\ and to the
-GitHub release "content" with `-Publish`. `-Units abrams,f16` (the table `$allUnits`, default all) builds some units only (for trying; such a build
+GitHub release "content" with `-Publish`. `-Units abrams,f35` (the table `$allUnits`, default all) builds some units only (for trying; such a build
 is not stamped as the release's).
 
 Needs Blender 4.2 LTS, the OpenSAGE W3D plugin and Python 3.12 under `%USERPROFILE%\GeneralsBuild\tools`,
@@ -184,7 +184,7 @@ EA's picture ends up in the built pak (it is the cameo's background), as EA's ow
 | `models\leopard2_paint.py` | the Leopard's textures (abrams_paint's canvas and helpers): German three-tone camouflage, crosses, damage |
 | `models\abrams_paint.py` | the first Abrams' textures (style 1; its canvas, drawing helpers and track texture are shared by the other units) |
 | `models\abrams_sand_paint.py` | the Abrams' textures (version 4, style 2): clean light desert sand (`us_sand`), the L4 and corner-bracket stencils, crew and stowage colours, damage |
-| `models\f16.py` | the F-16: geometry, UVs, bakes, the three W3D files of the Stealth fighter |
+| `models\f16.py` | the F-16 (not built: see "The jet swap"): geometry, UVs, bakes, fitted to the Stealth fighter's bones |
 | `models\f16_paint.py` | the F-16's textures (`style.py`, style 2): two-tone grey, decals, stores, damage |
 | `scale.md` | the realism scale curve (S per real size, compressed for big vehicles) and every unit's S, real and game size |
 | `models\style.py` | the shared Generals-style paint ("style 2", numpy) of the batch A units: the originals' value blocks (light tops, dark olive sides), black outlines, decals (star-in-shield emblem, stencils, chevrons, hazard stripes, tactical signs), team colour in big solid `HOUSECOLOR*` areas, damage; built on `abrams_paint`'s canvas |
@@ -344,17 +344,22 @@ paints from saved bakes, for tuning without baking again.
   Crusader (answers its facing). The script pauses a skirmish a few frames after the stress spawn, so the tank
   stands still, and turns the camera around it.
 
-## The jet swap (F-35 on the Aurora, F-16 on the Stealth fighter)
+## The jet swap (F-35 on the Aurora; the Stealth fighter is EA's again)
 
-The owner swapped the two jets: the F-35A, the newer and bigger strike jet, now draws the Aurora bomber (and the
-Superweapon general's Alpha Aurora), the F-16C draws the Stealth fighter. The F-16 was the first aircraft, made
-before style 2; with the swap it got the style of the other new aircraft (F-22, F-35, A-10). `build.ps1`'s `f16` and
-`f35` entries now list the other jet's models; names and cameos follow by themselves (`realunits.py` finds the
-templates, labels and pictures from the models): the Aurora's and Alpha Aurora's labels say "F-35A Lightning II" and
-their pictures (`SAAurora`, `SAFulArAurora`) show `RM_Cameo_F35` / `RM_Cameo_F35SW`; the Stealth fighter's say
-"F-16C Fighting Falcon" and show `RM_Cameo_F16`. Descriptions stay EA's.
+The owner moved the F-35A, the newer and bigger strike jet, to the Aurora bomber (and the Superweapon general's Alpha
+Aurora). The Stealth fighter it stood on goes back to EA's model, name and cameo, so that the jets don't all look
+alike. The F-16C, which stood on the Aurora, is then used nowhere: `build.ps1` has no `f16` entry any more. Its
+scripts stay (`models\f16.py`, `f16_paint.py`): during the swap they were refitted to the Stealth fighter's bones
+(`AVStealth*`, S = 2.8, nose at x = 21.0) and brought to style 2 (AGM-65 / AIM-120 / AIM-9 load-out, decals, checked
+fin flash); add an entry back (`Extract = @('art\w3d\avstealth')`, `Models = @('avstealth', 'avstealth_d',
+'avstealth_d1')`) to use it there.
 
-## What the Aurora is made of (findings; the F-35A, before the swap the F-16)
+Names and cameos follow the models (`realunits.py` finds the templates, labels and pictures from them): the Aurora's
+and Alpha Aurora's labels say "F-35A Lightning II" and their pictures (`SAAurora`, `SAFulArAurora`) show
+`RM_Cameo_F35` / `RM_Cameo_F35SW`, matched to EA's Aurora pictures (cameo match mode: the Cameo keys describe EA's
+picture, so the F-35 took the Aurora's keys). Descriptions stay EA's.
+
+## What the Aurora is made of (findings; the F-35A, before the jet swap the F-16)
 
 * Model `AVAurora` (`W3DModelDraw`) for `AmericaJetAurora`, `AirF_`, `Lazr_` and `Boss_`; `SupW_AmericaJetAurora`
   (the Alpha Aurora) uses `AVAuroraSW` / `AVAuroraSW_D` (only in Zero Hour's `W3DZH.big`, so `build.ps1` extracts from
@@ -520,7 +525,6 @@ entries, so the renders show the bellies.
 |---|---|---|---|---|
 | `f22` | AmericaJetRaptor (`AVRaptor`, King Raptor `AVRaptorAG`) | F-22A Raptor | 2.55 | 4104, 4020, 2828 (falling 3700), 256 + 300 + 388; King Raptor 5008, 4710 |
 | `f35` | AmericaJetAurora (`AVAurora`, Alpha Aurora `AVAuroraSW`) (was the Stealth fighter) | F-35A Lightning II | 2.75 | 5784, 5040, 3178; Alpha Aurora 5784, 5040 |
-| `f16` | AmericaJetStealthFighter (`AVStealth`) (was the Aurora; restyled) | F-16C Fighting Falcon | 2.8 | 6272, 5422, 3368 |
 | `apache` | AmericaVehicleComanche (`AVComanche`, `AVComancheAG`) | AH-64E Apache | 2.62 | 5252, 4648, 2068, rotor 544 + blade 68; AG the same |
 | `ch47` | AmericaVehicleChinook (`AVChinook`, `AVChinookAG`) | CH-47F Chinook | 2.12 (AG 2.54) | 6056, 5832, 5184; Combat Chinook 6540, 6316 |
 | `a10` | AmericaJetA10Thunderbolt (`AVWarthog`) | A-10C Thunderbolt II | 2.5 | 6888, 6448, 2172, 496 + 544 |
@@ -563,27 +567,6 @@ Notes common to the batch:
   OCL offset puts them back where they were (they are no longer centred on their pivots).
 * King Raptor: EA's same model scaled 1.097; ours too, with four AIM-120 on pylons, a darker scheme and checker fin
   bands.
-
-### What the Stealth fighter is made of (F-16C Fighting Falcon; before the jet swap the F-35A)
-
-* `AVStealth` (the F-117-like jet; `AirF_`, `CINE_`, `Lazr_`, `SupW_` copies): contrails `WINGTIP01/02`, afterburners
-  `BURNERFX03/04` (hidden until `JETAFTERBURNER`), lens flares `ENGINE01/02`, `SMOKE01/02`, missiles from
-  `WEAPONA01/02` (x = 2.3, y = +-4, under the wing roots), `HOUSECOLOR01`. `_D`: REALLYDAMAGED; `_D1`: RUBBLE and the
-  hulk (no `HOUSECOLOR01`, burners or contrail bones; the right wing gone). `_D2`-`_D4` are used by no INI and the
-  missile `AVStealth_M` stays EA's.
-* S = 2.8 (the curve's anchor): 42 units long, 27.9 wide over the wingtip missiles (the F-117 38.9 x 24.8), centred
-  on the F-117 (nose x = 21.0). The contrail bones lie just behind the wing's trailing edge, 1 m inboard of the tips;
-  the lens-flare bones over the wing roots. Engine axis at z = 3.0: the intake lip near the F-117's lowest point.
-* Load-out (a strike fighter firing missiles): four AGM-65 Mavericks on LAU-117 rails (stations 3, 4, 6, 7; the inner
-  pair next to the launch bones), AIM-120 on 2 / 8, AIM-9 on the wingtips, a 300 gal centre-line tank, Sniper and HTS
-  pods on the intake cheeks.
-* Style 2 (it was made before it, in the Abrams' style 1): a little chunkier wings and tail, the two-tone grey with
-  soft-sprayed edges, bold seams, our emblem on the intakes and both upper wings, "AF" tail code with a fictional
-  serial, a red / white checked fin flash, NO STEP, rescue arrow, red intake chevrons, formation lights. Team colour
-  (real geometry, 1.5 cm proud): the outer wing panels, the fin cap, the stabiliser tips and a spine panel behind the
-  canopy.
-* Triangles: `avstealth` 6272, `avstealth_d` 5422 (the right stabiliser, the left AIM-9, an AGM-65 and the right
-  AIM-120 gone), `avstealth_d1` 3368. Every mesh is a closed shell (stencil shadows).
 
 ### What the Comanche is made of (AH-64E Apache)
 
