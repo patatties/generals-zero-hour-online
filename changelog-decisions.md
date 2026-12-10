@@ -2,14 +2,14 @@
 
 ## 2026-12-10 (HD terrain at 256 texels, camera further out)
 - Peter: the terrain may have a much higher resolution and the camera more distance; next to the units the ground
-  looked coarse because the view is so close. Ground now 256 texels per cell (was 128 with PR 78, EA: 64), the user
+  looked coarse because the view is so close. Ground now 256 texels per tile of 2x2 cells, 128 a cell (was 64 with PR 78, EA: 32), the user
   camera zooms out to 2.0x retail MaxCameraHeight (was 1.6x).
 - Tiles: `terrain-hd.py --out-scale 4` keeps the drawing Peter approved for the 2x set: SDXL gets the same input and
   seed and draws at the same size (1024 px for EA's 128 and 256 px files, 215 of 250 tiles), and that drawing is now
   kept at 4x instead of shrunk to 2x. The 35 bigger cliff/field files were drawn at their 2x size (768 or 1280 px),
   so at 4x they are that drawing enlarged; drawing them at 4x made other pictures (sand turned into pebbles), which
   is not what Peter wants. Packed as `HDTerrain4\Art\Terrain\` in zh-content-realism-terrain.pak (Real-units).
-- Engine: 256 texels a cell when the device takes an 8192 wide atlas, else 128 (the 4x tiles are scaled down when
+- Engine: 256 texels a tile when the device takes an 8192 wide atlas, else 128 (the 4x tiles are scaled down when
   read) or 64. With HD tiles the atlas is 32 bit (A1R5G5B5 banded the gradients), has a mip level per doubling (5,
   smallest still 16 texels a tile so the tile borders hold as in EA's 3 levels), and the terrain is sampled
   trilinear + 8x anisotropic whatever the texture filter option says (default bilinear showed mip bands and blur at

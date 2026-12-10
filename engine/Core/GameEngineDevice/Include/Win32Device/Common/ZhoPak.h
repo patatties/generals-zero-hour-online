@@ -36,7 +36,7 @@ namespace ZhoPak
 	void init();                                   ///< mounts ZHO_PAK_OVERLAY and ZHO_PAK; no-op without them
 	Bool isActive();
 	/// HD terrain tiles in use: HDTerrain\Art\Terrain\x.tga aliased over Art\Terrain\x.tga (0 without them, or
-	/// with ZHO_HDTEX=0). The terrain renderer uses 128 texels per cell instead of 64 when this is above 0.
+	/// with ZHO_HDTEX=0). The terrain renderer uses 64 texels per cell (128 a tile of 2x2 cells) instead of 32 when this is above 0.
 	Int hdTerrainCount();
 	/// Size of the HD terrain tiles in use, in multiples of EA's (2 or 4); 1 when none are in use.
 	Int hdTerrainScale();

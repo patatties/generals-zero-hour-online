@@ -240,8 +240,8 @@ namespace
 	/// HD terrain tiles (Art\Terrain\x.tga at twice EA's size) are packed as HDTerrain\Art\Terrain\x.tga. Like the
 	/// HD textures, unless ZHO_HDTEX is "0" each is also found under its normal name, in place of EA's (a loose
 	/// file that is already there is left as it is). The terrain renderer (W3DDevice TileData) then lays its tiles
-	/// out at 128 texels per cell instead of 64 when at least one is in use (ZhoPak::hdTerrainCount).
-	/// HDTerrain4\Art\Terrain\x.tga are the same tiles at four times EA's size (256 texels per cell); when a pak
+	/// out at 64 texels per cell instead of 32 when at least one is in use (ZhoPak::hdTerrainCount).
+	/// HDTerrain4\Art\Terrain\x.tga are the same tiles at four times EA's size (128 texels per cell); when a pak
 	/// has those, they are used and HDTerrain\ is not (an exe that predates them ignores that prefix).
 	void useHdTerrain()
 	{
