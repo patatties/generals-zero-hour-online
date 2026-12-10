@@ -3,10 +3,12 @@
 # turret, recoil, muzzle flash, smoke and damage bones stay identical).
 #
 #   powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 [-Out <dir>] [-Units abrams,...] [-Size 2048]
-#           [-Samples 48] [-SteamDir <ZH install>] [-Render] [-Keep]
+#           [-Samples 48] [-SteamDir <ZH install>] [-Render] [-Keep] [-Force] [-Jobs 2] [-PlanOnly]
 #
-# -Keep -Units a,b: finish a build that stopped part way: keep the models already in <Out>\out, bake only a,b, then
-# names, cameos, sounds and packs for EVERY unit (each unit's models must be in <Out>\out by then).
+# Bake cache (bakecache.py, README "Bake cache"): a unit whose inputs did not change since its last bake in
+# <Out>\units\<unit> is not baked again (-Force: bake anyway). A build that stopped part way: run it again.
+# -Keep -Units a,b: bake only a,b, then names, cameos, sounds and packs for EVERY unit, the others from their last
+# bake (units\<unit>, or a pre-cache <Out>\out); each unit's models must be there by then.
 #
 # Output (outside the repo, default %USERPROFILE%\GeneralsBuild\realism):
 #   out\Art\W3D\*.w3d, out\Art\Textures\RM_*.dds    the loose files
@@ -28,13 +30,12 @@ param(
     [switch]$CameoKeys,     # with -CameosOnly: like -CameoFit without the search: only *_keys.png (the original model where the keys put it)
     [switch]$CameoFit,      # with -CameosOnly: only fit the original models to EA's portraits (cameo.py --fit only; prints the keys found,
                             # writes realunits\cameo-preview\*_keys.png / *_fit.png) and stop: to derive or check a unit's Cameo keys
-    [switch]$Keep,          # keep <Out>\out (models of the units not in -Units) and pack every unit (see above)
+    [switch]$Keep,          # -Keep -Units a,b: bake only a,b; pack EVERY unit, the others from their last bake (see above)
     [switch]$IfChanged,     # release-full.ps1: only build when the scripts changed since the last build in -Out
     [switch]$SourceHash,    # print the hash of the scripts the build depends on and stop (pack.ps1)
     [switch]$Force,         # bake every unit again, ignoring the per-unit bake cache (bakecache.py)
     [int]$Jobs = 2,         # bake this many units at once (one Blender each, below normal priority)
-    [switch]$PlanOnly,      # print which units the bake cache would bake or skip, and stop
-    [switch]$Keep           # -Keep -Units a,b: bake only a,b; pack EVERY unit, the others from their last bake (see README)
+    [switch]$PlanOnly       # print which units the bake cache would bake or skip, and stop
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot

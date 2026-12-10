@@ -63,6 +63,8 @@ def imports_of(path):
     """(module names, data-file candidates, dynamic-import warnings) of one source file"""
     tree = ast.parse(open(path, "rb").read(), path)
     mods, strs, warn = set(), set(), []
+    # the `if __name__ == "__main__":` tuning blocks never run in a bake: no warning for what they call
+    main = {id(x) for t in tree.body if isinstance(t, ast.If) and "__main__" in ast.dump(t.test) for x in ast.walk(t)}
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             mods.update(a.name.split(".")[0] for a in n.names)
@@ -74,7 +76,7 @@ def imports_of(path):
         elif isinstance(n, ast.Call):
             f = n.func
             name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
-            if name in DYNAMIC:
+            if name in DYNAMIC and id(n) not in main:
                 warn.append(f"{os.path.basename(path)}:{n.lineno}: {name}() (dynamic import/exec, not followed)")
         elif isinstance(n, ast.Constant) and isinstance(n.value, str):
             s = n.value
