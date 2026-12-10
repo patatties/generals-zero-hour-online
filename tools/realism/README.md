@@ -148,6 +148,9 @@ formation, the second Comanche, the MiG flight, the Inferno's battery). No new b
    from the old unit's rim) and film grain as strong as the picture around it; `Erase = 'x0,y0,x1,y1;...'` cuts out more (rectangles in the portrait's frame
    fractions) where the painting differs from EA's in-game model (a raised gun, a laser emitter). Then the new unit
    goes on top.
+   `Sky = y` (frame height, +y up): above it the hole is a plain sky, rebuilt from a smooth fit of the sky around
+   it (the Abrams' laser, the Pion's barrel). `Texture = 0` fills with grain only, where the patches nearby are a
+   pattern that must not repeat (the UGV's fence).
 5. **The button**: EA's button is the same painting, zoomed and cropped differently: cameo.py finds that crop by image
    registration (`cameo: ... button view x,y,s (found, score ...)`; `ButtonView = 'x,y,s'` overrides it) and draws
    the same units into EA's button; EA's 2-pixel bevel stays.
