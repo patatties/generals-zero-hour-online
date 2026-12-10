@@ -28,6 +28,10 @@ ap.add_argument("--proof", default="")
 ap.add_argument("--max-gen", type=int, default=1536,
                 help="largest size SDXL draws at (8 GB VRAM: 2560 spills into shared memory and takes 20+ min); "
                      "a bigger tile is drawn at this size and enlarged")
+# --out-scale 4 keeps the drawing of the approved --scale 2 run: a tile whose 2x size is under 1024 (EA's 128 and 256
+# px files, 215 of 250) was drawn at 1024 and is now kept at 4x; the bigger ones (EA's 384 and 640 px cliffs and
+# fields) were drawn at their 2x size, so at 4x they are that drawing enlarged. Drawing those at 4x would give other
+# pictures (sand turned into pebbles in a test), not the same ground sharper.
 ap.add_argument("--skip-existing", action="store_true", help="leave tiles that are already in <out>")
 ap.add_argument("--up", choices=["esrgan", "lanczos", "grain"], default="grain",
                 help="esrgan for structured ground (grass, sand, rock); grain for fine noise (asphalt, concrete)")
@@ -128,7 +132,8 @@ def keep_layout(new, ref, radius):
 
 pipe = None
 def regen(img, name, out=None):
-    """img: the enlarged tile; out: the size to return (default img's). SDXL draws at least 1024 px."""
+    """img: the enlarged tile; out: the size to return (default img's). SDXL draws at img's size, at least 1024 px
+    (so with --out-scale it draws exactly what a run at --scale drew, at the size it drew it)."""
     global pipe
     if pipe is None and a.base == "sdxl":
         # SDXL img2img without a ControlNet: the strength alone keeps the layout; SDXL knows materials far better
@@ -144,7 +149,7 @@ def regen(img, name, out=None):
                     m.padding_mode = "circular"
     if a.base == "sdxl":
         w, h = out or img.size
-        gw, gh = max(1024, min(w, a.max_gen)), max(1024, min(h, a.max_gen))         # SDXL is made for ~1024
+        gw, gh = max(1024, min(img.size[0], a.max_gen)), max(1024, min(img.size[1], a.max_gen))   # SDXL: ~1024
         src = img.resize((gw, gh), Image.LANCZOS) if img.size != (gw, gh) else img
         g = torch.Generator("cpu").manual_seed(a.seed)
         res = pipe(prompt=prompt_for(name), negative_prompt=NEG, image=src, strength=a.strength,
