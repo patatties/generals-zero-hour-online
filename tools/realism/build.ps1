@@ -324,7 +324,7 @@ $allUnits = [ordered]@{
     ecm = @{            # ZBD-04 electronic warfare variant, on the ECM tank
         Script  = 'models\ecm.py'
         RealName = 'ZBD-04 EW'
-        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 8; Pitch = 55; X = 0.02; Y = -0.04; Fill = 0.7 }
+        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 15; Pitch = 55; X = 0.0; Y = -0.05; Fill = 0.76; Erase = '-0.32,-0.5,-0.15,0.35;0.25,-0.5,0.4,-0.05' }
         Extract = @('art\w3d\nvbanshee')
         Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
         Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2') }
