@@ -52,6 +52,12 @@ def check_skin(a_path, b_path):
 def check(a_path, b_path, tol):
     a, b = w3d.W3D(a_path), w3d.W3D(b_path)
     if not a.pivots and not b.pivots and not a.hierarchy and not b.hierarchy:
+        if not a.hlods and not b.hlods:
+            # no bones and no HLOD on either side: one plain mesh, as EA ships some debris (AVPaladin_D2/_D3).
+            # Not a skin model: nothing to compare but the shape of the file.
+            if len(b.meshes) != 1:
+                return [f"a model without bones holds exactly one mesh, not {len(b.meshes)}"], ""
+            return [], f"no bones (one plain mesh, as the original); {b.tri_count()} triangles; meshes {b.meshes[0]['name'].upper()}"
         return check_skin(a_path, b_path)
     errs = []
     if (a.hierarchy or "").upper() != (b.hierarchy or "").upper():
