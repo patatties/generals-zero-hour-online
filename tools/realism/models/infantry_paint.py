@@ -141,7 +141,7 @@ def paint(maps, palette, geo):
             v = _vnoise(P[..., 0], P[..., 1], P[..., 2], 18.0, 2, seed=k)[sel]
             base[sel] *= (1 - spec["tint"] / 2 + spec["tint"] * v)[:, None]
         gloss[sel] = spec.get("gloss", 0.0)
-        team[sel] = bool(spec.get("team"))
+        team[sel] = spec["teamfn"](P)[sel] if "teamfn" in spec else bool(spec.get("team"))   # teamfn: team colour in places (bands)
     unknown = cov & ~np.isin(mat, list(palette))
     base[unknown] = (1.0, 0.0, 1.0)
 
