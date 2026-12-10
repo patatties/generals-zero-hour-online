@@ -135,13 +135,16 @@ formation, the second Comanche, the MiG flight, the Inferno's battery). No new b
 3. **The new unit in its place**: the new model with the same angle, framed so that its box has the same centre and
    size: same place, same scale in the frame. Rendered on transparent film (a shadow catcher under ground units),
    lit by a strong key light (`Sun`, `SunHeight`: put it where EA's light comes from), its brightness, contrast and
-   saturation pulled towards EA's unit (`Grade`, default 0.8), sharpened like EA's paintings. Rendered at 480 x 384
+   brightness and contrast pulled towards EA's unit (`Grade`, default 0.5) with its highlights no whiter than EA's;
+   its own hues and paint (camouflage, team colour) stay, saturation is only ever raised. Sharpened like EA's paintings. Rendered at 480 x 384
    (4x the game's 120 x 96 portrait) and averaged down to the texture's 240 x 192 (button: 8x, to 120 x 96).
    If the new model faces another way than EA's (the Pion's gun fires over the rear), `Turn = 180` turns the new
    unit alone, so it faces where EA's unit faces. Check the facing in every picture: a mirrored or opposite unit is
    the most common miss.
-4. **The old unit out**: its silhouette (grown by `Pad` pixels) is cut out of EA's picture and filled from the
-   picture around it (pull-push fill); `Erase = 'x0,y0,x1,y1;...'` cuts out more (rectangles in the portrait's frame
+4. **The old unit out**: its silhouette (grown by `Pad` pixels, default 6 at 240 x 192) is cut out of EA's picture
+   and rebuilt by `camfill.py`: a smooth membrane through the hole's edge for the low frequencies (a sky or haze
+   comes back as a clean gradient), detail from exemplar inpainting (Criminisi: patches of the picture nearby, never
+   from the old unit's rim) and film grain as strong as the picture around it; `Erase = 'x0,y0,x1,y1;...'` cuts out more (rectangles in the portrait's frame
    fractions) where the painting differs from EA's in-game model (a raised gun, a laser emitter). Then the new unit
    goes on top.
 5. **The button**: EA's button is the same painting, zoomed and cropped differently: cameo.py finds that crop by image
@@ -204,6 +207,7 @@ EA's picture ends up in the built pak (it is the cameo's background), as EA's ow
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
 | `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs (with the EA images each texture replaces and where they are in EA's UI textures) |
+| `camfill.py` | rebuilds the part of EA's cameo picture the old unit covered (membrane + exemplar inpainting + grain; numpy only) |
 | `cameo.py` | renders the cameos (build button and selection portrait) in Blender: the new unit in EA's own cameo picture, at the original's angle, place and size (match mode; `--fit` fits the keys), or the v1 desert look (`Match = $false`) |
 | `cameoshots.ps1` | in-game shots of a USA build panel (War Factory, Airfield) with the cameos, and posted mouse moves for the name tooltip |
 | `overview.py` | one grid of the still shots: rows = view, columns = original / new at RTS distance and zoomed (needs Pillow) |
