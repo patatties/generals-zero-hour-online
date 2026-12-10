@@ -97,6 +97,33 @@ def read_boxes(path):
     return [(subs.get(nm, 0), raw) for nm, raw in boxes.items()]
 
 
+def read_raw_meshes(path, names):
+    """EA's sub-objects by name (the mob's AK47, PISTOL_01..., the worker's BOX, the toxin tanks), kept as they
+    are: [(bone index, the whole W3D mesh chunk, name)]. The game shows and hides them by name and bone."""
+    want = {n.upper() for n in names}
+    if not want:
+        return []
+    d = open(path, "rb").read()
+    out, subs = [], {}
+    for cid, a, b, _ in chunks(d):
+        if cid == 0x700:
+            for c, x, y, _s in chunks(d, a, b):
+                if c == 0x702:
+                    for c2, x2, y2, _ in chunks(d, x, y):
+                        if c2 == 0x704:
+                            subs[cstr(d[x2 + 4:x2 + 36]).split(".", 1)[-1].upper()] = struct.unpack_from("<I", d, x2)[0]
+    for cid, a, b, _ in chunks(d):
+        if cid != 0:
+            continue
+        for c, x, y, _s in chunks(d, a, b):
+            if c == 0x1F:
+                nm = cstr(d[x + 8:x + 24])
+                if nm.upper() in want:
+                    out.append((subs.get(nm.upper(), 0), d[a - 8:b], nm))
+                break
+    return out
+
+
 def _q_slerp(a, b, t):
     dot = sum(x * y for x, y in zip(a, b))
     if dot < 0:
@@ -269,7 +296,7 @@ def _to_bone(v, bone):
     return quat_rot(inv, tuple(v[i] - bone[0][i] for i in range(3)))
 
 
-def write_skin(path, name, hier, pivots, skins, rigid=(), boxes=()):
+def write_skin(path, name, hier, pivots, skins, rigid=(), boxes=(), raw=()):
     """name: the model (e.g. AIRNGR_SKN); hier: EA's skeleton name (AIRNGR_SKL), whose pivots are given (bind
     pose). skins: dicts(name, texture, verts, normals (model space), uvs (D3D, v down), tris, bones: pivot index
     per vertex). rigid: dicts(name, bone (pivot name), kind 'body'|'fx', texture, verts, normals, uvs, tris) in
@@ -309,9 +336,12 @@ def write_skin(path, name, hier, pivots, skins, rigid=(), boxes=()):
         subs.append((bi, m["name"]))
         if m.get("kind") != "fx":
             ntri += len(m["tris"])
-    for bi, raw in boxes:
-        data += _chunk(0x740, raw)
-        subs.append((bi, cstr(raw[8:40]).split(".", 1)[-1]))
+    for bi, chunk, nm in raw:          # EA's own sub-objects, kept (read_raw_meshes)
+        data += chunk
+        subs.append((bi, nm))
+    for bi, raw_ in boxes:
+        data += _chunk(0x740, raw_)
+        subs.append((bi, cstr(raw_[8:40]).split(".", 1)[-1]))
     lod = _chunk(0x703, struct.pack("<If", len(subs), 3.4028234663852886e38)) + b"".join(
         _chunk(0x704, struct.pack("<I", bi) + _name(name + "." + n, 32)) for bi, n in subs)
     hlod = _chunk(0x701, struct.pack("<II", 0x10000, 1) + _name(name, 16) + _name(hier, 16)) + _chunk(0x702, lod, True)
