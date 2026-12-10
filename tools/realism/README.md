@@ -1,7 +1,7 @@
 # Realism mod: generated unit models
 
 A "realism" look for Zero Hour units, made **from scratch by scripts**: the USA **Paladin** is drawn as an
-**M1A2 SEPv3 Abrams** with the Trophy protection system, the USA **Crusader** as a **Leopard 2A6**, and the USA
+**M1A2 Abrams** in desert sand (version 4: the owner's reference photo, with crew in the hatches), the USA **Crusader** as a **Leopard 2A6**, and the USA
 **Aurora** bomber as an **F-16C Fighting Falcon** (Block 50/52). (The Abrams started on the Crusader; it moved to
 the Paladin, the bigger tank, when the Leopard 2 came.) Batch A adds seven USA ground units: the **Humvee** as an
 **HMMWV M1151**, the **Ambulance** as an **M997**, the **Tomahawk** launcher as an **M142 HIMARS**, the **Avenger**
@@ -88,7 +88,8 @@ this is loaded (it all lives in the realism pak).
   another object also uses stops the build with an error. The USA Dozer has no entry: its label `OBJECT:Dozer` and its
   cameo are shared with the China and GLA dozers.
 * **Adding a unit** is one entry in `build.ps1`'s `$allUnits` (with its model script): `RealName = 'HMMWV'` and
-  `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = -50 }`. Camera keys (cameo.py): `Kind` ground|air, `Yaw`
+  `Cameo = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = 24; ... }` (in match mode, the default, the keys describe EA's
+  picture: see "Cameos must look like EA's" below). Camera keys (cameo.py): `Kind` ground|air, `Yaw`
   (0 = its front, 90 = its left side), `Pitch`, `Lens`, `Fit` (height|width: what `Fill` measures; height by default on the ground), `Fill` (the unit's height or width over the frame's, > 1 crops, e.g. a long
   gun), `ButtonFill`, `X`/`Y` (where the unit's middle goes), `Bank`/`Climb` (aircraft), `Sun`, `SunHeight`, `Team`,
   `Hide` (mesh names not drawn, e.g. the HMMWV's upgrade turret: `'TURRETUP01,HOUSECOLOR03'`; as in the game, the
@@ -108,7 +109,70 @@ this is loaded (it all lives in the realism pak).
   each command centre, and the scene hook selects the local one (`WM_APP + 0x5A1`, cmd 6). At 1280 x 720 the first
   build button is at 494,638, the next ones 54 pixels further right.
 * **Trying cameos without baking again**: `build.ps1 -Out <dir> -CameosOnly` takes the models already in
-  `<dir>\out` and redoes names, cameos and packs (about 2 minutes); look at `realunits\cameo-preview`.
+  `<dir>\out` and redoes names, cameos and packs (about 2 minutes); look at `realunits\cameo-preview`. `-Cameos RM_Cameo_X[,..]` renders only those textures
+  (the others keep their last render), `-CameoFit` fits the keys (step 2 below) and stops, `-CameoKeys` only draws
+  the entries' keys over EA's portrait (`_keys.png`) and saves the original's points for quick checks.
+
+### Cameos must look like EA's (the rule)
+
+The owner's rule for every realism unit with a new cameo (all of them, including those already merged): **the
+build-button picture and the selection portrait look the same as EA's original cameo of that unit, the only
+difference being that the vehicle shown is the new unit.** Same painted background, camera angle, crop, the unit's
+size and place in the frame, light direction, colour grading and button bevel; the same number of units (the A-10
+formation, the second Comanche, the MiG flight, the Inferno's battery). No new backdrops, no "nicer" angles.
+
+`cameo.py` does this by default ("match" mode), with EA's own picture as the starting point:
+
+1. **EA's picture**: `realunits.py` finds the images a texture replaces (the unit's `SelectPortrait` and
+   `ButtonImage`), and their texture and coordinates in EA's MappedImage INI; `build.ps1` extracts EA's UI textures
+   (`EnglishZH.big`, `*UserInterface512*`) and the original W3D files into `<Out>\orig`, and `cameo.py` reads EA's
+   unit textures straight from `TexturesZH.big` / `ZH_Generals\Textures.big`. All at build time from the player's
+   own install; nothing of EA's is committed.
+2. **Where the old unit is**: EA's original model is posed with the entry's Cameo keys. In match mode the keys
+   describe **EA's picture**: `Yaw`/`Pitch` (`Bank`/`Climb` for aircraft) = how EA's picture sees the unit, `X`/`Y` =
+   the centre of the original unit's box in EA's portrait (frame fractions from the centre, +y up), `Fill` = its size
+   (`Fit`: `area` = root of width x height by default, or `height` / `width`). Its silhouette is where the old unit was.
+3. **The new unit in its place**: the new model with the same angle, framed so that its box has the same centre and
+   size: same place, same scale in the frame. Rendered on transparent film (a shadow catcher under ground units),
+   lit by a strong key light (`Sun`, `SunHeight`: put it where EA's light comes from), its brightness, contrast and
+   saturation pulled towards EA's unit (`Grade`, default 0.8), sharpened like EA's paintings. Rendered at 480 x 384
+   (4x the game's 120 x 96 portrait) and averaged down to the texture's 240 x 192 (button: 8x, to 120 x 96).
+   If the new model faces another way than EA's (the Pion's gun fires over the rear), `Turn = 180` turns the new
+   unit alone, so it faces where EA's unit faces. Check the facing in every picture: a mirrored or opposite unit is
+   the most common miss.
+4. **The old unit out**: its silhouette (grown by `Pad` pixels) is cut out of EA's picture and filled from the
+   picture around it (pull-push fill); `Erase = 'x0,y0,x1,y1;...'` cuts out more (rectangles in the portrait's frame
+   fractions) where the painting differs from EA's in-game model (a raised gun, a laser emitter). Then the new unit
+   goes on top.
+5. **The button**: EA's button is the same painting, zoomed and cropped differently: cameo.py finds that crop by image
+   registration (`cameo: ... button view x,y,s (found, score ...)`; `ButtonView = 'x,y,s'` overrides it) and draws
+   the same units into EA's button; EA's 2-pixel bevel stays.
+6. **More units in EA's picture**: `Copies = @(@{ X = ..; Y = ..; Fill = ..; Yaw = ..; ... }, ...)` (missing keys
+   are the unit's), drawn behind the main one.
+7. **A second model with its own EA picture** (the King Raptor's `SAKingRap` for `avraptorag`, the Combat Chinook,
+   the Assault Troop Crawler, the Superweapon Aurora): `Views = @{ avraptorag = @{ Yaw = ..; ... } }`.
+
+`Match = $false` gives the old look (v1: a generated desert backdrop, the unit framed by `X`/`Y`/`Fill`/`ButtonFill`).
+Without EA's picture or the original model (no Zero Hour install) cameo.py falls back to it too.
+The Battlemaster (T-62A) and the China dozer (forklift) cameos are redone by their own branches with this tool.
+EA's picture ends up in the built pak (it is the cameo's background), as EA's own textures do in every mod.
+
+**How a new unit gets a cameo that matches its original** (T-62A, forklift dozer, ...):
+
+1. In the unit's `$allUnits` entry give `Cameo = @{ Name = 'T62A'; Kind = 'ground'; Yaw = 40; Pitch = 15 }`: a
+   rough guess of EA's angle (`Yaw = 42` front to the left, `-42` to the right; `Pitch` the camera's height), no
+   `X`/`Y`/`Fill`.
+2. Fit: `build.ps1 -Out <dir> -Units <unit> -CameosOnly -CameoFit` (models already built in `<dir>`). It fits the
+   original model to EA's portrait (outline on the picture's edges, inside unlike the ring around it, EA's texture
+   colours where the picture's are; several starts around the guess), prints
+   `cameo-fit: RM_Cameo_X score ..: Yaw = ..; Pitch = ..; X = ..; Y = ..; Fill = ..` and writes
+   `realunits\cameo-preview\RM_Cameo_X_fit.png` (EA's portrait x4, the original model's outline as fitted, green) and
+   `_keys.png` (as the entry's keys put it, red). Look at it; if the outline is off, change the guess and fit again
+   (or adjust the numbers by hand: they are only where the old unit is).
+3. Put the keys into the entry (a build without `X`/`Y`/`Fill` also fits on its own, but fixed keys keep the
+   result stable), add `Copies` for more units in EA's picture and `Erase` for leftovers of the old unit.
+4. `build.ps1 -Out <dir> -Units <unit> -CameosOnly` and compare `realunits\cameo-preview\RM_Cameo_X_portrait2x.png`
+   / `_button2x.png` with `_ea_portrait.png` / `_ea_button.png`. Then the in-game build panel (`cameoshots.ps1`).
 
 ## Files
 
@@ -117,7 +181,8 @@ this is loaded (it all lives in the realism pak).
 | `models\abrams.py` | the Abrams: geometry, UVs, bakes, the five W3D files of the Paladin |
 | `models\leopard2.py` | the Leopard 2A6: geometry, UVs, bakes, the five W3D files of the Crusader |
 | `models\leopard2_paint.py` | the Leopard's textures (abrams_paint's canvas and helpers): German three-tone camouflage, crosses, damage |
-| `models\abrams_paint.py` | the Abrams' textures from the bakes (numpy): light, panel lines, bolts, stencils, grime, damage |
+| `models\abrams_paint.py` | the first Abrams' textures (style 1; its canvas, drawing helpers and track texture are shared by the other units) |
+| `models\abrams_sand_paint.py` | the Abrams' textures (version 4, style 2): clean light desert sand (`us_sand`), the L4 and corner-bracket stencils, crew and stowage colours, damage |
 | `models\f16.py` | the F-16: geometry, UVs, bakes, the five W3D files of the Aurora |
 | `models\f16_paint.py` | the F-16's textures (uses `abrams_paint`'s canvas and drawing helpers): two-tone grey, markings, damage |
 | `scale.md` | the realism scale curve (S per real size, compressed for big vehicles) and every unit's S, real and game size |
@@ -135,11 +200,13 @@ this is loaded (it all lives in the realism pak).
 | `dds.py` | DXT1 encoder with a full mip chain (numpy) |
 | `bigtool.py` | BIG archive list, extract and pack |
 | `bonecheck.py` | compares bones of original and new files (name, parent, position, rotation; tolerance 0.001) |
+| `shadowfix.py` | makes every shadow-casting mesh clean for the engine's stencil shadow volumes (run by `w3dwrite.py`; see Shadows) |
+| `shadowcheck.py` | repeats the engine's shadow-volume code on a W3D file and reports meshes that would streak or lose shadow pieces (`build.ps1` step 3b; `python shadowcheck.py <file or dir>`) |
 | `render.py` | imports a W3D with the OpenSAGE plugin and renders turntable angles |
 | `showcase.ps1` | in-game comparison shots: plays a replay with and without the pak, in the background |
 | `stillshots.ps1` | in-game shots of a unit standing still from 5 sides, at RTS distance and zoomed in, with and without the pak |
-| `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs |
-| `cameo.py` | renders the cameos (build button and selection portrait) from the new W3D files in Blender |
+| `realunits.py` | names and images of a unit: finds its object templates, labels and cameo images in EA's INI, writes the name file, the MappedImage INI and the cameo jobs (with the EA images each texture replaces and where they are in EA's UI textures) |
+| `cameo.py` | renders the cameos (build button and selection portrait) in Blender: the new unit in EA's own cameo picture, at the original's angle, place and size (match mode; `--fit` fits the keys), or the v1 desert look (`Match = $false`) |
 | `cameoshots.ps1` | in-game shots of a USA build panel (War Factory, Airfield) with the cameos, and posted mouse moves for the name tooltip |
 | `overview.py` | one grid of the still shots: rows = view, columns = original / new at RTS distance and zoomed (needs Pillow) |
 
@@ -188,13 +255,26 @@ this is loaded (it all lives in the realism pak).
 * **The Abrams on it**: S = 4.8 game units per metre (4.4 on the Crusader), so the M256 reaches the muzzle bone
   about 0.3 m too long; the hull is 38 units long. The turret ring is put at the height where the gun axis meets the
   muzzle bone (1.74 m); the turret bone is higher, which does not matter for a turret that only turns.
-* **Trophy**: four radar panels (front cheek sides, rear bustle corners) and a launcher on each turret side, and a
-  third launcher on a braced mast at the fixed `LASER` bone (its own mesh `LASER` on that bone, as the original's
-  laser emitter), so the beam leaves from a launcher.
-* **Team colour**: `HOUSECOLOR03` (chassis) = the skirt boards, `HOUSECOLOR01` and `HOUSECOLOR01B` (on the
-  turret's `HOUSECOLOR01` bone) = the turret markings and the bustle tarp, bedrolls and CROWS panel, `HOUSECOLOR02`
-  (barrel) = the band on the thermal sleeve.
-* **Triangles**: `avpaladin` 6284, `avpaladin_d` 6256, `avpaladin_d1` 3928, `avpaladin_d2` 1804, `avpaladin_d3` 456.
+* **Version 4** (owner, 9 Dec: "precies zo" as his reference photo of a desert M1A2, but still Generals): clean light
+  desert sand all over (`abrams_sand_paint.py`, style 2, scheme `us_sand`: cream tops, warm tan sides, little grime);
+  dark only on the tracks, the road wheels' rubber, the front mud flaps, the muzzle, the guns and the vision blocks.
+  Straight side skirts with vertical panel seams and a bold dark **L4** on their rear half; a wide flat turret whose
+  front is a sharp wedge (the cheeks run back from the mantlet at about 45 degrees and lean back 0.3 m, flat roof);
+  a bold dark **corner-bracket square** on each turret side (the owner's favourite: it stays dark); 6-tube smoke
+  grenade launchers at the turret's front corners; a bustle rack crammed with khaki and green packs under a big olive
+  tarp roll, bags on the turret sides; CITV, the commander's cupola with a .50 M2 and the loader's M240 on its pintle;
+  two **crew figures** (olive uniforms, CVC helmets) up in the hatches on the guns: face groups of the turret mesh
+  (no new bones, far behind the gun, so the barrel's elevation never meets them), left out of the turret debris.
+  The SEPv3's CROWS and the Trophy panels and side launchers of version 3 are gone (the photo has none).
+* **Trophy**: one small launcher in sand on a braced mast at the fixed `LASER` bone (its own mesh `LASER` on that
+  bone, as the original's laser emitter), so the point-defence beam leaves from a launcher.
+* **Team colour** (`abrams.py --hc band`, the default): `HOUSECOLOR01` (turret bone) = a band along the top of each
+  turret side over the brackets, the marker panel wrapped round the middle of the tarp roll and two straps;
+  `HOUSECOLOR02` (barrel bone) = the three bands near the muzzle. The L4 and the brackets stay dark as on the photo.
+  `--hc brackets` (comparison only) makes the brackets and the L4 team-coloured boards (`HOUSECOLOR03` on the chassis
+  for the L4) and the gun bands dark: at RTS distance it reads less (thin lines), and red brackets look like a target
+  marker, so the band version is the build's.
+* **Triangles**: `avpaladin` 6760, `avpaladin_d` 6636, `avpaladin_d1` 3672, `avpaladin_d2` 1916, `avpaladin_d3` 484.
 * **In-game shots**: `stillshots.ps1 -StressUnits AmericaTankPaladin -Unit AmericaTankPaladin -Label abrams`.
 
 ## Texture style (what the original USA vehicles do)
@@ -223,6 +303,33 @@ paints from saved bakes, for tuning without baking again.
   the bone table (names, order, parents, transforms) is copied byte for byte from the original and the
   vertex-material/shader flags for team colour and scrolling treads are exactly what the engine expects.
   The OpenSAGE plugin is only used to **import** for the renders.
+* **Shadows**: units with `Shadow = SHADOW_VOLUME` get stencil shadow volumes, built per mesh at run time
+  (engine `W3DVolumetricShadow.cpp`): vertices are welded only when their positions are bit-for-bit equal,
+  triangles are neighbours when they share an edge in opposite directions (at most 3 each), and the silhouette
+  between lit and unlit neighbours (plus the free edges of lit triangles) is extruded away from the sun, for aircraft
+  all the way down to the lowest point of the map. The volume is drawn z-pass without caps, so it is only right when
+  (1) the silhouette is a closed loop and (2) the mesh itself closes the volume from every side the camera can see.
+  Our first models broke both: primitives welded along an edge (3+ triangles on one edge), touching parts with
+  opposite winding and zero-area triangles gave loose extruded quads (the black bar from an aircraft down to its
+  shadow, and missing pieces in the shadow where a quad subtracted), and one-sided or open parts let the camera look
+  into the volume. `shadowfix.py` (called by `w3dwrite.py` for every opaque mesh) drops degenerate triangles, splits the
+  mesh along every edge the engine cannot link cleanly (the split points move 0.0002 units, far below a pixel), checks
+  the result with the engine's own rules for many light directions, and flags a mesh that is really open as two-sided
+  (`W3D_MESH_FLAG_TWO_SIDED`), so its back closes the volume. `shadowcheck.py` runs on every built file (build step
+  3b); it also checks the engine's buffer limits (silhouette buffer 5 x vertices; a moving mesh's volume is drawn
+  through a shared buffer of 4096 vertices / 8192 indices and is skipped when bigger). The INI is unchanged. EA's own
+  models have open edges too, but none of the unbalanced silhouettes.
+  **What a new unit must do to pass step 3b**: nothing special, as long as every mesh is written with
+  `w3dwrite.write` (directly or through `rmlib.export_w3d`): the writer repairs each opaque mesh itself (blended and
+  alpha-tested kinds such as `fx` cast no shadow and are left alone; `shadow=False` in a mesh dict skips the repair (the check still applies),
+  only for meshes the INI never shows). A script that writes mesh chunks some other way must run `shadowfix.fix` on
+  them. Size: one moving mesh (a rotor, a turret, or any mesh of a unit that turns, banks or pitches) is drawn
+  through the engine's shared dynamic shadow buffer (4096 vertices / 8192 indices) and gets no shadow at all when its
+  volume is bigger (`dynbuf`; the first Leopard 2 chassis was). `w3dwrite` therefore cuts a mesh whose worst volume
+  is over 6800 indices into parts on the same bone, `<name>`, `<name>_2`, ... (the build log says so; both sides
+  drawn). The engine hides and shows sub-objects by exact name, so a mesh the INI hides or shows by name
+  (`HideSubObject`, `ShowSubObject`, upgrade parts) must stay small enough not to be cut: check the log line. Run
+  `python shadowcheck.py <out>\Art\W3D` to see the silhouette sizes (`sil`, `vol`) per mesh.
 * **UVs**: W3D takes Blender's v as is (no 1 - v) with the DDS stored top row first. Checked by
   rendering the original through the plugin.
 * **Damage**: `_D` loses two skirt panels and gets a scorched texture; the hulk `_D1` loses more panels,
@@ -404,7 +511,7 @@ change too (`realunits-report.txt` lists them).
 Eight aircraft, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch A way: in metres, fitted to
 the original's fixed bones (`bonecheck.py`: identical for every file), painted with `style.py`. All are at the common
 aircraft scale (`scale.md`: S = 2.80 * (D / 15) ** -0.4, D = the larger of length and span / rotor diameter), so the
-C-17 is now the biggest aircraft and the Spy drone a large one. In-game shots: `stillshots.ps1 -StressUnits
+C-17 is now the biggest aircraft (the Spy drone is the exception: a quarter of its curve, see `scale.md`). In-game shots: `stillshots.ps1 -StressUnits
 <template> -Unit <template> -Label <unit>`; `build.ps1` passes `--ground auto` to `render.py` for `Kind = 'air'`
 entries, so the renders show the bellies.
 
@@ -417,7 +524,7 @@ entries, so the renders show the bellies.
 | `a10` | AmericaJetA10Thunderbolt (`AVWarthog`) | A-10C Thunderbolt II | 2.5 | 6888, 6448, 2172, 496 + 544 |
 | `ac130` | AmericaJetSpectreGunship (`AVSGunship`, gun `AVSGunship_Gun`) | AC-130J Ghostrider | 1.89 | 6924, 6230, 3500; gun 364 |
 | `c17` | AmericaJetCargoPlane (`AVCargoPln`, ramp `AVCargoPln_A2`) | C-17A Globemaster III (no name/cameo) | 1.69 | 6650, 6496, 4238; ramp 160 |
-| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 1.89 | 3796 |
+| `rq4` | AmericaVehicleSpyDrone (`AVSpyDrone`) | RQ-4 Global Hawk | 0.4725 (a quarter of the curve, owner decision) | 3796 |
 
 Notes common to the batch:
 
@@ -537,11 +644,12 @@ Notes common to the batch:
 
 * `AVSpyDrone` (`AmericaVehicleSpyDrone` and the generals' copies; no damaged model). A 91-frame loop in the file
   flies `CHASSIS` round a circle (radius 7.4 units) about the object, turning and banking, and spins `PROPELLER`.
-  Ours keeps the turn and bank values, widens the circle 3 times (radius 22.9) so the much bigger airframe still
-  flies round the object instead of pivoting on its wing, writes the translation for every frame (no jump in the
-  loop), and spins the engine's fan in the intake on `PROPELLER`.
-* S = 1.89 (was 0.62): 27 units long and the full real span, 75 units (EA's Predator-like drone 10 x 13): the Global
-  Hawk really is as big as the AC-130. The effect bones stay EA's, now on the bigger airframe.
+  Ours keeps the turn and bank values, widens the circle 1.5 times (radius 11.1) so the airframe flies round the
+  object instead of pivoting on its wing, writes the translation for every frame (no jump in the loop), and spins the
+  engine's fan in the intake on `PROPELLER`.
+* S = 0.4725, a quarter of the aircraft curve (owner decision, `scale.md`): at the curve's 1.89 it was as big as the
+  AC-130 and looked ridiculous at the drone's low flight height. Now 6.9 units long with an 18.9 unit span (EA's
+  Predator-like drone 10 x 13). The effect bones stay EA's.
 * Renamed, pictures kept (`KeepImages`): its cameo is shared with other buttons.
 
 ## Batch C: the China ground vehicles (style 2)
@@ -704,7 +812,7 @@ The owner swapped the first Battlemaster (a Type 96B, `modelsattlemaster.py`, k
   7.21 m ahead of the trunnions, just the L/52 tube's reach, so the gun is real length (3.7 m over the nose).
   32.9 units long (EA's chassis 32.3), 15.3 wide (EA's 18.3 over its wide tracks); turret roof 3.15 m.
 * The mantlet clips the turret front at 45 degrees of elevation (the trunnions are fixed by `TURRETEL`). Olive with
-  sand/brown blotches, the artillery's camouflage. The cameo is side-on (`Yaw = 60`, `Fit = 'width'`) for the long gun.
+  sand/brown blotches, the artillery's camouflage. The cameo (v2) is EA's Nuke Cannon picture with the gun in its place.
 
 ### What the Nuke cannon is made of (2S7 Pion)
 
@@ -799,3 +907,137 @@ The owner swapped the first Battlemaster (a Type 96B, `modelsattlemaster.py`, k
   pushes, lifts rolled back and returns. The exhaust stack beside the cab is 1.7 m tall (where `EXHAUST01` is); `FLAG`
   carries nothing. The stowed excavator arm covers part of the right-side star and number.
 * No real name or cameo: `OBJECT:Dozer` and `SNDozer` are shared with the USA and GLA dozers.
+
+## Batch D: the China aircraft (style 2)
+
+Four units, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the batch B way: in metres around the
+original's fixed bones (`bonecheck.py`: identical for every file), at the aircraft scale curve
+`2.80 * (D / 15) ** -0.4` (`scale.md`) — except the Mi-17 and the H-6K, which are as big as the EA models they
+replace (owner's decision, see below) — painted with `style.py`: PLAAF blue-grey with dark blotches (J-10C, Y-20A,
+H-6K) and PLA olive (Mi-17). Decals are generic and our own: red stars with a yellow rim and bar, red/yellow stripes,
+serials that cannot be real ones (a letter prefix: `G-2180`, `G-5180`, `G-4091`; the J-10C carries a red nose
+number "105"), no unit insignia. Team colour is on the fin tops, wingtips and spine panels. The build writes the
+animations the INI asks for itself (w3dwrite writes none): keys computed by the scripts, channels on EA's pivots.
+In-game shots: `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
+
+| unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
+|---|---|---|---|---|
+| `mig` | ChinaJetMIG (`NVMig`; Nuke general `NVMigN`) | J-10C Vigorous Dragon | 2.67 | 5044, 4980, 3642, 196 + 64 + 162; Nuke 5044, 4980 |
+| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Mi-17 | 4.27 (EA size) | 6846, 6498, 3168, flying rotor 748; gattling 1528, 1468; speaker 1496, 1356; bunker 376, 364 |
+| `y20` | ChinaJetCargoPlane (`NVCargoPln`) | (keeps "Cargo Plane"; Y-20A Kunpeng) | 1.77 | 6548, 6454, 4292, ramp 184 |
+| `h6k` | ChinaJetCarpetBomber (`NVCBomber`) | (no name or cameo; H-6K) | 3.90 (EA size) | 6150, 5834, 4282 (bay door: the Y-20's ramp) |
+
+The generals' copies (`Boss_`, `Infa_`, `Nuke_`, `Tank_`, `CINE_`) use the same files, so they change too
+(`realunits-report.txt` lists them). Only the J-10C and the Mi-17 have a name and a cameo (`RM_Cameo_J10C`,
+`RM_Cameo_Mi17`); the cargo plane's label `OBJECT:CargoPlane` is shared with the USA and GLA ones and the bomber is
+`IGNORED_IN_GUI`.
+
+Notes common to the batch:
+
+* **Animations and states** (W3DModelDraw): every ConditionState starts as a copy of the DefaultConditionState
+  (`ANIMS_COPIED_FROM_DEFAULT_STATE`), so a state without an Animation line plays the default state's animation,
+  bound by pivot index. That is how the Y-20's falling hulk and the Helix's RUBBLE SPECIAL_DAMAGED wreck still play
+  their default loops (checked in game: the crashing Helix keeps its rotor on the hub), and why the healthy H-6K plays
+  nothing (its default state has no animation).
+* **Effect bones that the rules keep in place**: where an INI effect is bound to a bone that our airframe does not
+  reach and nothing animates, it stays at EA's position: the healthy H-6K's engine trails and contrails (see below).
+* **Shared file**: `NVCargoPln_A2` (the Y-20's ramp) is also the H-6K's bomb-bay door; the y20 entry builds it.
+* **Scale, two exceptions (owner's decision)**: the Mi-17 and the H-6K follow EA's size, not the curve (which gave
+  2.27 / 2.00: rotor 48 against EA's 91, span 67 against EA's 130). Mi-17 S 4.27: main rotor 91.0 units (EA's
+  blades sweep ~91-97), fuselage 81 long, 108 with the rotors; H-6K S 3.90: span 130.6 (EA's 130.3), 137.7 long (EA's 121).
+  The J-10C and the Y-20A stay on the curve; the J-10C is longer than EA's MiG.
+* **Cameos** (v2, EA's pictures): the J-10C entry draws EA's MiG flight (`Copies`, three jets); the Mi-17 entry
+  uses match keys set by hand on EA's Helix picture (`-CameoFit` lands the body on the painted rotor blur),
+  `Erase` for the painted rotor blur, the tail tip and the far wheel, and `Hide = 'BOMBWING'` (the outriggers show only with the napalm
+  upgrade). The Mi-17's olive reads a bright
+  yellow-green at 60x48.
+
+### What the MiG is made of (J-10C Vigorous Dragon)
+
+* `NVMig` (base, `Boss_`, `Infa_`, `Tank_`, `CINE_`, `ChinaJetMIGNapalmStriker`) and the Nuke general's `NVMigN`:
+  `WINGTIP01/02` (contrails), sub-objects `BURNERFX01/02` (afterburner, hidden until `JETAFTERBURNER`),
+  `ENGINE01/02` (lens flare, exhaust), `SMOKE01/02` (damage smoke), `WEAPONA01-04` (napalm missiles), `HOUSECOLOR01`.
+  No animation. `_D`: REALLYDAMAGED and RUBBLE; `_D1`: the hulk `ChinaJetMIGHulk` (`SMOKE01-03`); `_D2`-`_D4` (the fin,
+  the right ventral fin, the right canard): debris of `OCL_MIGDeathInitial` / `OCL_MIGDeathHitGround`. `NVMig_D1B` is
+  commented out in the INI.
+* S = 2.67 (D = 16.9 m): 45.1 x 26.0 units (EA's MiG 33.0 x 23.2), scaled about the nozzle exit on the `BURNERFX`
+  bones. EA's MiG has in effect one engine position (`BURNERFX01/02` y +-0.74), so both flames hang inside the
+  J-10C's single nozzle, as on the F-35. The contrail bones sit on the delta's trailing edge 0.5 m inboard of the
+  tips; `WEAPONA01-04` are four missiles on twin rails under one inner pylon per side.
+* Nuke general's J-10C: the same airframe in its own darker paint (`RM_J10CN`), same cameo.
+* A little chunkier than real (thicker wings and fin, bigger canards).
+
+### What the Helix is made of (Mi-17)
+
+The Helix was first drawn as a Z-8 (the Chinese Super Frelon); the owner then chose the Mi-8 family ("als chinese
+heli kunnen we beter de MI-8 pakken"): the PLA flies Mi-171s and Mi-17s. Same rules as the Z-8: EA's size, EA's
+bones, every variant and add-on, rotors on our own animation.
+
+* `NVHelix` (`W3DOverlordAircraftDraw`; base, `Boss_`, `Infa_`, `Nuke_`, `Tank_`): default and MOVING
+  `NVHELIX.NVHELIX` LOOP, `SMOKE01/02` exhaust; REALLYDAMAGED and RUBBLE `NVHELIX_D` with `NVHELIX_D.NVHELIX_D`;
+  RUBBLE SPECIAL_DAMAGED (the wreck burning for about a second) `NVHELIX_D` with the default loop copied in (see
+  above). `Muzzle03` / `TurretFX03`: the nose gun. Sub-object `BombWing` hidden until `Upgrade_HelixNapalmBomb`
+  (the armed Mi-8's outriggers, bombs from `WEAPONA01/02`). `_D2`: the crashed hull `HelixRubbleHull` (bone `HULL`);
+  `_PROP`: the flying rotor `HelixBlades` (its own loop). Add-ons (separate objects on `CHASSISBONE`): `_G`/`_GD`
+  chin turret with twin six-barrel gattlings (`TURRET01`, `TURRETEL`, `BARREL01/02` spun by our `NVHELIX_G`),
+  `_S`/`_SD` loudspeaker posts beside the cabin with blinking red beacons (`REDLIGHT05/06`), `_B`/`_BD` armoured
+  compartments with firing slits on both cabin sides (`BUNKER01`).
+* The Mi-17 as modelled (Mi-8MTV / Mi-171): five-blade main rotor turning clockwise seen from above, three-blade tail
+  rotor on the LEFT of the pylon (the Mi-17's side), twin engines over the cabin with the round dust filters in front
+  of the intakes and the exhausts turned out to the sides, the oil-cooler fan intake behind the gearbox, an IR jammer
+  pot, round cabin windows, the sliding door at the left front, clamshell doors under the boom, external fuel tanks on
+  both sides (the heater ahead of the right one), tripod main gear, twin nose wheels, flare dispensers on the boom.
+  The napalm upgrade gives it the armed versions' outriggers: a rocket pod inboard and the napalm canister on
+  `WEAPONA01/02` outboard. The gun sits in a ball in the lower nose glazing (the Mi-8's nose gun position).
+* EA's Helix is coaxial (`PROPELLER01` lower hub, `PROPELLER02` upper). Our `NVHELIX` / `NVHELIX_D` (16 frames) carry
+  the child bone `NVHELIX_PROPS01` (rotor head and blades) onto the Mi-17's mast (tilted 4.5 degrees forward) and
+  turn it about the mast (one turn per 16 frames, clockwise from above), and carry the child bone `NVHELIX_PROPS02`
+  (tail rotor) to the hub on the left of the pylon, turned sideways, spinning twice per loop; `SMOKE01/02` go to the
+  two exhausts. `PROPELLER01/02` themselves are never animated and carry no mesh: the logic
+  (HelicopterSlowDeathBehavior) spawns the flying blades at `BladeBoneName = Propeller01`'s frame-0 position, so
+  moving that bone desyncs against players without the mod (the cross-played replay check caught it). A tool that plays no animation shows the
+  rotor head on EA's hub; render.py and cameo.py apply frame 0, and in the game the loop plays.
+* S = 4.27, EA's size by the owner's decision (the curve gives 2.27 for D = 25.3 m, rotors turning): main rotor
+  21.3 m = 91.0 units (EA's ~91), fuselage 81 units, 108 overall with the rotors. The rotor axis is at game x +3.0
+  (EA's hub -0.75) and the cockpit is stretched 1.08x ahead of the cockpit bulkhead, so the nose reaches EA's gun
+  bones (minigun x 27.1, gattling turret x 25.7). The outrigger tips (`WEAPONA`, 2.9 m behind the mast) sit just
+  behind the main gear, the speaker posts just ahead of it, the bunker compartments over the fuel tanks.
+* Paint: PLA olive with soft dark green-brown blotches, then a weathering pass (`helix_paint.weather`): painted AO in
+  the recesses, darker panel gaps, worn light edges and chips, oily dirt low on the belly and the tanks, rain
+  streaks, and soot from both exhausts back along the cowling and the boom. Decals: star and bars on the boom, nose
+  number "17", fictional serial "G-1717", yellow boom band, red/white tail rotor.
+* The rotor debris `HelixBlades` is labelled `OBJECT:Comanche` and the hulk `OBJECT:ComancheHull` (shared with the
+  USA helicopters): both labels stay.
+
+### What the Cargo plane is made of (Y-20A Kunpeng)
+
+* `NVCargoPln` (ChinaJetCargoPlane, `Infa_`, `Nuke_`, `Tank_`; paradrops, cluster mines, EMP pulse, reinforcement-pad
+  drops): `NVCargoPln.NVCargoPln` LOOP; `_D` in DAMAGED / REALLYDAMAGED (MANUAL frame 0); `_D1` in RUBBLE (plays the
+  default loop by pivot index). A second draw module always draws `NVCargoPln_A2`, the ramp (`DOOR01`, hinge x -20.6):
+  MANUAL frame 0 closed, ONCE on `DOOR_1_OPENING`, ONCE_BACKWARDS on `DOOR_1_CLOSING`. `_D2`-`_D6` are used by nothing.
+* Our `NVCARGOPLN` / `_D` (31 frames): `PROPELLER01-04` carry the four D-30KP-2 fan faces (spinner and fan disc,
+  turning) and are moved from EA's propeller places to our fans, so the black engine trails start in the nacelles;
+  `WINGTIP01/02` go to our wingtips (+-39.8, EA's +-55), `SMOKE01/03/04` onto our wing and skin; nav lights blink by
+  visibility channels with EA's timing (wingtip strobe frames 0-2, beacons dark 15-17). `NVCARGOPLN_A2`: the ramp
+  swings 45 degrees down (EA's 70).
+* S = 1.77 (D = 47.0 m): 84 x 79.7 units (EA's 96 x 110). The ramp hinge is at its real station; the ramp is a little
+  narrower than the real one (+-1.65 m) so it also fits under the H-6K as its bay door.
+* The name stays "Cargo Plane"; no cameo (no button or portrait).
+
+### What the Carpet bomber is made of (H-6K)
+
+* `NVCBomber` (ChinaJetCarpetBomber, the carpet-bomb power of China and the Nuke general; `IGNORED_IN_GUI`): no
+  animation; `_D` (DAMAGED / REALLYDAMAGED) with `NVCBomber_D.NVCBomber_D` MANUAL frame 0 (EA's file has none: ours);
+  `_D1` in RUBBLE (our hulk with the outer wings gone). A second draw module draws `NVCargoPln_A2` (the Y-20's ramp)
+  as the bomb-bay door; our bay fairing (`DOOR01`/`DOOR02`) sits just inside it, black where the panel opens. The
+  bombs leave from `WEAPONA01` over the bay. `_D2`-`_D4` are used by nothing.
+* S = 3.90, EA's size by the owner's decision (the curve gives 2.00 for D = 34.8 m): span +-65.3 (EA's +-65),
+  radome tip x +60.0, tail -77.7 (EA's +52.6 / -68.6). The ramp (10.6 units, 2.7 m here) hinges on station 20.7, just
+  behind the wing root between the jet pipes; the Y-20's ramp file is unchanged. A Tu-16
+  airframe with the H-6K's solid radome, the enlarged D-30KP-2 intakes, no gun turrets, six underwing pylons with
+  cruise missiles, main-gear pods behind the wing.
+* The healthy bomber plays no animation, so its engine trails (`ENGINE01-04`, y +-20.7 / +-40) and contrails
+  (`WINGTIP01/02`, y +-65) start at EA's positions. At EA's size the contrail bones sit at our wingtips' span, 1.6 m
+  ahead of the tip and 0.6 m above it (close to the tip); the engine-trail bones stay off the airframe, 2.6-3 m ahead
+  of and ~1 m under the wing between the pylons, not at our two nozzles: not fixable inside the bone rules (accepted). Our `NVCBOMBER_D` carries them into the two nozzles and to the wingtips in the damaged states,
+  and `SMOKE01` onto the right wing.
