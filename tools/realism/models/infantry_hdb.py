@@ -440,7 +440,7 @@ def b_worker(sk, rig):
 BUILDS = dict(pilot=b_pilot, burton=b_burton, hacker=b_hacker, blacklotus=b_blacklotus, terrorist=b_terrorist,
               hijacker=b_hijacker, jarmenkell=b_jarmenkell, worker=b_worker)
 # palette entries the EA paint does not reach (props): {unit: {MAT: spec}}
-PAL_OVER = dict(hacker={MAT_FURN: dict(col=(0.78, 0.62, 0.16), tint=0.05)},
+PAL_OVER = dict(hacker={MAT_FURN: dict(col=(0.98, 0.80, 0.22), tint=0.0, gloss=0.4)},   # EA's yellow case
                 pilot={MAT_GLASS: dict(col=(0.08, 0.08, 0.10), gloss=0.9)})
 
 
