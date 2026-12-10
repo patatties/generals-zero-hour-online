@@ -38,6 +38,6 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 # interactive token (Limited): the runner needs the user's network credentials for the share
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
-    -Description 'Runs Generals Zero Hour mod build jobs from the shared queue, hidden, idle priority, efficiency cores (tools\buildfarm).' | Out-Null
+    -Description 'Runs Generals Zero Hour mod build jobs from the shared queue, hidden, idle priority (tools\buildfarm).' | Out-Null
 Start-ScheduledTask -TaskName $name
 "registered and started '$name' ($runner, farm $Farm)"

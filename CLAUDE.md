@@ -19,6 +19,6 @@ Mod for vanilla C&C Generals: Zero Hour (Steam). End result: Zero Hour packed in
 # Gaming pc as build machine
 
 Heavy jobs (realism bakes with Blender, other long repo scripts) go through `tools\buildfarm\submit.ps1`: it runs them
-on Peter's gaming pc when that is on (hidden, idle priority, efficiency cores only) and on this machine when it is
+on Peter's gaming pc when that is on (hidden, idle priority, every core) and on this machine when it is
 not, or when it goes away mid-job. Push the commit first: the gaming pc builds it from GitHub. Never start work on the
 gaming pc any other way (no visible windows, sound, input or GPU use there). Details: `tools\buildfarm\README.md`.

@@ -2,8 +2,8 @@
 # the background. Started hidden by the Task Scheduler task that install.ps1 registers (at logon, restarted on
 # failure); never needs a window, sound, mouse or keyboard.
 #
-#   - the runner and everything it starts run at Idle priority, pinned to the CPU's efficiency cores when it has
-#     them (else all cores but 4), so games and the desktop keep the performance cores and the GPU
+#   - the runner and everything it starts run at Idle priority on every core: whatever Peter runs (a game, the
+#     desktop) always goes first, the build gets what is left. Bakes use the CPU only, the GPU stays free
 #   - every 30 s it writes hosts\<COMPUTERNAME>.json (its heartbeat) to the share; submit.ps1 only sends work while
 #     that is fresh, and takes a job back (deletes running\<id>.json) when it goes stale: the runner then stops it
 #   - one job at a time; the realism output dir stays the same between jobs, so a bake cache in it is kept
@@ -14,7 +14,7 @@ param(
     [switch]$Once    # handle at most one job, then stop (testing)
 )
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = 1
+$RunnerVersion = 2
 
 # one runner per machine
 $mutex = New-Object Threading.Mutex($false, 'Global\ZHO-buildfarm-runner')
@@ -28,38 +28,10 @@ function Log([string]$m) {
 }
 if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 5MB) { Move-Item -Force $logFile "$logFile.old" }
 
-# --- background only: idle priority, efficiency cores --------------------------------------------------------------
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class ZhoCpu {
-    [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetLogicalProcessorInformationEx(int rel, IntPtr buf, ref int len);
-    // affinity mask of the cores with the lowest efficiency class (E-cores); 0 when all cores are alike
-    public static long EfficiencyMask() {
-        int len = 0; GetLogicalProcessorInformationEx(0, IntPtr.Zero, ref len);
-        IntPtr b = Marshal.AllocHGlobal(len);
-        try {
-            if (!GetLogicalProcessorInformationEx(0, b, ref len)) return 0;
-            long low = 0; int minEff = 255, maxEff = 0, off = 0;
-            while (off < len) { int size = Marshal.ReadInt32(b, off + 4); int eff = Marshal.ReadByte(b, off + 9);
-                if (eff < minEff) minEff = eff; if (eff > maxEff) maxEff = eff; off += size; }
-            if (minEff == maxEff) return 0;
-            off = 0;
-            while (off < len) { int size = Marshal.ReadInt32(b, off + 4); int eff = Marshal.ReadByte(b, off + 9);
-                long mask = Marshal.ReadInt64(b, off + 8 + 24); if (eff == minEff) low |= mask; off += size; }
-            return low;
-        } finally { Marshal.FreeHGlobal(b); }
-    }
-}
-'@
-$mask = [ZhoCpu]::EfficiencyMask()
-if (-not $mask) {
-    $n = [Environment]::ProcessorCount
-    $mask = if ($n -gt 6) { ([long]1 -shl ($n - 4)) - 1 } else { ([long]1 -shl $n) - 1 }
-}
+# --- background only: idle priority --------------------------------------------------------------
 $me = Get-Process -Id $PID
 $me.PriorityClass = 'Idle'
-$me.ProcessorAffinity = [IntPtr]$mask      # inherited by every process the runner starts
-Log ("runner v{0} started on {1}, cores 0x{2:X}, farm {3}" -f $RunnerVersion, $env:COMPUTERNAME, $mask, $Farm)
+Log ("runner v{0} started on {1}, farm {2}" -f $RunnerVersion, $env:COMPUTERNAME, $Farm)
 
 # keep a job's whole process tree at idle priority (build.ps1 raises Blender to BelowNormal; a game build's
 # compilers start at normal): every few seconds while it runs
@@ -94,7 +66,7 @@ function Send-Heartbeat {
         foreach ($d in $dirs.Values) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force $d | Out-Null } }
         Write-Json (Join-Path $dirs.hosts "$env:COMPUTERNAME.json") ([ordered]@{
             host = $env:COMPUTERNAME; utc = (Get-Date).ToUniversalTime().ToString('o'); state = $script:state
-            job = $script:jobId; runner = $RunnerVersion; cores = ('0x{0:X}' -f $mask)
+            job = $script:jobId; runner = $RunnerVersion
         })
         return $true
     } catch { Log "heartbeat failed: $($_.Exception.Message)"; return $false }

@@ -4,9 +4,9 @@ Peter's gaming pc (`GAMING-PC`: i5-13600K, RTX 4080, 64 GB) takes heavy jobs (re
 off the laptop **when it is on**. It is off at night and in use for games by day, so:
 
 * the work always falls back to the laptop on its own; nothing ever waits for the gaming pc
-* on the gaming pc everything runs hidden (no window, no sound, no input, no focus), at **Idle** priority and pinned
-  to the CPU's **efficiency cores** (0xFF000 there: the 8 E-cores); the P-cores and the GPU stay for games. Blender
-  bakes with Cycles on the CPU anyway.
+* on the gaming pc everything runs hidden (no window, no sound, no input, no focus), at **Idle** priority on
+  every core: a game or anything else Peter runs always goes first, the build gets what is left. Blender bakes with
+  Cycles on the CPU, so the GPU stays free. (Blender uses every core on the laptop too, at below-normal priority.)
 
 ## How it works
 
