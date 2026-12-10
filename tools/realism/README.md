@@ -930,7 +930,8 @@ Notes common to the batch:
   blades sweep ~91-97), fuselage 81 long, 108 with the rotors; H-6K S 3.90: span 130.6 (EA's 130.3), 137.7 long (EA's 121).
   The J-10C and the Y-20A stay on the curve; the J-10C is longer than EA's MiG.
 * **Cameos** (v2, EA's pictures): the J-10C entry draws EA's MiG flight (`Copies`, three jets); the Mi-17 entry
-  uses the match keys fitted to EA's Helix picture and `Hide = 'BOMBWING'` (the outriggers show only with the napalm
+  uses match keys set by hand on EA's Helix picture (`-CameoFit` lands the body on the painted rotor blur),
+  `Erase` for the painted rotor blur, the tail tip and the far wheel, and `Hide = 'BOMBWING'` (the outriggers show only with the napalm
   upgrade). The Mi-17's olive reads a bright
   yellow-green at 60x48.
 

@@ -369,7 +369,7 @@ $allUnits = [ordered]@{
         # OBJECT:Comanche is the name of the rotor debris (HelixBlades, model NVHelix_Prop; the Apache entry renames
         # it); OBJECT:ComancheHull is shared with the Comanche's and Chinook's hulks: keep both here
         Labels  = @{ 'OBJECT:Comanche' = $null; 'OBJECT:ComancheHull' = $null }
-        Cameo   = @{ Name = 'Mi17'; Kind = 'air'; Yaw = -75; Pitch = 25; Bank = 0; Climb = -12; X = 0.0; Y = 0.08; Fill = 0.85; Hide = 'BOMBWING' }   # match keys: EA's Helix picture; BOMBWING: napalm upgrade only
+        Cameo   = @{ Name = 'Mi17'; Kind = 'air'; Yaw = -75; Pitch = 15; Bank = 0; Climb = -14; X = 0.12; Y = 0.11; Fill = 0.87; Erase = '-0.15,0.17,0.42,0.5;-0.5,0.08,-0.38,0.32;0.26,-0.25,0.35,-0.1'; Hide = 'BOMBWING' }   # match keys: EA's Helix picture; BOMBWING: napalm upgrade only
         Extract = @('art\w3d\nvhelix')   # also NVHelixNG(_D) and NVHelix_D1, which no INI uses
         # _d: REALLYDAMAGED / RUBBLE; _d2: the crashed hull HelixRubbleHull; _prop: the flying rotor (HelixBlades);
         # _g/_gd gattling, _s/_sd propaganda speaker, _b/_bd battle bunker: separate objects on CHASSISBONE
