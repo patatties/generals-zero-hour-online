@@ -15,3 +15,10 @@ Mod for vanilla C&C Generals: Zero Hour (Steam). End result: Zero Hour packed in
 `W:\Command and Conquer Generals ZH` (local only: it contains EA data, so never in the repo). Read `README.md`, `goal.md`, `to-do.md` and
 `changelog-decisions.md` first. EA's game files (`.big`, exe's, assets) never go into this repository;
 `engine/` is EA's GPL-3.0 source via TheSuperHackers/GeneralsGameCode, and nothing is ever submitted upstream.
+
+# Gaming pc as build machine
+
+Heavy jobs (realism bakes with Blender, other long repo scripts) go through `tools\buildfarm\submit.ps1`: it runs them
+on Peter's gaming pc when that is on (hidden, idle priority, efficiency cores only) and on this machine when it is
+not, or when it goes away mid-job. Push the commit first: the gaming pc builds it from GitHub. Never start work on the
+gaming pc any other way (no visible windows, sound, input or GPU use there). Details: `tools\buildfarm\README.md`.

@@ -1,0 +1,56 @@
+# Build farm: heavy jobs on the gaming pc, the laptop as fallback
+
+Peter's gaming pc (`GAMING-PC`: i5-13600K, RTX 4080, 64 GB) takes heavy jobs (realism bakes, other repo scripts)
+off the laptop **when it is on**. It is off at night and in use for games by day, so:
+
+* the work always falls back to the laptop on its own; nothing ever waits for the gaming pc
+* on the gaming pc everything runs hidden (no window, no sound, no input, no focus), at **Idle** priority and pinned
+  to the CPU's **efficiency cores** (0xFF000 there: the 8 E-cores); the P-cores and the GPU stay for games. Blender
+  bakes with Cycles on the CPU anyway.
+
+## How it works
+
+A queue on the NAS: `W:\ZHO-buildfarm` (`\\172.16.1.198\public\ZHO-buildfarm`)
+
+| folder | |
+|---|---|
+| `hosts\<PC>.json` | a host's heartbeat, every 30 s (state idle/busy, job) |
+| `queue\<id>.json` | jobs waiting |
+| `running\<id>.json` | the job a host took (moved there); delete it to take the job back, the host then stops it |
+| `results\<id>\` | `result.json` (status, commit, minutes), `job.log`, and the output |
+
+* `runner.ps1`: the host side. `install.ps1` copies it to `%USERPROFILE%\GeneralsBuild\farm` and registers the
+  Task Scheduler task "ZHO build-farm runner" (at logon and every 15 min if it stopped, `conhost --headless`, task
+  priority 10). One job at a time. It checks out exactly the requested commit from GitHub in
+  `%USERPROFILE%\GeneralsBuild\farm\src`, so **the commit must be pushed**. Log: `...\farm\runner.log`.
+* `submit.ps1`: the requester side (the laptop, or any thread).
+
+## Using it (other threads)
+
+```powershell
+# a realism bake of some units, of the pushed commit this checkout is at
+powershell -ExecutionPolicy Bypass -File tools\buildfarm\submit.ps1 -Units abrams,f16 -Render
+# any repo script, bringing files back
+powershell -ExecutionPolicy Bypass -File tools\buildfarm\submit.ps1 -Script mod\some.ps1 -ScriptArgs x,y -Collect build\out.txt
+```
+
+* `-Ref <branch|sha>` builds another pushed commit (default: this checkout's HEAD).
+* The results land in `-Dest` (default `%USERPROFILE%\GeneralsBuild\farm-results\<id>`), never in the default
+  `%USERPROFILE%\GeneralsBuild\realism`, so a bake running on the laptop is not touched. For a realism job they are
+  the build.ps1 output dir without `orig\` (EA's models) and the preview scenes: `zh-content-realism.pak`,
+  `RealismMod.big`, `out\Art\...`, `realunits\`, `renders\`, the logs and reports.
+* **Fallback**: `submit.ps1` runs the job on this machine (realism: `build.ps1 -Out <Dest>` from this checkout) when
+  the share is not reachable, no host heartbeat is younger than 4 minutes, no host takes the job within 5 minutes, or
+  the host's heartbeat goes stale mid-job (it then takes the job back). `-NoFallback` exits with 3 instead, for a
+  thread that wants to decide itself. A job that *fails* on the host exits with 1 and does not fall back (the
+  same commit would fail here too).
+* The realism output dir on the host (`%USERPROFILE%\GeneralsBuild\realism-farm`) stays between jobs, so a per-unit
+  bake cache in build.ps1's `-Out` is reused there.
+* Long jobs: run `submit.ps1` itself in the background (it waits for the result).
+
+## Setting up a host
+
+Tools as on the laptop, under `%USERPROFILE%\GeneralsBuild\tools`: `blender-4.2.9-windows-x64` (the zip from
+download.blender.org), `python` (the Python 3.12 embeddable zip from python.org), `OpenSAGE.BlenderPlugin` (the
+GitHub repo, master). Zero Hour installed through Steam. Then `install.ps1` (once; again after `runner.ps1`
+changes; `-Uninstall` removes the task).
