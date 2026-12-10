@@ -463,17 +463,106 @@ def main_head(b):
         b.cyl((q.x, q.y, -0.42), (q.x, q.y, 0.02), 0.03, seg=5, paint=PAINT_METAL)                    # pitch link
 
 
-def tail_rotor(b):
-    """Three blades and the hub (PROPELLER02, rotor frame: axis z = the tail rotor shaft, pointing out to +y)."""
+def tail_rotor(b, blades=True):
+    """The hub and (blades) three blades (PROPELLER02, rotor frame: axis z = the tail rotor shaft, out to +y). In the
+    game models the blades are the blur disc (blur_disc) and only the hub is solid."""
     b.cyl((0, 0, -0.16), (0, 0, 0.12), 0.18, seg=12, paint=PAINT_METAL)
     b.cyl((0, 0, 0.12), (0, 0, 0.24), 0.18, 0.07, seg=12, paint=PAINT_METAL)
-    for k in range(NTAIL):
+    for k in (range(NTAIL) if blades else ()):
         a = math.radians(360 / NTAIL * k)
         d = Vector((math.cos(a), math.sin(a), 0))
         c = Vector((-math.sin(a), math.cos(a), 0))
         def s(r, w):
             return foil(w * 0.3, -w * 0.7, 0.06, d * r, c, (0, 0, 1))
         b.loft([s(0.16, 0.20), s(0.38, 0.34), s(R_TAIL - 0.12, 0.34), s(R_TAIL, 0.24)])
+
+
+# ============================================================================================ rotor blur
+# EA's Helix draws its turning blades as wide translucent blur sectors (NVHELIX_PROPS01/02: three wedges each,
+# AVComanche_p.tga, alpha blended): in the game a spinning rotor reads as a soft disc with mass, never as sticks.
+# Ours the same way: per blade a sector from the blade (its leading edge: the dark, nearly opaque core of the texture)
+# back against the turn, fading out (RM_Mi17Blur: u across the sector, leading edge at u 0; v along the radius,
+# hub at v 0); both faces. The main rotor turns clockwise from above (the trailing side is at larger angles in the
+# rotor frame), the tail rotor the other way in its own frame.
+BLUR_MAIN = 34.0             # degrees of smear behind each main blade (5 blades: about half the disc)
+BLUR_TAIL = 52.0             # behind each tail blade (3 blades)
+
+
+def blur_disc(n, R, r0, span, sign, lengths=None, droop=0.0, seg=(3, 4)):
+    """Mesh dict (rotor frame, metres): n sectors from r0 to R (or lengths[k]; 0 = no blade), span degrees behind
+    each blade (sign: +1 = trailing side at larger angles), droop: the tips this much lower (as the solid blades)."""
+    md = dict(verts=[], normals=[], uvs=[], tris=[])
+    nr, na = seg
+    for k in range(n):
+        L = R if lengths is None else lengths[k]
+        if L <= r0 + 0.2:
+            continue
+        a0 = math.radians(360.0 / n * k)
+        grid = []
+        for i in range(nr + 1):
+            r = r0 + (L - r0) * i / nr
+            z = 0.05 - droop * (r / R) ** 2
+            v = r / R
+            grid.append([((r * math.cos(a0 + sign * math.radians(span) * j / na),
+                           r * math.sin(a0 + sign * math.radians(span) * j / na), z), (0.04 + 0.92 * j / na, v))
+                         for j in range(na + 1)])
+        for face in (1, -1):
+            base = len(md["verts"])
+            for row in grid:
+                for (p, uv) in row:
+                    md["verts"].append(p)
+                    md["normals"].append((0.0, 0.0, float(face)))
+                    md["uvs"].append(uv)
+            w = na + 1
+            for i in range(nr):
+                for j in range(na):
+                    a, b_, c, d = base + i * w + j, base + i * w + j + 1, base + (i + 1) * w + j + 1, base + (i + 1) * w + j
+                    if (face > 0) == (sign > 0):
+                        md["tris"] += [(a, b_, c), (a, c, d)]
+                    else:
+                        md["tris"] += [(a, c, b_), (a, d, c)]
+    return md
+
+
+def blur_texture(h=256, w=64, tip=(0.93, 0.975), seed=5):
+    """RM_Mi17Blur (RGBA, top row = v 0 = the hub): dark blade grey, the leading edge nearly opaque, the smear fading
+    behind it; faint streaks along the turn; the painted tip band (yellow, then the white end) as a blurred ring."""
+    rng = np.random.default_rng(seed)
+    v = (np.arange(h)[:, None] + 0.5) / h
+    u = (np.arange(w)[None, :] + 0.5) / w
+    # the sector's u runs 0.04 .. 0.96 (blade .. end of the smear); both texture edges stay clear, so the wrapping
+    # bilinear filter never draws the opaque core along the far edge of a sector
+    uu = np.clip((u - 0.04) / 0.92, 0, 1)
+    core = np.clip(1.0 - (uu - 0.05) / 0.06, 0, 1)                      # the blade itself
+    smear = 0.58 * np.exp(-uu * 2.0) * (1.0 - uu) ** 0.5
+    a = np.maximum(core * 0.86, smear)
+    a *= np.clip((u - 0.02) / 0.02, 0, 1) * np.clip((0.98 - u) / 0.02, 0, 1)
+    streak = 1.0 + 0.22 * (rng.standard_normal((h, 1)).repeat(w, 1))
+    streak = np.clip(np.convolve(streak[:, 0], np.ones(5) / 5, "same"), 0.6, 1.4)[:, None]
+    a = a * streak
+    a *= np.clip((v - 0.05) / 0.08, 0, 1)                               # fades in from the hub
+    a *= np.clip((1.0 - v) / 0.012, 0, 1)                               # a soft tip
+    col = np.zeros((h, w, 3)) + np.array([0.11, 0.115, 0.11])
+    col += 0.05 * (rng.standard_normal((h, 1)) * np.ones((1, w)))[..., None] * 0.5
+    band = (v >= tip[0]) & (v < tip[1])
+    end = v >= tip[1]
+    col = np.where(band[..., None], np.array([0.86, 0.68, 0.10]), col)
+    col = np.where(end[..., None], np.array([0.90, 0.90, 0.86]), col)
+    a = np.where(band | end, np.maximum(a, 0.6 * np.exp(-uu * 1.6) * np.clip((0.98 - u) / 0.02, 0, 1)
+                                        * np.clip((u - 0.02) / 0.02, 0, 1)), a)
+    a = np.where(v < 0.05, 0.0, a)
+    img = np.concatenate([np.clip(col, 0, 1), np.clip(a, 0, 1)[..., None]], -1)
+    return img.astype(np.float32)
+
+
+def blur_mesh(md, T, name, bone_, texture="RM_Mi17Blur.tga"):
+    """The blur dict moved into model space by T (rotor frame metres -> game units at the bone's base pose)."""
+    R3 = T.to_3x3()
+    out = dict(name=name, bone=bone_, kind="blur", texture=texture, uvs=list(md["uvs"]), tris=list(md["tris"]),
+               shadow=False)
+    out["verts"] = [tuple(T @ Vector(p)) for p in md["verts"]]
+    out["normals"] = [tuple((R3 @ Vector(nv)).normalized()) for nv in md["normals"]]
+    return out
 
 
 # ============================================================================================ add-ons (metres)
@@ -868,8 +957,8 @@ def main():
     fuselage(ch)
     hub, bl, tr_ = Builder("PROPELLER01"), Builder("NVHELIX_PROPS01"), Builder("PROPELLER02")
     main_head(hub)
-    main_blades(bl)
-    tail_rotor(tr_)
+    main_blades(bl)                 # the solid blades: previews only; the game models draw the blur disc
+    tail_rotor(tr_, blades=False)
     hc = housecolour()
     bw = bombwing()
     mg = minigun()
@@ -917,6 +1006,9 @@ def main():
         img = helix_paint.paint(maps, geo, var)[0]
         dds.save_dxt1(os.path.join(out_tex, name + ".dds"), img)
         rmlib.save_png(os.path.join(out_prev, name + ".png"), img)
+    blur = blur_texture()
+    dds.save_dxt5(os.path.join(out_tex, "RM_Mi17Blur.dds"), blur)
+    rmlib.save_png(os.path.join(out_prev, "RM_Mi17Blur.png"), blur[..., :3] * blur[..., 3:] + 0.5 * (1 - blur[..., 3:]))
     for k in ("ao", "light"):
         rmlib.save_png(os.path.join(out_prev, "bake_" + k + ".png"), np.clip(maps[k], 0, 1))
 
@@ -961,13 +1053,20 @@ def main():
                 (part("BOMBWING", drop), "BOMBWING", "BOMBWING", "body", tx, None),
                 (part("MINIGUN"), "MINIGUN", "MINIGUN", "body", tx, None),
                 (by["PROPELLER01"], "PROPELLER01", "NVHELIX_PROPS01", "body", tx, at("NVHELIX_PROPS01")),
-                (part("NVHELIX_PROPS01", drop), "NVHELIX_PROPS01", "NVHELIX_PROPS01", "body", tx,
-                 at("NVHELIX_PROPS01")),
                 (by["PROPELLER02"], "PROPELLER02", "NVHELIX_PROPS02", "body", tx, at("NVHELIX_PROPS02"))]
         m = [mesh(o, n, b_, k, t, T) for o, n, b_, k, t, T in body]
+        # the turning blades: blur discs on the rotor bones (EA's mesh names), the broken blade missing in _D
+        lengths = [0.0 if G_BLADE + k in drop else R_MAIN for k in range(NBLADE)]
+        m.append(blur_mesh(blur_disc(NBLADE, R_MAIN, 0.75, BLUR_MAIN, 1, lengths, droop=0.12),
+                           at("NVHELIX_PROPS01") @ rmain, "NVHELIX_PROPS01", "NVHELIX_PROPS01"))
+        m.append(blur_mesh(blur_disc(NTAIL, R_TAIL, 0.20, BLUR_TAIL, -1, seg=(2, 4)),
+                           at("NVHELIX_PROPS02") @ rtail, "NVHELIX_PROPS02", "NVHELIX_PROPS02"))
         m.append(dict(flash_quads(muz, fxb - muz, 4.2, 1.1), name="TURRETFX03", bone="TURRETFX03", kind="fx",
                       texture="EXTnkMzl01.tga"))
         pv = [mesh(o, n, "ROOTTRANSFORM", k, t) for o, n, b_, k, t, T in body if n != "BOMBWING"]
+        pv += [blur_mesh(blur_disc(NBLADE, R_MAIN, 0.75, BLUR_MAIN, 1, lengths, droop=0.12), rmain, "BLUR01",
+                         "ROOTTRANSFORM"),
+               blur_mesh(blur_disc(NTAIL, R_TAIL, 0.20, BLUR_TAIL, -1, seg=(2, 4)), rtail, "BLUR02", "ROOTTRANSFORM")]
         write(fname, m, anim, pv)
         moved = {n: (tuple(round(v, 2) for v in bmat(WP[fname][n]).translation),
                      tuple(round(v, 2) for v in pose0[n].translation)) for n in pose0}

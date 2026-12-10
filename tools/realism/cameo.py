@@ -53,6 +53,7 @@ x4 with the original model's outline as the keys put it, red, and as the fit fou
             default: found automatically
   grade     match: 0..1, how far the new unit's brightness and contrast go towards EA's unit (default 0.5; its own
             hues stay, saturation is only raised)
+  fitSolid  match: frame both units by their solid meshes, not their alpha-blended ones (rotor blur discs)
   sunEnergy match: the sun's strength (default 6.5; the sky light is 0.45)
   grain     match: 0..1, the background's grain (sand, gravel) put back into the filled hole (default 0: smooth fill;
             use it with a big Erase, where a smooth patch shows)
@@ -158,6 +159,7 @@ def hidden_meshes(objs, hide):
 
 
 BIG_INDEX = None
+BLENDED = set()     # object names whose W3D shader blends (dest blend not zero): rotor blur discs, glows
 OBJ_IMAGES = {}     # object name -> the texture image of each material slot (as imported)
 
 
@@ -290,6 +292,8 @@ def import_model(path, team, hide=(), textures=True):
         slots = []
         for m in o.data.materials:
             si = None
+            if m is not None and str(getattr(getattr(m, "shader", None), "dest_blend", "0")) not in ("0", ""):
+                BLENDED.add(o.name)
             if m and m.use_nodes:
                 for n in m.node_tree.nodes:
                     if n.type == "TEX_IMAGE" and n.image:
@@ -328,6 +332,11 @@ def import_model(path, team, hide=(), textures=True):
                 mix.inputs[7].default_value = (*team, 1)
                 col = mix.outputs[2]
             nt.links.new(col, bsdf.inputs["Base Color"])
+            if "blur" in (tn.image.name or "").lower():     # rotor blur discs: alpha blended, as in the game
+                tn.image.alpha_mode = "STRAIGHT"
+                nt.links.new(tn.outputs["Alpha"], bsdf.inputs["Alpha"])
+                mat.blend_method = "BLEND"
+                o.visible_shadow = False
         o.data.materials.clear()
         o.data.materials.append(mat)
     return new, drawn, tmp
@@ -1087,7 +1096,13 @@ def do_match(job, c, kind, P_ea, B_ea):
         key = (which, round(bank, 3), round(climb, 3))
         if key not in pts_cache:
             pose(bank, climb)
-            pts_cache[key] = surface_points(new_drawn if which == "new" else old_drawn)
+            # FitSolid: both units framed by their solid parts: alpha-blended meshes (rotor blur discs, EA's and ours)
+            # are translucent smears whose size says little about the unit's (the keys then describe EA's model
+            # without its blur props)
+            drawn = new_drawn if which == "new" else old_drawn
+            if str(c.get("fitSolid", "")).lower() in ("1", "true", "$true", "yes"):
+                drawn = [o for o in drawn if o.name not in BLENDED] or drawn
+            pts_cache[key] = surface_points(drawn)
         return pts_cache[key]
 
     # the keys: given, or fitted to EA's portrait

@@ -10,6 +10,7 @@ Materials ("kind") follow what Zero Hour's own unit models use:
   housecolor  diffuse is recoloured to the team colour (the engine does this for meshes named HOUSECOLOR*)
   tread       linear-offset UV mapper: W3DTankDraw scrolls the U of meshes named TREADS* while driving
   fx          additive (muzzle flash), shown only when the weapon fires
+  blur        alpha blended, no depth write (EA's rotor blur discs: NVHelix's NVHELIX_PROPS01/02 shader)
 """
 import math, os, struct, sys
 
@@ -28,6 +29,8 @@ KINDS = {
                    bytes.fromhex("03010000020100010100000200000002")),
     "fx":         (0x00000, b"\xff\xff\xff\x00", b"\xff\xff\xff\x00", b"\x00\x00\x00\x00", b"\x00\x00\x00\x00", 0.0, "",
                    bytes.fromhex("03000001020100010100000200000002")),
+    "blur":       (0x00000, b"\xff\xff\xff\x00", b"\xff\xff\xff\x00", b"\x00\x00\x00\x00", b"\x00\x00\x00\x00", 0.0, "",
+                   bytes.fromhex("03000005020100020100000200000002")),
 }
 
 

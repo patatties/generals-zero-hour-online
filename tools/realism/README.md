@@ -144,6 +144,10 @@ formation, the second Comanche, the MiG flight, the Inferno's battery). No new b
    If the new model faces another way than EA's (the Pion's gun fires over the rear), `Turn = 180` turns the new
    unit alone, so it faces where EA's unit faces. Check the facing in every picture: a mirrored or opposite unit is
    the most common miss.
+   `FitSolid = $true` frames both units by their solid meshes only: alpha-blended ones (rotor blur discs, EA's and
+   ours, found by their W3D shader) are left out of the boxes, so a translucent disc does not shrink the unit (the
+   keys then describe EA's model without its blur props). Meshes whose texture name contains "blur" render alpha
+   blended (cameo.py, render.py), as in the game.
 4. **The old unit out**: its silhouette (grown by `Pad` pixels, default 6 at 240 x 192) is cut out of EA's picture
    and rebuilt by `camfill.py`: a smooth membrane through the hole's edge for the low frequencies (a sky or haze
    comes back as a clean gradient), detail from exemplar inpainting (Criminisi: patches of the picture nearby, never
@@ -1070,7 +1074,7 @@ In-game shots: `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <
 | unit | EA template (model) | real name | S | new triangles (intact, damaged, hulk, other) |
 |---|---|---|---|---|
 | `mig` | ChinaJetMIG (`NVMig`; Nuke general `NVMigN`) | J-10C Vigorous Dragon | 2.67 | 5044, 4980, 3642, 196 + 64 + 162; Nuke 5044, 4980 |
-| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Mi-17 | 4.27 (EA size) | 6846, 6498, 3168, flying rotor 748; gattling 1528, 1468; speaker 1496, 1356; bunker 376, 364 |
+| `helix` | ChinaVehicleHelix (`NVHelix`, add-ons `NVHelix_G/_S/_B`) | Mi-17 | 4.27 (EA size) | 6698, 6358, 3168, flying rotor 748; gattling 1528, 1468; speaker 1496, 1356; bunker 376, 364 |
 | `y20` | ChinaJetCargoPlane (`NVCargoPln`) | (keeps "Cargo Plane"; Y-20A Kunpeng) | 1.77 | 6548, 6454, 4292, ramp 184 |
 | `h6k` | ChinaJetCarpetBomber (`NVCBomber`) | (no name or cameo; H-6K) | 3.90 (EA size) | 6150, 5834, 4282 (bay door: the Y-20's ramp) |
 
@@ -1095,7 +1099,8 @@ Notes common to the batch:
   The J-10C and the Y-20A stay on the curve; the J-10C is longer than EA's MiG.
 * **Cameos** (v2, EA's pictures): the J-10C entry draws EA's MiG flight (`Copies`, three jets); the Mi-17 entry
   uses match keys set by hand on EA's Helix picture (`-CameoFit` lands the body on the painted rotor blur),
-  `Erase` for the painted rotor blur, the tail tip and the far wheel, and `Hide = 'BOMBWING'` (the outriggers show only with the napalm
+  `FitSolid` (framed by the airframe, not the blur disc), `Grade = 1.0` (EA's tone), `Erase` for the painted rotor
+  blur, the tail tip and the far wheel, and `Hide = 'BOMBWING'` (the outriggers show only with the napalm
   upgrade). The Mi-17's olive reads a bright
   yellow-green at 60x48.
 
@@ -1144,6 +1149,13 @@ bones, every variant and add-on, rotors on our own animation.
   (HelicopterSlowDeathBehavior) spawns the flying blades at `BladeBoneName = Propeller01`'s frame-0 position, so
   moving that bone desyncs against players without the mod (the cross-played replay check caught it). A tool that plays no animation shows the
   rotor head on EA's hub; render.py and cameo.py apply frame 0, and in the game the loop plays.
+* **Rotor blur, as EA's**: EA's Helix draws its blades as wide translucent sectors (`NVHELIX_PROPS01/02`,
+  `AVComanche_p.tga`, alpha blended, no depth write). Ours the same: the meshes `NVHELIX_PROPS01` (five sectors,
+  34 degrees of smear behind each blade) and `NVHELIX_PROPS02` (three, 52 degrees) on the rotor bones, kind `blur`
+  (w3dwrite: EA's shader), texture `RM_Mi17Blur` (helix.py `blur_texture`: the blade's dark core at the leading
+  edge, the smear fading behind it, the yellow and white tip band as a ring; DXT5, `dds.save_dxt5`: the engine's
+  DDS loader reads only DXT1-5). The rotor heads and the tail hub stay solid; the damaged model's blur lacks the
+  broken blade. The flying broken rotor (`NVHELIX_PROP`) keeps solid blades.
 * S = 4.27, EA's size by the owner's decision (the curve gives 2.27 for D = 25.3 m, rotors turning): main rotor
   21.3 m = 91.0 units (EA's ~91), fuselage 81 units, 108 overall with the rotors. The rotor axis is at game x +3.0
   (EA's hub -0.75) and the cockpit is stretched 1.08x ahead of the cockpit bulkhead, so the nose reaches EA's gun
