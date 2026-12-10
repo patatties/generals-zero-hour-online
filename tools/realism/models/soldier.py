@@ -35,7 +35,9 @@ NMAT = 24
 class Rig:
     """EA's skeleton at its bind pose, with the joints a soldier is built on."""
 
-    def __init__(self, skl_path, attack_anim=None):
+    def __init__(self, skl_path, attack_anim=None, skip=()):
+        """skip: keys of self.has to treat as absent although the skeleton has the bone (EA's skin leaves it
+        unused and its animations do not keep it in place, as the GLA's calves): see unused_bones()."""
         self.hier, self.piv = w3dskin.read_skeleton(skl_path)
         self.bind = w3dskin.pose(self.piv)
         self.names = [p["name"].upper() for p in self.piv]
@@ -61,6 +63,13 @@ class Rig:
             self.b["foot_" + s] = b(f" {S_} FOOT")
             self.b["toe_" + s] = b(f" {S_} TOE0", f" {S_} FOOT")
         self.has = {k: self._real(k) for k in ("pelvis", "spine", "neck", "clav_l", "fore_l", "calf_l", "toe_l")}
+        for k in skip:
+            self.has[k] = False
+            for s in "lr":
+                fall = dict(pelvis=("pelvis", "body"), spine=("spine", "body"), neck=("neck", "chest"),
+                            clav_l=("clav_" + s, "chest"), fore_l=("fore_" + s, "hand_" + s),
+                            calf_l=("calf_" + s, "foot_" + s), toe_l=("toe_" + s, "foot_" + s))[k]
+                self.b[fall[0]] = self.b[fall[1]]
         P = lambda k: Vector(self.bind[self.b[k]][0])
         self.hip_z = P("thigh_l").z
         # metres -> game units from the shoulders (1.47 m on a 1.80 m man). EA's skeletons have long legs and a short
@@ -608,3 +617,22 @@ def skin_data(o, rig, ctxs):
         tris.append(tuple(tri))
     oe.to_mesh_clear()
     return dict(verts=verts, normals=normals, uvs=uvs, tris=tris, bones=vb)
+
+
+def unused_bones(skn_path, skl_path):
+    """The keys of Rig.has whose bones the skeleton has but EA's skin (its biggest mesh) never uses: the GLA's
+    skins hang the shins on the thighs and the feet, and their animations let the calf bones wander."""
+    ms, _ = w3dskin.read_meshes(skn_path)
+    skins = [m for m in ms if m.get("inf")]
+    if not skins:
+        return ()
+    used = set(max(skins, key=lambda m: len(m.get("tris", []))).get("inf"))
+    r = Rig(skl_path)
+    keys = []
+    for k in ("pelvis", "spine", "neck", "clav_l", "fore_l", "calf_l", "toe_l"):
+        if not r.has[k]:
+            continue
+        bones = [r.b[k.replace("_l", "_" + s)] for s in "lr"] if k.endswith("_l") else [r.b[k]]
+        if not any(b in used for b in bones):
+            keys.append(k)
+    return tuple(keys)
