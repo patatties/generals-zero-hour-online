@@ -26,17 +26,17 @@ The HIMARS on it, in metres (x forward, y left, z up; origin on the ground under
     shackles); the air-intake box on the cab's right rear corner, the exhaust on the left;
   * the 6x6 chassis: frame rails, the front axle under the cab and the tandem under the launcher, stowage boxes and
     the fuel tank between them, the rear deck with the turntable;
-  * the launcher-loader module (LLM), one 4.2 m box, olive drab against the tan truck, SPLIT (owner decision) in two:
-    TURRETEL = its front 1.57 m, from the hinge (the TURRETEL pivot, at the module floor) to the pod's face, with the
-    side housings, the floor, the trunnions; MISSILE = the pod in it (six tubes, 3 x 2, the upper tube of the
-    vehicle's right column centred exactly on WEAPONA01, its opening in the face: the rockets leave from the tube's
-    mouth); CRANE (on TURRETEL) = the reload booms on the housings with the U-frame arching over the pod's face;
-    TURRET = the turntable, the base frame, the hinge brackets and the module's rear 2.3 m, which turns with the
-    launcher but never tilts. The bones put the muzzle only 1.57 m ahead of the hinge (the real one is ~4 m), so a
-    whole 4 m module tilting on that hinge would swing 2.3 m into the ground; split, the box reads at its real
-    length when stowed (nearly always, and in the cameo) and the front part rises out of it to fire. The joint
-    is a straight cut just behind the hinge: tilting up, the front part's rear top edge swings back into the rear
-    part and stays hidden inside it (checked below for 0..70 degrees: nothing pokes out, nothing reaches the deck).
+  * the launcher-loader module (LLM), one 4.1 m box, olive drab against the tan truck, that tilts up WHOLE on its
+    rear hinge as on the real one (owner). TURRETEL = the module: floor, the wide left housing, the right-hand
+    machinery, the pod between them (six tubes, 3 x 2; the upper tube of the vehicle's right column has WEAPONA01 on
+    its axis, 2.4 m behind its mouth), the back face with the aft caps, the trunnions; CRANE (on TURRETEL) = the
+    reload booms with the U-frame ahead of the face; MISSILE = the six caps over the tube mouths (hidden after the
+    salvo until the reload: the empty mouths show); TURRET = turntable, the cradle the module rests on and the hinge
+    brackets, which turn with the launcher. The bones put the TURRETEL pivot only 1.57 m behind the muzzle bone, and
+    anything more than ~0.35 m behind that pivot would dive into the deck at 70 degrees, so the module hangs ahead of
+    it and the TRUCK is placed 2.51 m forward of EA's layout (ORIGIN): the pivot then sits at the module's rear end,
+    0.22 m inside the truck's rear, where the real hinge is. checks below: 0..70 degrees clear of the deck and the
+    cradle, and the launcher can turn full circle in every pitch without touching the cab, intake or exhaust.
 Team colour in big solid areas (style 2): see housecolor_parts().
 """
 import argparse, json, math, os, sys
@@ -69,7 +69,13 @@ FIRE_PITCH = 70.0           # the INI's FirePitch: the TURRETEL tilt when firing
 NAMES = ("AVTOMAHAWK", "AVTOMAHAWK_D", "AVTOMAHAWK_D1", "AVTOMAHAWK_D2", "AVTOMAHAWK_D3", "AVTOMAHAWK_D4")
 orig = {n: w3d.W3D(os.path.join(args.orig, f"{n.lower()}.w3d")) for n in NAMES}
 piv = {p["name"]: p for p in orig["AVTOMAHAWK"].pivots}
-ORIGIN = Vector((0.0, piv["CHASSIS"]["wt"][1], 0.0))      # the metres' origin, in game units
+LLM_X0 = -4.20                      # the launcher-loader module's rear end (m), 0.10 m inside the truck's rear
+HINGE_IN = 0.12                     # the module's hinge (the TURRETEL pivot) this far ahead of its rear end
+# The metres' origin, in game units. The whole 4.1 m module tilts on TURRETEL, so it must hang AHEAD of that pivot
+# (anything more than ~0.35 m behind it would dive into the deck at 70 degrees): the truck is placed so that the pivot
+# sits at the module's rear end, as on the real M142 (its hinge is at the truck's rear). That puts the truck 2.51 m
+# (11.5 units) forward of EA's layout: the object's position is between the tandem axles, the point a 6x6 turns about.
+ORIGIN = Vector((piv["TURRETEL"]["wt"][0] - S * (LLM_X0 + HINGE_IN), piv["CHASSIS"]["wt"][1], 0.0))
 M = Matrix.Translation(ORIGIN) @ Matrix.Scale(S, 4)
 
 
@@ -77,13 +83,13 @@ def bone_m(name):
     return (Vector(piv[name]["wt"]) - ORIGIN) / S
 
 
-HINGE = bone_m("TURRETEL")          # (-1.57, -0.96, 1.78): the module's tilt hinge
-TUR = bone_m("TURRET")              # turntable axis (-0.50, 0.27)
-WPN = bone_m("WEAPONA01")           # (0.00, -0.85, 2.47): the rockets leave here
+HINGE = bone_m("TURRETEL")          # (-4.08, -0.96, 1.78): the module's tilt hinge, at its rear end
+TUR = bone_m("TURRET")              # turntable axis (-3.01, 0.27)
+WPN = bone_m("WEAPONA01")           # (-2.51, -0.85, 2.47): the rockets leave here, 1.57 m ahead of the hinge
 # debris: no bones, placed by the offsets of OCL_AmericaVehicleTomahawkDie, so their origin is that point of the unit
 DEBRIS_D2 = Vector((-3.001, 5.79, 12.829))    # the original's radar box: here the reload crane
-DEBRIS_D3 = Vector((-2.643, -0.349, 9.954))   # a turret plate: here the turntable base and the module's rear
-DEBRIS_D4 = Vector((-3.499, -3.779, 8.132))   # the launch rail: here the module's front with the pod
+DEBRIS_D3 = Vector((-2.643, -0.349, 9.954))   # a turret plate: here the turntable and the cradle
+DEBRIS_D4 = Vector((-3.499, -3.779, 8.132))   # the launch rail: here the whole module with the pod
 
 # ---------------------------------------------------------------------------------------------- truck (m)
 YT = -0.25                          # the truck's centre line (y)
@@ -96,25 +102,25 @@ CAB_X0, CAB_XF, CAB_X1 = 1.30, 2.90, 3.18          # cab back, start of the fron
 CAB_Z0, CAB_Z1 = 1.22, 2.73
 DECK_Z0, DECK_Z = 1.20, 1.40        # rear sub-frame / deck under the launcher
 # ---------------------------------------------------------------------------------------------- launcher (m)
+LLM_X1 = LLM_X0 + 4.10                             # its front (the pod's face): 1.40 m clear of the cab
 LLM_Y0, LLM_Y1 = YT - 1.18, YT + 1.18             # the module: the truck's width
 LLM_Z0, LLM_Z1 = 1.70, 2.75                        # its bottom (the floor's underside) and top
-LLM_X0 = -4.20                                     # its rear end (on TURRET)
-FX0, FX1 = HINGE.x, 0.0                            # the tilting front part: hinge to the pod's face
-FLOOR_Z = 1.85                                     # top of the front part's floor (the pod rails on it)
+FLOOR_Z = 1.85                                     # top of the module's floor (the pod rails on it)
 CELL_DY, CELL_DZ, CAP_R = 0.35, 0.37, 0.155
-COLS = [WPN.y + i * CELL_DY for i in range(3)]     # right column on WEAPONA01, then to the left
-ROWS = [WPN.z, WPN.z - CELL_DZ]                    # upper row on WEAPONA01 (the lowest pod the bone allows)
+COLS = [WPN.y + i * CELL_DY for i in range(3)]     # right column on WEAPONA01's axis, then to the left
+ROWS = [WPN.z, WPN.z - CELL_DZ]                    # upper row on WEAPONA01's axis
 CELLS = [(cy, cz) for cz in ROWS for cy in COLS]
 POD_Y0, POD_Y1 = COLS[0] - CAP_R - 0.045, COLS[2] + CAP_R + 0.045
 POD_Z0, POD_Z1 = ROWS[1] - CAP_R - 0.06, ROWS[0] + CAP_R + 0.045
-POD_X0, POD_X1 = FX0 + 0.04, FX1                   # the face is the module's front
-OPEN_CELLS = (0, 4)                                # caps blown off (tube mouths show): WEAPONA01's tube and one more
+POD_X0, POD_X1 = LLM_X0 + 0.04, LLM_X1 - 0.02      # the pod runs the module's length; its face is the front
 BOOM_HW, BOOM_Z1 = 0.10, 2.90                      # reload booms on the housings
-BOOM_X0 = FX0 + 0.40                               # their rear ends (further back would widen the joint)
+BOOM_X0 = LLM_X0 + 0.25
 BOOMS = [LLM_Y1 - 0.14, LLM_Y0 + 0.14]
-UF_X0, UF_X1, UF_Z1 = 0.36, 0.50, 3.06             # the U-frame over the face
-BASE_Z0, BASE_Z1 = DECK_Z + 0.13, LLM_Z0 - 0.01    # base frame on the turntable
+UF_X0, UF_X1, UF_Z1 = LLM_X1 + 0.36, LLM_X1 + 0.50, 3.06     # the U-frame ahead of the face
+BASE_Z0, BASE_Z1 = DECK_Z + 0.13, LLM_Z0 - 0.01    # the cradle the module rests on
+BASE_X0, BASE_X1 = HINGE.x + 0.10, LLM_X1 - 0.45
 TT_Z0, TT_Z1 = DECK_Z - 0.05, DECK_Z + 0.13         # turntable
+CLEAR_GAP = 0.05                                   # the least clearance the checks accept (m)
 
 
 # ============================================================================================ truck
@@ -285,83 +291,75 @@ def wheels(b):
 
 
 # ============================================================================================ launcher
-def front_profile():
-    """The tilting part's side outline (x, z) in metres: the front module, the booms with their hinge blocks, the
-    U-frame. Used for the clearance check."""
-    return [[(FX0, LLM_Z0), (FX1 + 0.02, LLM_Z0), (FX1 + 0.02, LLM_Z1), (FX0, LLM_Z1)],
-            [(BOOM_X0, LLM_Z1), (UF_X1, LLM_Z1), (UF_X1, BOOM_Z1), (BOOM_X0, BOOM_Z1)],
-            [(BOOM_X0, LLM_Z1), (BOOM_X0 + 0.24, LLM_Z1), (BOOM_X0 + 0.24, BOOM_Z1 + 0.06), (BOOM_X0, BOOM_Z1 + 0.06)],
-            [(UF_X0, LLM_Z1), (UF_X1, LLM_Z1), (UF_X1, UF_Z1), (UF_X0, UF_Z1)]]
-
-
-def tilt(x, z, deg):
-    """A point of the tilting part, pitched up by deg about the hinge (front up)."""
-    a = math.radians(deg)
-    dx, dz = x - HINGE.x, z - HINGE.z
-    return HINGE.x + dx * math.cos(a) - dz * math.sin(a), HINGE.z + dx * math.sin(a) + dz * math.cos(a)
-
-
-def rear_profile():
-    """The module's rear part (on TURRET), side outline: from its rear end to the joint, a straight cut 3 cm behind
-    the hinge, so the stowed module is one closed 4.2 m box. When the front part tilts up, its rear top edge swings
-    back into the rear part (up to ~1 m at 70 degrees) and is hidden inside it: the front part rises out of the box.
-    (A joint clear of the whole swept envelope would leave a ~1 m notch in the box: tried, it read as two boxes.)"""
-    jx = HINGE.x - 0.03
-    joint = [(jx, LLM_Z0), (jx, LLM_Z1)]
-    return [(LLM_X0, LLM_Z0), (jx, LLM_Z0), (jx, LLM_Z1), (LLM_X0, LLM_Z1)], joint
-
-
-def turret_base(b, joint):
-    """TURRET: turntable, base frame under the whole module, the hinge brackets, and the module's rear 2.3 m with
-    the pod's rear (aft caps) in its back face."""
+def turret_base(b):
+    """TURRET (turns, never tilts): turntable, the cradle the module rests on, the hinge brackets at the module's rear
+    end (outside its sides) and the traverse drive. Stowed, the module hides it all; raised, it shows under it."""
     b.cyl((TUR.x, TUR.y, TT_Z0), (TUR.x, TUR.y, TT_Z1), 0.92, seg=24, paint=PAINT_METAL)
-    b.box(((LLM_X0 + 0.10 + FX1 - 0.10) / 2, YT, (BASE_Z0 + BASE_Z1) / 2),
-          (FX1 - 0.10 - LLM_X0 - 0.10, 2.0, BASE_Z1 - BASE_Z0), PAINT_METAL)
-    for y in (LLM_Y0 - 0.05, LLM_Y1 + 0.05):
-        b.prism_y([(HINGE.x - 0.28, BASE_Z0), (HINGE.x + 0.30, BASE_Z0), (HINGE.x + 0.08, HINGE.z + 0.04),
-                   (HINGE.x - 0.08, HINGE.z + 0.10), (HINGE.x - 0.22, HINGE.z)], y - 0.05, y + 0.05)
+    b.box(((BASE_X0 + BASE_X1) / 2, YT, (BASE_Z0 + BASE_Z1) / 2), (BASE_X1 - BASE_X0, 2.0, BASE_Z1 - BASE_Z0),
+          PAINT_METAL)
+    for y in (YT - 0.70, YT + 0.70):                   # the cradle's long beams, standing proud of it
+        b.box(((BASE_X0 + BASE_X1) / 2, y, BASE_Z1 - 0.03), (BASE_X1 - BASE_X0 + 0.10, 0.14, 0.08))
+    for y in (LLM_Y0 - 0.06, LLM_Y1 + 0.06):
+        b.prism_y([(HINGE.x - 0.10, TT_Z1), (HINGE.x + 0.45, TT_Z1), (HINGE.x + 0.10, HINGE.z + 0.04),
+                   (HINGE.x - 0.06, HINGE.z + 0.10), (HINGE.x - 0.12, HINGE.z)], y - 0.05, y + 0.05)
         b.cyl((HINGE.x, y - 0.08, HINGE.z), (HINGE.x, y + 0.08, HINGE.z), 0.07, seg=8, paint=PAINT_METAL)
     b.box((TUR.x + 0.80, TUR.y - 0.60, TT_Z1 + 0.06), (0.30, 0.30, 0.12), PAINT_METAL)   # traverse drive
-    # the rear part of the module
-    prof, _ = rear_profile()
-    b.prism_y(prof, LLM_Y0, LLM_Y1)
-    # its back face: the thick frame round the pod's aft end, six aft caps, the housings' doors and lights
-    xr = LLM_X0
-    pzm, pym = (POD_Z0 + POD_Z1) / 2, (POD_Y0 + POD_Y1) / 2
-    b.box((xr - 0.02, pym, pzm), (0.04, POD_Y1 - POD_Y0 + 0.10, POD_Z1 - POD_Z0 + 0.10), PAINT_METAL)
-    for cy, cz in CELLS:
-        b.cyl((xr - 0.04, cy, cz), (xr - 0.07, cy, cz), CAP_R, seg=14)
-    b.box((xr - 0.015, (LLM_Y1 + POD_Y1) / 2 + 0.05, 2.25), (0.03, 0.55, 0.70))       # left housing's door
-    b.box((xr - 0.03, LLM_Y0 + 0.18, 2.05), (0.06, 0.22, 0.40), PAINT_METAL)            # right: hydraulics
-    b.cyl((xr - 0.06, LLM_Y0 + 0.18, 2.40), (xr - 0.12, LLM_Y0 + 0.18, 2.40), 0.07, seg=8, paint=PAINT_METAL)
-    for y in (LLM_Y0 + 0.10, LLM_Y1 - 0.10):
-        b.box((xr - 0.02, y, LLM_Z1 - 0.06), (0.04, 0.12, 0.08), PAINT_LIGHT)
 
 
 def module(b):
-    """TURRETEL: the module's front part: floor with the pod rails, the wide left housing, the right-hand machinery,
-    the top beam over the pod's face, the hinge trunnions."""
-    xm, lx = (FX0 + FX1) / 2, FX1 - FX0
+    """TURRETEL: the whole launcher-loader module, 4.1 m, hinged at its rear end: floor with the pod rails, the wide
+    left housing, the right-hand machinery, the pod between them (its top a little lower) with the six tube mouths in
+    its face, the beam over the face, the back face with the aft caps, the hinge trunnions."""
+    xm, lx = (LLM_X0 + LLM_X1) / 2, LLM_X1 - LLM_X0
     b.box((xm, (LLM_Y0 + LLM_Y1) / 2, (LLM_Z0 + FLOOR_Z) / 2), (lx, LLM_Y1 - LLM_Y0, FLOOR_Z - LLM_Z0))
     ly1 = POD_Y1 + 0.02
     b.box((xm + 0.01, (ly1 + LLM_Y1) / 2, (FLOOR_Z + LLM_Z1) / 2), (lx + 0.02, LLM_Y1 - ly1, LLM_Z1 - FLOOR_Z))
     ry0 = POD_Y0 - 0.02
     b.box((xm + 0.01, (LLM_Y0 + ry0) / 2, (FLOOR_Z + LLM_Z1) / 2), (lx + 0.02, ry0 - LLM_Y0, LLM_Z1 - FLOOR_Z))
-    # the right machinery's front: a hinged plate and the hoist gear
-    b.box((FX1 + 0.035, (LLM_Y0 + ry0) / 2, 2.30), (0.03, ry0 - LLM_Y0 - 0.06, 0.70), PAINT_METAL)
-    b.cyl((FX1 + 0.05, (LLM_Y0 + ry0) / 2, 2.05), (FX1 + 0.10, (LLM_Y0 + ry0) / 2, 2.05), 0.06, seg=8,
-          paint=PAINT_METAL)
-    # top beam across the face (the pod's top shows behind it), the pod rails, the trunnions
-    b.box((FX1 - 0.06, (POD_Y0 + POD_Y1) / 2, LLM_Z1 - 0.035), (0.12, POD_Y1 - POD_Y0 + 0.06, 0.07))
+    # the pod: a long box between them, on its rails
+    pym, pzm = (POD_Y0 + POD_Y1) / 2, (POD_Z0 + POD_Z1) / 2
+    b.box(((POD_X0 + POD_X1) / 2, pym, pzm), (POD_X1 - POD_X0, POD_Y1 - POD_Y0, POD_Z1 - POD_Z0))
     for y in (POD_Y0 + 0.20, POD_Y1 - 0.20):
         b.box((xm, y, (FLOOR_Z + POD_Z0) / 2), (lx - 0.10, 0.12, POD_Z0 - FLOOR_Z), PAINT_METAL)
+    # its face: the thick border frame, the mid bar, six tube mouths (rims, dark inside; the caps are MISSILE)
+    t = 0.045
+    fx = POD_X1 + 0.02
+    b.box((fx, pym, POD_Z1 - t / 2), (0.04, POD_Y1 - POD_Y0, t), PAINT_METAL)
+    b.box((fx, pym, POD_Z0 + t / 2), (0.04, POD_Y1 - POD_Y0, t), PAINT_METAL)
+    for y in (POD_Y0 + t / 2, POD_Y1 - t / 2):
+        b.box((fx, y, pzm), (0.04, t, POD_Z1 - POD_Z0 - 2 * t), PAINT_METAL)
+    b.box((POD_X1 + 0.01, pym, (ROWS[0] + ROWS[1]) / 2), (0.02, POD_Y1 - POD_Y0 - 2 * t, 0.02), PAINT_METAL)
+    for cy, cz in CELLS:
+        b.cyl((POD_X1 - 0.03, cy, cz), (POD_X1 + 0.002, cy, cz), CAP_R - 0.005, seg=16, paint=PAINT_METAL,
+              caps=(False, False))
+        b.cyl((POD_X1 - 0.06, cy, cz), (POD_X1 - 0.03, cy, cz), CAP_R - 0.015, seg=16, paint=PAINT_BLACK)
+    # the right machinery's front: a hinged plate and the hoist gear; the beam over the face
+    b.box((LLM_X1 + 0.035, (LLM_Y0 + ry0) / 2, 2.30), (0.03, ry0 - LLM_Y0 - 0.06, 0.70), PAINT_METAL)
+    b.cyl((LLM_X1 + 0.05, (LLM_Y0 + ry0) / 2, 2.05), (LLM_X1 + 0.10, (LLM_Y0 + ry0) / 2, 2.05), 0.06, seg=8,
+          paint=PAINT_METAL)
+    b.box((LLM_X1 - 0.06, pym, LLM_Z1 - 0.035), (0.12, POD_Y1 - POD_Y0 + 0.06, 0.07))
+    # lifting lugs on the pod's top
+    for x in (POD_X0 + 0.25, POD_X1 - 0.30):
+        for y in (POD_Y0 + 0.08, POD_Y1 - 0.08):
+            b.box((x, y, POD_Z1 + 0.03), (0.10, 0.06, 0.06), PAINT_METAL)
+    # the back face: the frame round the pod's aft end, six aft caps, the housings' doors, hydraulics and lights
+    xr = LLM_X0
+    b.box((xr - 0.02, pym, pzm), (0.04, POD_Y1 - POD_Y0 + 0.10, POD_Z1 - POD_Z0 + 0.10), PAINT_METAL)
+    for cy, cz in CELLS:
+        b.cyl((xr - 0.04, cy, cz), (xr - 0.07, cy, cz), CAP_R, seg=14)
+    b.box((xr - 0.015, (LLM_Y1 + POD_Y1) / 2 + 0.05, 2.25), (0.03, 0.55, 0.70))       # left housing's door
+    b.box((xr - 0.03, LLM_Y0 + 0.18, 2.10), (0.06, 0.22, 0.40), PAINT_METAL)            # right: hydraulics
+    b.cyl((xr - 0.06, LLM_Y0 + 0.18, 2.45), (xr - 0.12, LLM_Y0 + 0.18, 2.45), 0.07, seg=8, paint=PAINT_METAL)
+    for y in (LLM_Y0 + 0.10, LLM_Y1 - 0.10):
+        b.box((xr - 0.02, y, LLM_Z1 - 0.06), (0.04, 0.12, 0.08), PAINT_LIGHT)
+    # the trunnions, coaxial with the TURRET brackets' pins
     for y0, y1 in ((LLM_Y0, LLM_Y0 - 0.05), (LLM_Y1, LLM_Y1 + 0.05)):
         b.cyl((HINGE.x, y0, HINGE.z), (HINGE.x, y1, HINGE.z), 0.12, seg=10, paint=PAINT_METAL)
 
 
 def crane(b):
-    """CRANE (on TURRETEL): the two reload booms on the housings, their hinge blocks, and the U-frame arching over
-    the pod's face with the hoist sheaves."""
+    """CRANE (on TURRETEL): the two reload booms along the housings, their hinge blocks at the rear, and the U-frame
+    arching ahead of the pod's face with the hoist sheaves."""
     for y in BOOMS:
         b.box(((BOOM_X0 + UF_X1) / 2, y, (LLM_Z1 + BOOM_Z1) / 2), (UF_X1 - BOOM_X0, 2 * BOOM_HW, BOOM_Z1 - LLM_Z1))
         b.box((BOOM_X0 + 0.12, y, BOOM_Z1 + 0.03), (0.24, 2 * BOOM_HW + 0.04, 0.06), PAINT_METAL)          # hinge block
@@ -377,40 +375,20 @@ def crane(b):
               seg=8, paint=PAINT_METAL)
 
 
-def pod(b):
-    """MISSILE: the launch pod: a long box with its thick border frame on the face, six tubes 3 x 2 with round caps
-    (two blown off: the tube mouths show), lifting lugs."""
-    xm = (POD_X0 + POD_X1) / 2
-    pym, pzm = (POD_Y0 + POD_Y1) / 2, (POD_Z0 + POD_Z1) / 2
-    b.box((xm - 0.02, pym, pzm), (POD_X1 - POD_X0 - 0.04, POD_Y1 - POD_Y0, POD_Z1 - POD_Z0))
-    # the border frame on the face, standing proud of the caps
-    t = 0.045
-    fx = POD_X1 - 0.025
-    b.box((fx, pym, POD_Z1 - t / 2), (0.05, POD_Y1 - POD_Y0, t), PAINT_METAL)
-    b.box((fx, pym, POD_Z0 + t / 2), (0.05, POD_Y1 - POD_Y0, t), PAINT_METAL)
-    for y in (POD_Y0 + t / 2, POD_Y1 - t / 2):
-        b.box((fx, y, pzm), (0.05, t, POD_Z1 - POD_Z0 - 2 * t), PAINT_METAL)
-    b.box((fx - 0.005, pym, (ROWS[0] + ROWS[1]) / 2), (0.04, POD_Y1 - POD_Y0 - 2 * t, 0.02), PAINT_METAL)
-    # the tubes' ends: caps (team-coloured rims: HOUSECOLOR03) or an open tube mouth (dark inside)
-    for i, (cy, cz) in enumerate(CELLS):
-        if i in OPEN_CELLS:
-            b.cyl((POD_X1 - 0.03, cy, cz), (POD_X1 - 0.002, cy, cz), CAP_R, seg=16, paint=PAINT_METAL,
-                  caps=(False, False))
-            b.cyl((POD_X1 - 0.06, cy, cz), (POD_X1 - 0.03, cy, cz), CAP_R - 0.012, seg=16, paint=PAINT_BLACK)
-        else:
-            b.cyl((POD_X1 - 0.04, cy, cz), (POD_X1 - 0.012, cy, cz), CAP_R, seg=16)
-    for x in (POD_X0 + 0.12, POD_X1 - 0.15):
-        for y in (POD_Y0 + 0.08, POD_Y1 - 0.08):
-            b.box((x, y, POD_Z1 + 0.03), (0.10, 0.06, 0.06), PAINT_METAL)
+def caps(b):
+    """MISSILE: the six round caps over the tube mouths. WeaponHideShowBone hides this sub-object (and HOUSECOLOR03,
+    on its child bone) after the salvo until the reload: the caps are gone and the six empty mouths show."""
+    for cy, cz in CELLS:
+        b.cyl((POD_X1 + 0.002, cy, cz), (POD_X1 + 0.032, cy, cz), CAP_R, seg=16)
 
 
 def housecolor_parts():
     """Team colour (meshes named HOUSECOLOR*, tinted by the engine), big solid areas as the originals have them:
     HC01 on the chassis = a panel over most of the cab roof, a band along each cab side under the windows and the
     bumper's upper face;
-    HC02 on the turret = a wide band over the module's rear part (its top and both sides) and its top panel;
-    HC03 on the missile's bone = a band across the pod's top (it shows behind the face beam) and the cap rims (all
-    hidden with the pod after the salvo)."""
+    HC02 on TURRETEL (the mesh keeps the name; EA's HOUSECOLOR02 bone stays empty) = two wide bands round the module
+    (over the housings, the pod's top and down both sides) and a strip along the left housing's top: they tilt with it;
+    HC03 on its own bone under MISSILE = the caps' rims (hidden with the caps after the salvo)."""
     h1 = Builder("HOUSECOLOR01")
     h1.box(((CAB_X0 + 0.95 + CAB_XF - 0.05) / 2, YT, CAB_Z1 + 0.015),
            (CAB_XF - 0.05 - CAB_X0 - 0.95, 2 * HW - 0.70, 0.03), PAINT_TARP)
@@ -419,45 +397,109 @@ def housecolor_parts():
                PAINT_BODY)
     h1.box((X_FRONT + 0.012, YT, 1.06), (0.02, 1.10, 0.12), PAINT_BODY)
     h2 = Builder("HOUSECOLOR02")
-    _, joint = rear_profile()
-    jx = min(x for x, z in joint if z > LLM_Z1 - 0.20) - 0.02
-    bx0, bx1 = LLM_X0 + 0.55, LLM_X0 + 1.25
-    h2.box(((bx0 + bx1) / 2, YT, LLM_Z1 + 0.012), (bx1 - bx0, LLM_Y1 - LLM_Y0 - 0.06, 0.024), PAINT_TARP)
-    for s, y in ((1, LLM_Y1), (-1, LLM_Y0)):
-        h2.box(((bx0 + bx1) / 2, y + s * 0.012, (LLM_Z0 + LLM_Z1) / 2 + 0.05), (bx1 - bx0, 0.024, LLM_Z1 - LLM_Z0 - 0.18),
-               PAINT_BODY)
-    h2.box(((bx1 + 0.15 + jx) / 2, (LLM_Y1 + POD_Y1) / 2, LLM_Z1 + 0.012), (jx - bx1 - 0.15, 0.50, 0.024), PAINT_TARP)
+    for bx0, bx1 in HC_BANDS:
+        xm, lx = (bx0 + bx1) / 2, bx1 - bx0
+        h2.box((xm, (POD_Y1 + 0.02 + LLM_Y1) / 2, LLM_Z1 + 0.012), (lx, LLM_Y1 - POD_Y1 - 0.06, 0.024), PAINT_TARP)
+        h2.box((xm, (LLM_Y0 + POD_Y0 - 0.02) / 2, LLM_Z1 + 0.012), (lx, POD_Y0 - LLM_Y0 - 0.06, 0.024), PAINT_TARP)
+        h2.box((xm, (POD_Y0 + POD_Y1) / 2, POD_Z1 + 0.012), (lx, POD_Y1 - POD_Y0 - 0.04, 0.024), PAINT_TARP)
+        for s, y in ((1, LLM_Y1), (-1, LLM_Y0)):
+            h2.box((xm, y + s * 0.012, (LLM_Z0 + LLM_Z1) / 2 + 0.05), (lx, 0.024, LLM_Z1 - LLM_Z0 - 0.18), PAINT_BODY)
+    sx0, sx1 = HC_BANDS[0][1] + 0.15, HC_BANDS[1][0] - 0.15
+    h2.box(((sx0 + sx1) / 2, (LLM_Y1 + POD_Y1) / 2 + 0.03, LLM_Z1 + 0.012), (sx1 - sx0, 0.40, 0.024), PAINT_TARP)
     h3 = Builder("HOUSECOLOR03")
-    h3.box(((POD_X0 + 0.25 + POD_X1 - 0.25) / 2, (POD_Y0 + POD_Y1) / 2, POD_Z1 + 0.012),
-           (POD_X1 - 0.25 - POD_X0 - 0.25, POD_Y1 - POD_Y0 - 0.20, 0.024), PAINT_TARP)
-    for i, (cy, cz) in enumerate(CELLS):
-        if i not in OPEN_CELLS:
-            h3.cyl((POD_X1 - 0.012, cy, cz), (POD_X1 + 0.004, cy, cz), CAP_R + 0.012, seg=16, paint=PAINT_BODY)
+    for cy, cz in CELLS:
+        h3.cyl((POD_X1 + 0.002, cy, cz), (POD_X1 + 0.016, cy, cz), CAP_R + 0.014, seg=16, paint=PAINT_BODY)
     return h1, h2, h3
 
 
+HC_BANDS = [(LLM_X0 + 0.35, LLM_X0 + 1.00), (LLM_X1 - 1.30, LLM_X1 - 0.65)]
+
+
 # ============================================================================================ checks
+def tilting_boxes():
+    """What tilts on TURRETEL, as boxes (x0, x1, y0, y1, z0, z1) in the stowed pose: the module (with trunnions,
+    lugs and the caps), the booms with their hinge blocks, the U-frame."""
+    bx = [(LLM_X0 - 0.12, LLM_X1 + 0.11, LLM_Y0 - 0.05, LLM_Y1 + 0.05, LLM_Z0, LLM_Z1 + 0.06)]
+    for y in BOOMS:
+        bx.append((BOOM_X0, UF_X1, y - BOOM_HW - 0.03, y + BOOM_HW + 0.03, LLM_Z1, BOOM_Z1 + 0.06))
+    bx.append((UF_X0, UF_X1, BOOMS[1] - BOOM_HW, BOOMS[0] + BOOM_HW, LLM_Z1, UF_Z1))
+    return bx
+
+
+def static_boxes():
+    """TURRET's parts under the module (turns, never tilts): the cradle and its beams, the turntable's footprint."""
+    return [(BASE_X0 - 0.05, BASE_X1 + 0.05, YT - 1.0, YT + 1.0, BASE_Z0, BASE_Z1),
+            (TUR.x - 0.92, TUR.x + 0.92, TUR.y - 0.92, TUR.y + 0.92, TT_Z0, TT_Z1)]
+
+
+def tilt(x, z, deg):
+    """A point of the tilting part, pitched up by deg about the hinge (front up)."""
+    a = math.radians(deg)
+    dx, dz = x - HINGE.x, z - HINGE.z
+    return HINGE.x + dx * math.cos(a) - dz * math.sin(a), HINGE.z + dx * math.sin(a) + dz * math.cos(a)
+
+
+def _pts(bx, n=6):
+    """Points on the box's edges (n per edge), enough for the convex tests below."""
+    x0, x1, y0, y1, z0, z1 = bx
+    out = []
+    for i in range(n + 1):
+        f = i / n
+        for y in (y0, y1):
+            out += [(x0 + f * (x1 - x0), y, z0), (x0 + f * (x1 - x0), y, z1), (x0, y, z0 + f * (z1 - z0)),
+                    (x1, y, z0 + f * (z1 - z0))]
+        for x in (x0, x1):
+            for z in (z0, z1):
+                out.append((x, y0 + f * (y1 - y0), z))
+    return out
+
+
+def _rect_dist(px, py, x0, x1, y0, y1):
+    return math.hypot(max(x0 - px, 0.0, px - x1), max(y0 - py, 0.0, py - y1))
+
+
 def check_layout():
-    """The rockets leave from a tube's mouth; the tilting part clears the deck and the module's rear part in every
-    pose from 0 to FIRE_PITCH (what swings behind the joint stays inside the rear part)."""
+    """The rockets leave along a tube's axis; the whole module tilts on its rear hinge from 0 to FIRE_PITCH without
+    touching the deck, the ground or the turret's cradle and turntable; and in every pitch it can turn full circle
+    (TURRET) without touching the cab, the intake, the exhaust or the equipment box."""
     d = min(math.hypot(WPN.y - cy, WPN.z - cz) for cy, cz in CELLS)
-    assert d < 1e-6 and abs(WPN.x - POD_X1) < 0.01, ("WEAPONA01 not at a tube mouth", d, WPN.x, POD_X1)
-    print(f"WEAPONA01 on tube 1's axis ({d:.4f} m), {POD_X1 - WPN.x:+.3f} m from the face; "
-          f"hinge -> muzzle {WPN.x - HINGE.x:.2f} m")
-    _, joint = rear_profile()
-    jx = joint[0][0]
-    lowest, deepest = 9.0, 0.0
-    for deg in range(0, int(FIRE_PITCH) + 1, 2):
-        for poly in front_profile():
-            for x, z in poly:
+    assert d < 1e-6 and POD_X0 < WPN.x < POD_X1, ("WEAPONA01 not on a tube's axis inside the pod", d, WPN.x)
+    print(f"WEAPONA01 on tube 1's axis ({d:.4f} m), {POD_X1 - WPN.x:.2f} m behind its mouth; "
+          f"hinge -> muzzle bone {WPN.x - HINGE.x:.2f} m; module {LLM_X1 - LLM_X0:.2f} m, hinge "
+          f"{HINGE.x - LLM_X0:.2f} m from its rear end")
+    # things on the truck the launcher must clear when it turns: (x0, x1, y0, y1, top z)
+    obstacles = {"cab": (CAB_X0, X_FRONT, YT - HW - 0.35, YT + HW + 0.35, CAB_Z1 + 0.40),
+                 "intake": (CAB_X0 - 0.30, CAB_X0, YT - HW, YT - HW + 0.44, 2.98),
+                 "exhaust": (CAB_X0 - 0.23, CAB_X0, YT + HW - 0.31, YT + HW - 0.05, 2.96),
+                 "equipment box": (0.15, 0.95, YT + 0.45, YT + 1.16, 1.64)}
+    lowest, worst = 9.0, {k: 9.0 for k in obstacles}
+    stat = static_boxes()
+    for deg in range(0, int(FIRE_PITCH) + 1):
+        for bx in tilting_boxes():
+            for x, y, z in _pts(bx):
                 tx, tz = tilt(x, z, deg)
                 lowest = min(lowest, tz)
-                if tx < jx and tz < LLM_Z1:      # behind the joint and under the box's top: must be inside the box
-                    assert tz > LLM_Z0 and tx > LLM_X0, ("front part pokes out of the rear part", deg, x, z, tx, tz)
-                    deepest = max(deepest, jx - tx)
-    assert lowest > DECK_Z + 0.03, ("the front part hits the deck", lowest)
-    print(f"joint {HINGE.x - jx:.2f} m behind the hinge; at up to {FIRE_PITCH:.0f} deg the front part's rear edge "
-          f"goes {deepest:.2f} m into the rear part (hidden); its lowest point {lowest:.2f} m (deck {DECK_Z})")
+                for sx0, sx1, sy0, sy1, sz0, sz1 in stat:
+                    assert not (sx0 < tx < sx1 and sy0 < y < sy1 and sz0 < tz < sz1 - 0.001), \
+                        ("the module hits the turret's cradle or turntable", deg, x, y, z, tx, tz)
+                r = math.hypot(tx - TUR.x, y - TUR.y)
+                for k, (ox0, ox1, oy0, oy1, top) in obstacles.items():
+                    if tz < top:
+                        worst[k] = min(worst[k], _rect_dist(TUR.x, TUR.y, ox0, ox1, oy0, oy1) - r)
+    for bx in stat:
+        for x, y, z in _pts(bx):
+            r = math.hypot(x - TUR.x, y - TUR.y)
+            for k, (ox0, ox1, oy0, oy1, top) in obstacles.items():
+                if z < top:
+                    worst[k] = min(worst[k], _rect_dist(TUR.x, TUR.y, ox0, ox1, oy0, oy1) - r)
+    assert lowest > DECK_Z + CLEAR_GAP, ("the module reaches the deck", lowest)
+    for k, v in worst.items():
+        assert v > CLEAR_GAP, (f"the launcher hits the {k} when it turns", v)
+    top = max(tilt(x, z, FIRE_PITCH)[1] for bx in tilting_boxes() for x, y, z in _pts(bx))
+    print(f"0..{FIRE_PITCH:.0f} deg: lowest point {lowest:.2f} m (deck {DECK_Z}), raised top {top:.2f} m; "
+          "turning clearance " + ", ".join(f"{k} {v:.2f} m" for k, v in worst.items()))
+    print(f"truck in game units: x {S * X_REAR + ORIGIN.x:.1f} .. {S * X_FRONT + ORIGIN.x:.1f} "
+          f"(EA's Tomahawk -12.3 .. 13.9)")
 
 
 # ============================================================================================ main
@@ -471,7 +513,6 @@ def main():
     check_layout()
     if args.check:
         return
-    _, joint = rear_profile()
 
     # the truck in three meshes on the CHASSIS bone, each small enough for the engine's static shadow slot
     # (volume <= 3960 indices; a mesh over that would be cut into CHASSIS_2... by w3dwrite anyway)
@@ -482,11 +523,11 @@ def main():
     wh = Builder("WHEELS")
     wheels(wh)
     tu = Builder("TURRET")
-    turret_base(tu, joint)
+    turret_base(tu)
     el = Builder("TURRETEL")
     module(el)
     pd = Builder("MISSILE")
-    pod(pd)
+    caps(pd)
     cr = Builder("CRANE")
     crane(cr)
     hcs = housecolor_parts()
@@ -498,9 +539,9 @@ def main():
     maps = rmlib.bake(body, args.size, samples=args.samples, scale=S, zmin=0.0, zmax=16.0)
     geo = dict(S=S, pivot=list(ORIGIN), G=0.0, yt=YT, axles=list(AXLES), wheel_r=WHEEL_R, wheel_rin=WHEEL_RIN,
                wheel_y=[WHEEL_Y0, WHEEL_Y1], cab=[CAB_X0, CAB_XF, CAB_X1, CAB_Z0, CAB_Z1], x_front=X_FRONT,
-               x_rear=X_REAR, hw=HW, deck_z=DECK_Z, llm=[LLM_X0, FX0, FX1, LLM_Z0, LLM_Z1, LLM_Y0, LLM_Y1],
-               floor_z=FLOOR_Z, joint=joint, pod=[POD_X0, POD_X1, POD_Z0, POD_Z1, POD_Y0, POD_Y1], cells=CELLS,
-               open_cells=list(OPEN_CELLS), cap_r=CAP_R, tur=[TUR.x, TUR.y], booms=BOOMS, boom_hw=BOOM_HW,
+               x_rear=X_REAR, hw=HW, deck_z=DECK_Z, llm=[LLM_X0, LLM_X1, LLM_Z0, LLM_Z1, LLM_Y0, LLM_Y1],
+               floor_z=FLOOR_Z, pod=[POD_X0, POD_X1, POD_Z0, POD_Z1, POD_Y0, POD_Y1], cells=CELLS,
+               cap_r=CAP_R, hc_bands=HC_BANDS, tur=[TUR.x, TUR.y], booms=BOOMS, boom_hw=BOOM_HW,
                uf=[UF_X0, UF_X1, UF_Z1], hinge=[HINGE.x, HINGE.z])
     np.savez_compressed(os.path.join(out_prev, "bake.npz"), geo=json.dumps(geo), **maps)
     tex = {
@@ -534,8 +575,8 @@ def main():
              dict(object=by["TURRETEL"], name="TURRETEL", bone="TURRETEL", kind="body", texture=t + ".tga"),
              dict(object=by["CRANE"], name="CRANE", bone="TURRETEL", kind="body", texture=t + ".tga"),
              dict(object=by["MISSILE"], name="MISSILE", bone="MISSILE", kind="body", texture=t + ".tga")]
-        for n in ("HOUSECOLOR01", "HOUSECOLOR02", "HOUSECOLOR03"):
-            p.append(dict(object=by[n], name=n, bone=n, kind="housecolor", texture=hct + ".tga"))
+        for n, bone in (("HOUSECOLOR01", "HOUSECOLOR01"), ("HOUSECOLOR02", "TURRETEL"), ("HOUSECOLOR03", "HOUSECOLOR03")):
+            p.append(dict(object=by[n], name=n, bone=bone, kind="housecolor", texture=hct + ".tga"))
         return p
 
     def debris(path, name, objs, origin, texture):
@@ -566,15 +607,15 @@ def main():
     n = rmlib.export_w3d(os.path.join(out_w3d, "avtomahawk_d1.w3d"), "AVTOMAHAWK_D1", orig["AVTOMAHAWK_D1"].pivots,
                          truck("RM_Himars_D1", ch_h))
     report.append(("avtomahawk_d1", n))
-    # debris of OCL_AmericaVehicleTomahawkDie: the crane (D2), the turntable with the module's rear (D3), the module's
-    # front with its pod (D4)
+    # debris of OCL_AmericaVehicleTomahawkDie: the crane (D2), the turntable with the cradle (D3), the module (D4;
+    # without the caps, so the single mesh's shadow volume stays under 3960 indices)
     n = debris(os.path.join(out_w3d, "avtomahawk_d2.w3d"), "AVTOMAHAWK_D2", [by["CRANE"]], DEBRIS_D2, "RM_Himars_D1.tga")
     report.append(("avtomahawk_d2", n))
-    n = debris(os.path.join(out_w3d, "avtomahawk_d3.w3d"), "AVTOMAHAWK_D3", [by["TURRET"], by["HOUSECOLOR02"]],
+    n = debris(os.path.join(out_w3d, "avtomahawk_d3.w3d"), "AVTOMAHAWK_D3", [by["TURRET"]],
                DEBRIS_D3, "RM_Himars_D1.tga")
     report.append(("avtomahawk_d3", n))
     n = debris(os.path.join(out_w3d, "avtomahawk_d4.w3d"), "AVTOMAHAWK_D4",
-               [by["TURRETEL"], by["MISSILE"], by["HOUSECOLOR03"]], DEBRIS_D4, "RM_Himars_D1.tga")
+               [by["TURRETEL"], by["HOUSECOLOR02"]], DEBRIS_D4, "RM_Himars_D1.tga")
     report.append(("avtomahawk_d4", n))
 
     for name, tris in report:

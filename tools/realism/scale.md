@@ -27,7 +27,8 @@ Leopard 2, F-16) are left as they are.
 * `himars` (M142 HIMARS on the Tomahawk): built at its full real length, 7.6 m (34.7 units), not pulled in to
   the 7 m Stryker's 32 units as before (owner, 10 Dec: the HIMARS is not to be kept small). S stays 4.57, which is
   +2.5 % on the curve's 4.46 for 7.6 m, so it is inside the band; the exception is only that it is longer than the
-  Stryker. The launcher module is split because of EA's bones (README, the Tomahawk).
+  Stryker. To let the whole launcher module tilt on EA's `TURRETEL` pivot (README, the Tomahawk), the truck sits
+  2.51 m forward of EA's layout: -8.2 to 26.6 units instead of about -17 to 17.
 
 ## Ground vehicles
 

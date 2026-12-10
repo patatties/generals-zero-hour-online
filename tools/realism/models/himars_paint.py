@@ -3,12 +3,12 @@
 The look comes from the shared style module (style.py, "style 2": the originals' bright cream tops, strongly shaded
 sides, clean value blocks, bold lines) with its US desert tan scheme and the weathering pass (weather.py, the WEATHER
 line below); this module only draws the HIMARS's own detail and decals and composes with style.compose. The whole
-launcher (module, pod, crane, turntable) is olive drab (a scheme of its own, "himars_pod"), so it reads as a separate
+launcher (module with its pod, crane, caps, turntable and cradle) is olive drab (a scheme of its own, "himars_pod"), so it reads as a separate
 piece from the tan truck and cab.
 
 Detail: the cab's big round armour bolts on every panel, its door and panel seams, the window frames and the mesh
-grilles; deck seams, box lids and straps; the module's recessed side panels, rivet rows and the seams of its rear and
-front parts; the pod's face frame and cap rings; tyre tread and rim bolts. Decals at the originals' density (generic,
+grilles; deck seams, box lids and straps; the module's recessed side panels, rivet rows and top seams; the pod's face
+frame and cap rings; tyre tread and rim bolts. Decals at the originals' density (generic,
 no real unit insignia): a star-in-shield emblem of our own on the stowage box and the module's sides, the coalition
 inverted V, unit codes on the cab front and the module's rear, white stencils, NO STEP and arrows on the pod, hazard
 stripes on the bumpers, the module's face beam and the U-frame.
@@ -144,47 +144,52 @@ def detail(c: Canvas):
     c.bolts(a8, best - 0.27, rim & (np.abs(best - 0.27) < 0.045), r=0.028)
     c.seam(best - (wrin - 0.04), rim, w=0.02, k=0.7)
 
-    # ---- launcher module: recessed side panels, rivet rows, seams, emblem, stencils (rear part and front part)
-    lx0, fx0, fx1, lz0, lz1, ly0, ly1 = g["llm"]
+    # ---- launcher module (TURRETEL, it tilts whole): recessed side panels, rivet rows, seams, emblem, stencils
+    lx0, lx1, lz0, lz1, ly0, ly1 = g["llm"]
     lm = (ly0 + ly1) / 2
     yl = y - lm
     ayl = np.abs(yl)
     lhw = (ly1 - ly0) / 2
-    llm = body & np.isin(c.obj, [OBJ_TURRET, OBJ_TURRETEL]) & (z > lz0 - 0.01)
+    llm = body & (c.obj == OBJ_TURRETEL) & (z > lz0 - 0.01)
     lside = llm & c.side(0.8) & (ayl > lhw - 0.02)
-    jx = min(p[0] for p in g["joint"])
-    # three door panels on the rear part, one on the front part (as on the real module's sides)
-    for p0, p1 in ((lx0 + 0.10, lx0 + 0.75), (lx0 + 0.80, lx0 + 1.45), (lx0 + 1.50, jx - 0.10), (fx0 + 0.10, fx1 - 0.12)):
+    ll = lx1 - lx0
+    panels = [(lx0 + 0.10 + i * ll / 4, lx0 + (i + 1) * ll / 4 - 0.05) for i in range(4)]
+    for p0, p1 in panels:
         c.rect(x, z, (p0 + p1) / 2, (lz0 + lz1) / 2 - 0.02, (p1 - p0) / 2, (lz1 - lz0) / 2 - 0.16, lside, w=0.018)
     c.bolts(_periodic(x, 0.18, 0.0), z - (lz1 - 0.05), lside & (np.abs(z - (lz1 - 0.05)) < 0.03), r=0.020)
     c.bolts(_periodic(x, 0.18, 0.0), z - (lz0 + 0.06), lside & (np.abs(z - (lz0 + 0.06)) < 0.03), r=0.020)
     u = np.where(yl > 0, -x, x)       # reads left to right on both sides
-    side_r = lside & (c.obj == OBJ_TURRET)
-    style.emblem(c, u - np.where(yl > 0, -(lx0 + 1.12), lx0 + 1.12), z - (lz0 + lz1) / 2, 0.26, side_r)
-    style.text(c, u, z, "GMLRS", np.where(yl > 0, -(jx - 0.12), lx0 + 1.60), lz1 - 0.30, 0.10, side_r, style.WHITE)
+    em = (panels[1][0] + panels[1][1]) / 2
+    style.emblem(c, u - np.where(yl > 0, -em, em), z - (lz0 + lz1) / 2, 0.26, lside)
+    style.text(c, u, z, "GMLRS", np.where(yl > 0, -(panels[2][1] - 0.10), panels[2][0] + 0.10), lz1 - 0.30, 0.10,
+               lside, style.WHITE)
     ltop = llm & c.top(0.9) & (z > lz1 - 0.01)
-    c.seam(_nearest(x, [lx0 + 0.78, lx0 + 1.48]), ltop & (c.obj == OBJ_TURRET), w=0.016)
+    c.seam(_nearest(x, [p[1] + 0.025 for p in panels[:3]]), ltop, w=0.016)
     c.bolts(_periodic(x, 0.25, 0.0), ayl - (lhw - 0.06), ltop & (np.abs(ayl - lhw + 0.06) < 0.04), r=0.022)
-    style.no_step(c, x - lx0, yl, 0.15, -0.95, 0.08, ltop & (c.obj == OBJ_TURRET) & (x < lx0 + 0.60))
-    # rear face: unit code, emblem on the left housing's door, the aft caps' rings
+    style.no_step(c, x - lx0, yl, 0.15, -0.95, 0.08, ltop & (x < lx0 + 0.60))
+    # back face: unit code, chevron on the left housing's door, the frame round the pod and the aft caps' rings
     lrear = llm & c.rear(0.7) & (x < lx0 + 0.02)
     px0, px1, pz0, pz1, py0, py1 = g["pod"]
     c.rect(yl, z, (py0 + py1) / 2 - lm, (pz0 + pz1) / 2, (py1 - py0) / 2 + 0.05, (pz1 - pz0) / 2 + 0.05,
-           c.cov & (c.obj == OBJ_TURRET) & c.rear(0.7), w=0.020)
+           c.cov & (c.obj == OBJ_TURRETEL) & c.rear(0.7) & (x < lx0 + 0.02), w=0.020)
     style.text(c, -yl, z, "B-2", -(ly1 - lm) + 0.12, lz1 - 0.28, 0.12, lrear & (yl > (py1 - lm) + 0.05), style.WHITE)
     style.chevron(c, -yl - (-(ly1 - lm) + 0.36), z - (lz0 + 0.30), 0.18, lrear & (yl > (py1 - lm) + 0.05))
-    cr = c.cov & (c.obj == OBJ_TURRET) & c.rear(0.7) & (x < lx0 - 0.03)
+    cr = c.cov & (c.obj == OBJ_TURRETEL) & c.rear(0.7) & (x < lx0 - 0.03)
     rr = np.min([np.hypot(y - cy, z - cz) for cy, cz in g["cells"]], axis=0)
     c.seam(rr - (g["cap_r"] - 0.03), cr, w=0.014, k=0.7)
     style.text(c, -y, z, "FRONT", -(g["cells"][2][0]) - 0.10, g["cells"][2][1] - 0.03, 0.05, cr & (rr < g["cap_r"]))
-    # the joint's faces (the open space the front part swings through): dark
-    joint = c.cov & (c.obj == OBJ_TURRET) & c.front(0.3) & (x > lx0 + 0.5) & (z > lz0 + 0.01)
-    c.fill(joint, "dark", 0.55)
-    # front part: hazard stripes on the face beam, the right machinery's plate
-    lfront = c.cov & (c.obj == OBJ_TURRETEL) & c.front(0.7) & (x > fx1 - 0.13)
+    # front: hazard stripes on the beam over the face, the right machinery's plate
+    lfront = c.cov & (c.obj == OBJ_TURRETEL) & c.front(0.7) & (x > lx1 - 0.13)
     style.hazard(c, yl, z - (lz1 - 0.035), lhw, 0.035, lfront & (z > lz1 - 0.08), width=0.08)
     c.rect(yl, z, (ly0 - lm + py0 - lm) / 2, 2.30, 0.12, 0.33, c.cov & (c.obj == OBJ_TURRETEL) & c.front(0.7)
-           & (c.paint == METAL), w=0.016)
+           & (c.paint == METAL) & (x > lx1), w=0.016)
+    # the pod's top between the housings: stencils and the arrow pointing to the face
+    ptop = llm & c.top(0.9) & (np.abs(z - pz1) < 0.012) & (y > py0) & (y < py1)
+    style.text(c, x, -yl, "6 RKT", px0 + 0.20, -(py1 - lm) + 0.05, 0.07, ptop & (x < px0 + 0.70), style.WHITE)
+    style.arrow(c, yl - ((py0 + py1) / 2 - lm), x - (px1 - 0.30), 0.14, ptop & (x > px1 - 0.45))
+    # the cradle under it (TURRET): bolts along its beams
+    cradle = body & (c.obj == OBJ_TURRET) & c.side(0.8)
+    c.bolts(_periodic(x, 0.20, 0.0), z - (lz0 - 0.08), cradle & (np.abs(z - (lz0 - 0.08)) < 0.03), r=0.018)
 
     # ---- crane: bolts along the booms, hazard stripes on the U-frame
     crane = body & (c.obj == OBJ_CRANE)
@@ -193,14 +198,10 @@ def detail(c: Canvas):
     uff = crane & (x > ux0 - 0.01) & (z > 2.90)
     style.hazard(c, yl + (z - uz1), z - (uz1 - 0.06), 3.0, 0.06, uff & ~c.side(0.8), width=0.10)
 
-    # ---- pod: the face's cap rings, the open tubes' dark mouths, its top stencils
-    pod = c.cov & (c.obj == OBJ_POD)
-    pface = pod & c.front(0.8)
+    # ---- caps (MISSILE): a ring pressed into each cap
+    pface = c.cov & (c.obj == OBJ_POD) & c.front(0.8)
     rr = np.min([np.hypot(y - cy, z - cz) for cy, cz in g["cells"]], axis=0)
     c.seam(rr - (g["cap_r"] - 0.035), pface & (c.paint == BODY), w=0.014, k=0.7)
-    ptop = pod & c.top(0.9) & (z > pz1 - 0.01)
-    style.text(c, x, -yl, "6 RKT", px0 + 0.20, -(py1 - lm) + 0.05, 0.07, ptop & (x < px0 + 0.70), style.WHITE)
-    style.arrow(c, yl - ((py0 + py1) / 2 - lm), x - (px1 - 0.30), 0.14, ptop & (x > px1 - 0.45))
 
 
 # ------------------------------------------------------------------------------------------- compose

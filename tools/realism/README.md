@@ -612,21 +612,25 @@ change too (`realunits-report.txt` lists them).
   indicators, tow shackles); the air-intake box on the cab's right rear corner, the exhaust on the left; stowage
   boxes, fuel tank and the battery box between the cab and the tandem. The truck is three meshes on `CHASSIS`
   (`CHASSIS`, `CAB`, `WHEELS`), each under 3960 shadow-volume indices.
-* The launcher-loader module is one 4.2 m olive box against the tan truck, **split** (owner decision): EA's bones put
-  the muzzle only 1.57 m ahead of the `TURRETEL` hinge (the real one is ~4 m), and a whole module tilting on that
-  hinge would swing 2.3 m into the ground at `FirePitch` 70. So `TURRETEL` = the module's front 1.57 m (floor, the
-  wide left housing, the right-hand machinery, the beam over the face, trunnions), `MISSILE` = the pod in it (six
-  tubes 3 x 2 with caps, two blown off; the upper tube of the vehicle's right column is centred exactly on
-  `WEAPONA01`, its mouth in the face: the rockets leave from the tube), `CRANE` (on `TURRETEL`) = the reload booms
-  with the U-frame arching over the face; `TURRET` = turntable, base frame, hinge brackets and the module's rear
-  2.3 m with the pod's aft caps, which turns with the launcher and never tilts. Stowed (nearly always, and the cameo)
-  it reads as the real one-piece box; firing, the front part rises out of it about the hinge: its rear top edge
-  swings up to 0.95 m back into the rear part, hidden inside it (`himars.py` checks 0..70 degrees: nothing pokes out,
-  nothing reaches the deck; `--check` runs only that). Team colour: cab roof panel and side bands, bumper strip
-  (`HOUSECOLOR01`), a band round the rear part and a top strip (`HOUSECOLOR02`), the pod's top band and the cap rims
-  (`HOUSECOLOR03`, hidden with the pod after the salvo). Damaged: scorched, left mirror, a mud flap and the roof
-  lights gone, the right windscreen cracked. Hulk: the burnt truck without boxes, intake and exhaust; the launcher
-  flies off as `_D3` (turntable and rear part) and `_D4` (front part with the pod), the crane as `_D2`.
+* The launcher-loader module is one 4.1 m olive box against the tan truck that **tilts up whole** on its rear hinge,
+  as on the real M142 (owner). EA's bones put the `TURRETEL` pivot only 1.57 m behind the muzzle bone, and anything
+  more than ~0.35 m behind that pivot would dive into the deck at `FirePitch` 70; so the module hangs ahead of the
+  pivot and the **truck is placed 2.51 m (11.5 units) forward of EA's layout**: the pivot is at the module's rear end,
+  where the real hinge is, and the object's position is between the tandem axles (the point a 6x6 turns about). The
+  truck runs x = -8.2 to 26.6 units (EA's tank -12.3 to 13.9), so its cab reaches past the INI's 15-unit footprint.
+  `TURRETEL` = the module (floor, the wide left housing, the right-hand machinery, the pod between them with six tube
+  mouths in its face, the back face with the aft caps, trunnions), `CRANE` (on `TURRETEL`) = the reload booms with
+  the U-frame ahead of the face, `MISSILE` = the six caps over the tube mouths (hidden after the salvo until the
+  reload: the empty mouths show), `TURRET` = turntable, the cradle the module rests on and the hinge brackets.
+  `WEAPONA01` is on the axis of the upper tube of the vehicle's right column, 2.4 m behind its mouth: the rocket
+  (EA's `avtomahawk_m`, 5.4 m long, spawned centred on the bone) comes out of the pod's face. `himars.py --check`
+  checks every pitch from 0 to 70 degrees: clear of the deck, the ground and the cradle, and the launcher can turn
+  full circle in every pitch without touching the cab, intake, exhaust or the equipment box. Team colour: cab roof
+  panel and side bands, bumper strip (`HOUSECOLOR01`), two bands round the module and a strip on its left housing
+  (a mesh named `HOUSECOLOR02` on the `TURRETEL` bone, so it tilts with it; EA's `HOUSECOLOR02` bone stays empty), the
+  caps' rims (`HOUSECOLOR03`, hidden with the caps). Damaged: scorched, left mirror, a mud flap and the roof lights
+  gone, the right windscreen cracked. Hulk: the burnt truck without boxes, intake and exhaust; the module flies off as
+  `_D4`, the turntable and cradle as `_D3`, the crane as `_D2`.
 
 ### What the Avenger is made of (M-SHORAD Stryker)
 
