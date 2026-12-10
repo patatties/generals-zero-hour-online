@@ -47,7 +47,7 @@ measured extent in game units (visible meshes, guns and blades included); EA L =
 | `inferno` | PLZ-05 | 7.3 (hull; 11.4 with gun) x 3.4 x 3.15 | 7.3 | 4.51 | 4.5 | 0 % | 51.4 x 17.7 | 49.1 | real-length L/52 gun on EA's muzzle bone |
 | `leopard2` | Leopard 2A6 (released) | 7.7 (hull; 11.0 with gun) x 3.75 x 3.0 | 7.7 | 4.44 | 4.15 | -7 % | 45.9 x 15.7 | 44.4 | muzzle on EA's bone |
 | `supplytruck` | Shaanxi SX2190-style 6x6 | 7.8 x 2.5 x 2.95 (cab roof) | 7.8 | 4.42 | 4.4 | -1 % | 35.1 x 14.7 | 34.5 | EA's tyre bones fit (wheelbase 3.71 + 1.38 m); tyres 0.27 m inboard of the bones; 11.6 wide over the body |
-| `abrams` | M1A2 SEPv3 Abrams (released) | 7.93 (hull; 9.77 with gun) x 3.66 x 2.44 | 7.9 | 4.41 | 4.8 | +9 % | 52.3 x 20.9 | 48.4 | |
+| `abrams` | M1A2 Abrams, desert (released; version 4) | 7.93 (hull; 9.77 with gun) x 3.66 x 2.64 (turret roof) | 7.9 | 4.41 | 4.8 | +9 % | 52.3 x 20.9 | 48.4 | |
 | `troopcrawler` | ZBL-08 8x8 | 8.0 x 3.04 x 2.18 (roof) | 8.0 | 4.39 | 4.6 | +5 % | 38.9 x 15.1 | 44.4 | S from the WHEEL bones (1.36 m tyres, wheelbase 5.61 m, real ~5.3); Assault 39.7 x 17.4 (EA's 47.1) |
 | `listeningoutpost` | ZBL-08 radar reconnaissance | 8.2 x 3.04 x 2.75 (module roof; ~5.7 radar up) | 8.0 | 4.39 | 4.39 | 0 % | 38.8 x 14.4 | 38.4 | axles 1 and 4 on the TIRE bones, wheelbase stretched 9 % (5.34 m); deployed mast module 25.3 wide over the outriggers |
 | `dozer` | armoured D9-class dozer | 8.1 x 4.26 (blade) x 3.96 | 8.1 | 4.37 | 4.0 | -8 % | 32.4 x 17.0 | 40.9 | blade 17.0 units (EA 17.3) |

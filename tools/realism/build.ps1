@@ -21,6 +21,10 @@ param(
     [string]$SteamDir = '',
     [switch]$Render,
     [switch]$CameosOnly,    # keep the models in -Out (out\Art\W3D, out\Art\Textures) and redo only names, cameos and packs
+    [string]$Cameos = '',   # only these cameo textures (comma list, e.g. RM_Cameo_Abrams); the others are not redone
+    [switch]$CameoKeys,     # with -CameosOnly: like -CameoFit without the search: only *_keys.png (the original model where the keys put it)
+    [switch]$CameoFit,      # with -CameosOnly: only fit the original models to EA's portraits (cameo.py --fit only; prints the keys found,
+                            # writes realunits\cameo-preview\*_keys.png / *_fit.png) and stop: to derive or check a unit's Cameo keys
     [switch]$IfChanged,     # release-full.ps1: only build when the scripts changed since the last build in -Out
     [switch]$SourceHash     # print the hash of the scripts the build depends on and stop (pack.ps1)
 )
@@ -56,13 +60,13 @@ foreach ($t in $blender, $python) { if (-not (Test-Path $t)) { throw "$t not fou
 # Kind = 'air': aircraft (the renders put the ground just under the model so the belly shows). KeepImages = $true: rename only
 # (the unit's pictures are shared with another unit and stay EA's).
 $allUnits = [ordered]@{
-    abrams = @{     # M1A2 SEPv3 with Trophy, on the Paladin
+    abrams = @{     # M1A2 in desert sand (version 4, the owner's reference photo), on the Paladin
         Script  = 'models\abrams.py'
         Extract = @('art\w3d\avpaladin')
         Models  = @('avpaladin', 'avpaladin_d', 'avpaladin_d1', 'avpaladin_d2', 'avpaladin_d3')
         Renders = [ordered]@{ abrams = @('avpaladin'); abrams_damaged = @('avpaladin_d', 'avpaladin_d1') }
         RealName = 'M1A2 Abrams'
-        Cameo   = @{ Name = 'Abrams'; Kind = 'ground'; Yaw = -42 }
+        Cameo   = @{ Name = 'Abrams'; Kind = 'ground'; Yaw = -43; Pitch = 4; X = 0.06; Y = -0.14; Fill = 0.81; Erase = '-0.08,-0.03,0.49,0.18;-0.34,0.0,-0.16,0.22' }
     }
     leopard2 = @{   # Leopard 2A6, on the Crusader
         Script  = 'models\leopard2.py'
@@ -70,7 +74,7 @@ $allUnits = [ordered]@{
         Models  = @('avleopard', 'avleopard_d', 'avleopard_d1', 'avleopard_d2', 'avleopard_d3')
         Renders = [ordered]@{ leopard2 = @('avleopard'); leopard2_damaged = @('avleopard_d', 'avleopard_d1') }
         RealName = 'Leopard 2A6'
-        Cameo   = @{ Name = 'Leopard2'; Kind = 'ground'; Yaw = 42 }   # gun to the left, as EA's Crusader
+        Cameo   = @{ Name = 'Leopard2'; Kind = 'ground'; Yaw = 25; Pitch = 10; X = 0.0; Y = 0.0; Fill = 0.95; Erase = '-0.5,0.1,0.5,0.46' }
     }
     f16 = @{
         Script  = 'models\f16.py'
@@ -79,13 +83,13 @@ $allUnits = [ordered]@{
         Models  = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw', 'avaurorasw_d')
         Renders = [ordered]@{ f16 = @('avaurora', 'avaurora_d', 'avaurora_d1', 'avaurorasw') }
         RealName = 'F-16C Fighting Falcon'
-        Cameo   = @{ Name = 'F16'; Kind = 'air'; Pitch = 9; Bank = 40 }     # AVAuroraSW (Superweapon general) gets RM_Cameo_F16SW
+        Cameo   = @{ Name = 'F16'; Kind = 'air'; Yaw = 39; Pitch = 18; Bank = 26; Climb = -10; X = 0.06; Y = -0.01; Fill = 0.62; Erase = '-0.45,-0.45,0.05,0.12'; Views = @{ avaurorasw = @{ Yaw = 102; Pitch = 21; Bank = 20; Climb = 6; X = 0.02; Y = 0.14; Fill = 0.49; Erase = '-0.3,-0.2,0.35,0.3' } } }
     }
     hmmwv = @{   # HMMWV M1151 (with the TOW upgrade parts), on the Humvee
         Script  = 'models\hmmwv.py'
         RealName = 'HMMWV M1151'
         Templates = @('CINE_Humvee')   # the cinematic Humvee (CVHUMVEE model) shares the name label
-        Cameo   = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = 30; Hide = 'TURRETUP01,HOUSECOLOR03' }   # front to the left, as EA's Humvee; no TOW turret (an upgrade)
+        Cameo   = @{ Name = 'Hmmwv'; Kind = 'ground'; Yaw = 24; Pitch = -2; X = -0.01; Y = -0.13; Fill = 0.83; Hide = 'TURRETUP01,HOUSECOLOR03'; Erase = '-0.4,-0.25,-0.15,0.25;0.38,-0.5,0.5,-0.05' }
         Extract = @('art\w3d\avhummer')
         Models  = @('avhummer', 'avhummer_d', 'avhummer_d1', 'avhummer_d2', 'avhummer_d3')
         Renders = [ordered]@{ hmmwv = @('avhummer'); hmmwv_damaged = @('avhummer_d', 'avhummer_d1') }
@@ -93,7 +97,7 @@ $allUnits = [ordered]@{
     m997 = @{    # M997 HMMWV ambulance, on the Ambulance
         Script  = 'models\m997.py'
         RealName = 'M997 Ambulance'
-        Cameo   = @{ Name = 'M997'; Kind = 'ground'; Yaw = 42 }      # front to the left, as EA's Ambulance
+        Cameo   = @{ Name = 'M997'; Kind = 'ground'; Yaw = 33; Pitch = 47; X = 0.04; Y = 0.0; Fill = 0.91; Erase = '0.15,-0.3,0.5,-0.1;0.32,-0.3,0.5,0.4' }
         Extract = @('art\w3d\avambulance')
         Models  = @('avambulance', 'avambulance_d', 'avambulance_d1', 'avambulance_d2', 'avambulance_d3')
         Renders = [ordered]@{ m997 = @('avambulance'); m997_damaged = @('avambulance_d', 'avambulance_d1') }
@@ -101,7 +105,7 @@ $allUnits = [ordered]@{
     himars = @{  # M142 HIMARS, on the Tomahawk launcher
         Script  = 'models\himars.py'
         RealName = 'M142 HIMARS'
-        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -42 }
+        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -36; Pitch = -6; X = 0.07; Y = -0.04; Fill = 0.8; Erase = '-0.45,0.06,-0.1,0.3;-0.1,0.14,0.2,0.38;0.2,0.22,0.5,0.47' }
         Extract = @('art\w3d\avtomahawk')
         Models  = @('avtomahawk', 'avtomahawk_d', 'avtomahawk_d1', 'avtomahawk_d2', 'avtomahawk_d3', 'avtomahawk_d4')
         Renders = [ordered]@{ himars = @('avtomahawk'); himars_damaged = @('avtomahawk_d', 'avtomahawk_d1') }
@@ -109,7 +113,7 @@ $allUnits = [ordered]@{
     mshorad = @{ # M-SHORAD Stryker, on the Avenger
         Script  = 'models\mshorad.py'
         RealName = 'M-SHORAD Stryker'
-        Cameo   = @{ Name = 'Mshorad'; Kind = 'ground'; Yaw = 42 }   # front to the left, as EA's Avenger
+        Cameo   = @{ Name = 'Mshorad'; Kind = 'ground'; Yaw = 49; Pitch = 28; X = -0.04; Y = -0.14; Fill = 0.71; Erase = '-0.5,0.1,0.2,0.5;0.25,-0.45,0.5,0.05;0.2,0.05,0.5,0.45' }
         Extract = @('art\w3d\avavnger')
         Models  = @('avavnger', 'avavnger_d', 'avavnger_d1', 'avavnger_g', 'avavnger_gd')
         Renders = [ordered]@{ mshorad = @('avavnger', 'avavnger_g'); mshorad_damaged = @('avavnger_d', 'avavnger_d1') }
@@ -117,7 +121,7 @@ $allUnits = [ordered]@{
     leonidas = @{ # Stryker with the Leonidas HPM, on the Microwave tank
         Script  = 'models\leonidas.py'
         RealName = 'Stryker Leonidas HPM'
-        Cameo   = @{ Name = 'Leonidas'; Kind = 'ground'; Yaw = 42 }  # front to the left, as EA's Microwave tank
+        Cameo   = @{ Name = 'Leonidas'; Kind = 'ground'; Yaw = 52; Pitch = 44; X = 0.09; Y = -0.1; Fill = 0.7; Erase = '0.15,0.12,0.5,0.5' }
         Extract = @('art\w3d\avthundrblt')
         Models  = @('avthundrblt', 'avthundrblt_d', 'avthundrblt_d1', 'avthundrblt_d2', 'avthundrblt_d3', 'avthundrblt_d4')
         Renders = [ordered]@{ leonidas = @('avthundrblt'); leonidas_damaged = @('avthundrblt_d', 'avthundrblt_d1') }
@@ -125,7 +129,7 @@ $allUnits = [ordered]@{
     ugv = @{     # small tracked UGV, on the Sentry drone
         Script  = 'models\ugv.py'
         RealName = 'Robotic Combat Vehicle'
-        Cameo   = @{ Name = 'Ugv'; Kind = 'ground'; Yaw = -42 }
+        Cameo   = @{ Name = 'Ugv'; Kind = 'ground'; Yaw = -55; Pitch = 7; X = 0.12; Y = -0.01; Fill = 0.96; Erase = '-0.1,0.15,0.3,0.5' }
         Extract = @('art\w3d\avsentry')
         Models  = @('avsentry', 'avsentry_d', 'avsentry_d1', 'avsentry_d2', 'avsentry_d3', 'avsentry_d4')
         Renders = [ordered]@{ ugv = @('avsentry'); ugv_damaged = @('avsentry_d', 'avsentry_d1') }
@@ -144,7 +148,7 @@ $allUnits = [ordered]@{
         Images  = @('SACRaptor')   # the carrier's launch button (Command_AircraftCarrierFire) shows the Raptor too
         Templates = @('AmericaJetAircraftCarrierRaptor')   # the carrier's Raptor (model PSCarRapt) shares name and images
         Labels  = @{ 'OBJECT:Raptor' = 'F-22A Raptor' }      # also the DisplayName of AvalancheSound (an invisible sound object)
-        Cameo   = @{ Name = 'F22'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Cameo   = @{ Name = 'F22'; Kind = 'air'; Yaw = 0; Pitch = 4; Bank = 0; Climb = 0; X = 0.0; Y = -0.06; Fill = 1.0; Views = @{ avraptorag = @{ Yaw = 80; Pitch = 20; Bank = -30; Climb = -5; X = -0.04; Y = 0.02; Fill = 0.82 } } }
         Extract = @('art\w3d\avraptor')
         Models  = @('avraptor', 'avraptor_d', 'avraptor_d1', 'avraptor_d1b', 'avraptor_d2', 'avraptor_d3', 'avraptor_d4', 'avraptorag', 'avraptorag_d')
         Renders = [ordered]@{ f22 = @('avraptor', 'avraptorag'); f22_damaged = @('avraptor_d', 'avraptor_d1b', 'avraptor_d1') }
@@ -153,7 +157,7 @@ $allUnits = [ordered]@{
         Script  = 'models\f35.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'F-35A Lightning II'
-        Cameo   = @{ Name = 'F35'; Kind = 'air'; Pitch = 20; Bank = 35; Fill = 0.78 }
+        Cameo   = @{ Name = 'F35'; Kind = 'air'; Yaw = -40; Pitch = 45; Bank = 0; Climb = -10; X = -0.03; Y = -0.04; Fill = 0.85 }
         Extract = @('art\w3d\avstealth')
         Models  = @('avstealth', 'avstealth_d', 'avstealth_d1')
         Renders = [ordered]@{ f35 = @('avstealth'); f35_damaged = @('avstealth_d', 'avstealth_d1') }
@@ -165,7 +169,7 @@ $allUnits = [ordered]@{
         # OBJECT:Comanche is also the name of the rotor debris objects (ComancheBlades, HelixBlades: never shown);
         # OBJECT:ComancheHull is shared with the Chinook's and Helix's hulls: keep it
         Labels  = @{ 'OBJECT:Comanche' = 'AH-64E Apache'; 'OBJECT:ComancheHull' = $null }
-        Cameo   = @{ Name = 'Apache'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Cameo   = @{ Name = 'Apache'; Kind = 'air'; Yaw = 90; Pitch = 10; Bank = 0; Climb = -3; X = 0.08; Y = 0.2; Fill = 0.72; Copies = @(@{ Yaw = 80; Pitch = 5; X = -0.06; Y = -0.3; Fill = 0.36 }) }
         Extract = @('art\w3d\avcomanche')
         Models  = @('avcomanche', 'avcomanche_d', 'avcomanche_d1', 'avcomanche_d2', 'avcomanche_d5', 'avcomancheag', 'avcomancheag_d')
         Renders = [ordered]@{ apache = @('avcomanche', 'avcomancheag'); apache_damaged = @('avcomanche_d', 'avcomanche_d1') }
@@ -174,7 +178,7 @@ $allUnits = [ordered]@{
         Script  = 'models\ch47.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
         RealName = 'CH-47F Chinook'
-        Cameo   = @{ Name = 'CH47'; Kind = 'air'; Yaw = -35; Pitch = 14; Bank = 8; Climb = -4; Fill = 1.1 }
+        Cameo   = @{ Name = 'CH47'; Kind = 'air'; Yaw = 15; Pitch = 5; Bank = 0; Climb = 0; X = -0.12; Y = 0.17; Fill = 0.56; Copies = @(@{ X = 0.31; Y = 0.19; Fill = 0.24 }); Views = @{ avchinookag = @{ Yaw = 46; Pitch = 22; Bank = 2; Climb = 2; X = -0.09; Y = 0.05; Fill = 1.05; Copies = @() } } }
         Labels  = @{ 'OBJECT:ComancheHull' = $null }   # the hulk's name is shared with the Comanche and Helix hulks
         Extract = @('art\w3d\avchinook')
         Models  = @('avchinook', 'avchinook_d', 'avchinook_d1', 'avchinookag', 'avchinookag_d')
@@ -187,7 +191,7 @@ $allUnits = [ordered]@{
         Images  = @('SAWarthog')   # the A-10 strike level 3 science buttons (normal and AirF_) show it too
         # the A-10 objects are IGNORED_IN_GUI (never selectable), so they are listed here: their pictures are the strike's
         Templates = @('AmericaJetA10Thunderbolt', 'AirF_AmericaJetA10Thunderbolt', 'Lazr_AmericaJetA10Thunderbolt', 'SupW_AmericaJetA10Thunderbolt')
-        Cameo   = @{ Name = 'A10'; Kind = 'air'; Pitch = 9; Bank = 40 }
+        Cameo   = @{ Name = 'A10'; Kind = 'air'; Yaw = 55; Pitch = 30; Bank = 15; Climb = 0; X = 0.05; Y = -0.07; Fill = 0.75; Copies = @(@{ Yaw = 75; Pitch = 20; Bank = 10; X = -0.27; Y = 0.35; Fill = 0.2 }, @{ Yaw = 75; Pitch = 20; Bank = 10; X = 0.15; Y = 0.35; Fill = 0.22 }) }
         Extract = @('art\w3d\avwarthog')
         Models  = @('avwarthog', 'avwarthog_d', 'avwarthog_d1', 'avwarthog_d2', 'avwarthog_d3')
         Renders = [ordered]@{ a10 = @('avwarthog'); a10_damaged = @('avwarthog_d', 'avwarthog_d1') }
@@ -243,7 +247,7 @@ $allUnits = [ordered]@{
         RealName = 'Type 99A'
         Images  = @('SNOverlord')   # the Tank general's Overlord Training button shows it too
         Labels  = @{ 'OBJECT:Overlord' = 'Type 99A' }   # EA's Dragon hulk (ChinaTankDragonDeadHull) carries the Overlord's name too
-        Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -42 }  # guns to the right, as EA's Overlord (no add-on)
+        Cameo   = @{ Name = 'Type99A'; Kind = 'ground'; Yaw = -35; Pitch = 10; X = -0.05; Y = -0.18; Fill = 0.88; Erase = '-0.1,0.0,0.5,0.38' }
         Extract = @('art\w3d\nvovrlrd')
         # nvovrlrd_d1 (hulk) and _d2-_d4 (debris) are also what the Emperor leaves (OCL_ChinaTankOverlordDebris); _d5 is unused
         Models  = @('nvovrlrd', 'nvovrlrd_d', 'nvovrlrd_d1', 'nvovrlrd_d2', 'nvovrlrd_d3', 'nvovrlrd_d4',
@@ -255,7 +259,7 @@ $allUnits = [ordered]@{
         Script  = 'models\emperor.py'
         RealName = 'Type 99A Command'
         # guns to the left, low and nearly side-on as EA's Emperor; the tank big, the long guns and the mast's top cropped
-        Cameo   = @{ Name = 'Type99ACmd'; Kind = 'ground'; Yaw = 55; Pitch = 10; Fill = 0.9; X = 0.1; Y = -0.06 }
+        Cameo   = @{ Name = 'Type99ACmd'; Kind = 'ground'; Yaw = 56; Pitch = 0; X = 0.0; Y = 0.02; Fill = 0.82; Erase = '0.15,0.0,0.5,0.5' }
         Extract = @('art\w3d\nvovrlrdt')
         Models  = @('nvovrlrdt', 'nvovrlrdt_d', 'nvovrlrdt_d1')
         Renders = [ordered]@{ emperor = @('nvovrlrdt'); emperor_damaged = @('nvovrlrdt_d', 'nvovrlrdt_d1') }
@@ -264,7 +268,7 @@ $allUnits = [ordered]@{
         Script  = 'models\gattlingtank.py'
         RealName = 'PGZ-09 SPAAG'
         Images  = @('SNGatlingTank')   # the Tank general's Gattling Tank Training button shows it too
-        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -42 }    # front to the right, as EA's Gattling tank
+        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -23; Pitch = 16; X = -0.07; Y = -0.12; Fill = 0.82; Erase = '0.15,0.2,0.5,0.5' }
         Extract = @('art\w3d\nvgatttank')
         Models  = @('nvgatttank', 'nvgatttank_d', 'nvgatttank_d1', 'nvgatttank_d2', 'nvgatttank_d3')
         Renders = [ordered]@{ gattlingtank = @('nvgatttank'); gattlingtank_damaged = @('nvgatttank_d', 'nvgatttank_d1') }
@@ -273,7 +277,7 @@ $allUnits = [ordered]@{
         Script  = 'models\dragon.py'
         RealName = 'ZBD-04A Flamethrower'
         Labels  = @{ 'OBJECT:Overlord' = $null }        # the Dragon hulk's copy-pasted label belongs to the Overlord entry
-        Cameo   = @{ Name = 'Zbd04Flame'; Kind = 'ground'; Yaw = -42 }   # front to the right, as EA's Dragon
+        Cameo   = @{ Name = 'Zbd04Flame'; Kind = 'ground'; Yaw = -39; Pitch = 29; X = -0.28; Y = -0.15; Fill = 0.72; Erase = '-0.5,0.0,-0.05,0.3' }
         Extract = @('art\w3d\nvdragon')
         Models  = @('nvdragon', 'nvdragon_d', 'nvdragon_d1', 'nvdragon_d2', 'nvdragon_d3')
         Renders = [ordered]@{ dragon = @('nvdragon'); dragon_damaged = @('nvdragon_d', 'nvdragon_d1') }
@@ -281,7 +285,7 @@ $allUnits = [ordered]@{
     inferno = @{        # PLZ-05 155 mm SPH, on the Inferno cannon
         Script  = 'models\inferno.py'
         RealName = 'PLZ-05'
-        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 60; Pitch = 14; Fit = 'width'; Fill = 1.3; X = 0.14 }   # gun to the left, side-on, the long gun across the frame's edge, as EA's Inferno cannon
+        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 122; Pitch = 2; X = 0.26; Y = -0.19; Fill = 0.51; Copies = @(@{ Yaw = 68; Pitch = 10; X = -0.25; Y = -0.19; Fill = 0.28 }); Erase = '-0.13,0.0,0.27,0.26;-0.45,-0.1,-0.15,0.0' }
         Extract = @('art\w3d\nvinferno')
         Models  = @('nvinferno', 'nvinferno_d', 'nvinferno_d1', 'nvinferno_d2', 'nvinferno_d3')
         Renders = [ordered]@{ inferno = @('nvinferno'); inferno_damaged = @('nvinferno_d', 'nvinferno_d1') }
@@ -290,7 +294,7 @@ $allUnits = [ordered]@{
         Script  = 'models\nukecannon.py'
         RealName = '2S7 Pion'
         Images  = @('SNNukeCannon')   # the Nuke Cannon science button shows it too
-        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = 34; Pitch = 20; Fit = 'width'; Fill = 0.88; X = 0.08; Y = -0.03; Hide = 'TURRET01' }  # travel look (the INI default hides TURRET01; cameo.py, like the game, also hides the meshes on its child bones)
+        Cameo   = @{ Name = 'Pion'; Kind = 'ground'; Yaw = -60; Pitch = 10; X = 0.3; Y = -0.15; Fill = 0.75; Turn = 180; Erase = '0.15,0.0,0.5,0.45' }
         Extract = @('art\w3d\nvnukecn')
         # the NG files (Nuke general) are unused; nvnukecn_b is the Strategy Center's artillery shell (stays EA's)
         Models  = @('nvnukecn', 'nvnukecn_d', 'nvnukecn_d1', 'nvnukecn_d2', 'nvnukecn_d3', 'nvnukecn_d4')
@@ -300,7 +304,7 @@ $allUnits = [ordered]@{
         Script  = 'models\troopcrawler.py'
         RealName = 'ZBL-08'
         Labels  = @{ 'OBJECT:AssaultTroopTransport' = 'ZBL-08 Assault'; 'CONTROLBAR:Infa_ConstructChinaVehicleTroopCrawler' = 'ZBL-08 Assault' }   # the Infantry general's Assault troop crawler
-        Cameo   = @{ Name = 'Zbl08'; Kind = 'ground'; Yaw = 42; Pitch = 28; Fit = 'width'; Fill = 0.95; Models = @{ nvtclri = 'Zbl08Assault' } }   # front to the left, seen from high, the whole hull, as EA's
+        Cameo   = @{ Name = 'Zbl08'; Kind = 'ground'; Yaw = 32; Pitch = 25; X = 0.03; Y = -0.01; Fill = 0.9; Models = @{ nvtclri = 'Zbl08Assault' }; Views = @{ nvtclri = @{ Yaw = 27; Pitch = 12; X = -0.02; Y = -0.05; Fill = 0.82 } } }
         Extract = @('art\w3d\nvtcrawler', 'art\w3d\nvtclri')
         # _d2-_d5 (tyres) are also the Listening outpost's debris
         Models  = @('nvtcrawler', 'nvtcrawler_d', 'nvtcrawler_d1', 'nvtcrawler_d2', 'nvtcrawler_d3', 'nvtcrawler_d4', 'nvtcrawler_d5',
@@ -310,7 +314,7 @@ $allUnits = [ordered]@{
     listeningoutpost = @{   # ZBL-08 recon variant, on the Listening outpost (truck NVLOutpost + the mast module _A/_B/_C, own W3DModelDraw)
         Script  = 'models\listeningoutpost.py'
         RealName = 'ZBL-08 Recon'
-        Cameo   = @{ Name = 'Zbl08Recon'; Kind = 'ground'; Yaw = -42; Fill = 0.85; X = 0.04; Extra = @('nvloutpost_b') }  # front to the right, as EA's; with the raised radar mast (its own draw module)
+        Cameo   = @{ Name = 'Zbl08Recon'; Kind = 'ground'; Yaw = -24; Pitch = 6; X = 0.03; Y = -0.04; Fill = 0.9; Extra = @('nvloutpost_b') }
         Extract = @('art\w3d\nvloutpost')
         Models  = @('nvloutpost', 'nvloutpost_d', 'nvloutpost_d1', 'nvloutpost_a', 'nvloutpost_ad', 'nvloutpost_b', 'nvloutpost_bd',
                     'nvloutpost_c', 'nvloutpost_cd', 'nvloutpost_d2', 'nvloutpost_d3', 'nvloutpost_d4', 'nvloutpost_d5')
@@ -320,7 +324,7 @@ $allUnits = [ordered]@{
     ecm = @{            # ZBD-04 electronic warfare variant, on the ECM tank
         Script  = 'models\ecm.py'
         RealName = 'ZBD-04 EW'
-        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = -28; Pitch = 32; Fill = 0.95 }  # front towards the viewer, a bit to the right, seen from above, as EA's
+        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 15; Pitch = 55; X = 0.0; Y = -0.05; Fill = 0.8 }
         Extract = @('art\w3d\nvbanshee')
         Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
         Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2') }
@@ -331,7 +335,7 @@ $allUnits = [ordered]@{
         # the name stays 'Supply Truck' everywhere (OBJECT:SupplyTruck is shared with the GLA supply trucks, like the dozers'
         # label); its own cameo SNSupplyTruck is replaced
         Labels  = @{ 'OBJECT:SupplyTruck' = $null; 'CONTROLBAR:ConstructChinaVehicleSupplyTruck' = $null }
-        Cameo   = @{ Name = 'Sx2190'; Kind = 'ground'; Yaw = 42; Pitch = 26; Fit = 'width'; Fill = 0.84; X = 0.10 }   # cab to the left, seen from high, with cargo, as EA's
+        Cameo   = @{ Name = 'Sx2190'; Kind = 'ground'; Yaw = 46; Pitch = 38; X = 0.03; Y = 0.0; Fill = 0.81; Erase = '-0.2,0.2,0.5,0.45' }
         Extract = @('art\w3d\nvssupplytk')
         Models  = @('nvssupplytk', 'nvssupplytk_d', 'nvssupplytk_d1', 'nvssupplytk_d2', 'nvssupplytk_d3', 'nvssupplytk_d4', 'nvssupplytk_d5')
         Renders = [ordered]@{ supplytruck = @('nvssupplytk'); supplytruck_damaged = @('nvssupplytk_d', 'nvssupplytk_d1') }
@@ -351,7 +355,7 @@ $allUnits = [ordered]@{
         # OBJECT:MIG is also the DisplayName of ChinaJetMIGNapalmStriker (the same MiG, model NVMig) and of a few
         # CINE_U06 cinematic props whose names never show: rename it anyway
         Labels  = @{ 'OBJECT:MIG' = 'J-10C Vigorous Dragon' }
-        Cameo   = @{ Name = 'J10C'; Kind = 'air'; Pitch = 9; Bank = 40; Fill = 0.85; X = -0.07 }   # the long nose clear of the frame's right edge
+        Cameo   = @{ Name = 'J10C'; Kind = 'air'; Yaw = -90; Pitch = 8; Bank = 10; Climb = 25; X = 0.0; Y = -0.1; Fill = 0.66; Copies = @(@{ Yaw = -52; Pitch = 12; Bank = 12; Climb = 13; X = -0.24; Y = 0.24; Fill = 0.15 }, @{ Yaw = -58; Pitch = 8; Bank = 10; Climb = 11; X = 0.06; Y = 0.3; Fill = 0.12 }) }
         Extract = @('art\w3d\nvmig')     # NVMig* and NVMigN*
         # _d: REALLYDAMAGED / RUBBLE; _d1: hulk ChinaJetMIGHulk; _d2-_d4: debris (OCL_MIGDeathInitial / HitGround);
         # nvmign(_d): Nuke_ChinaJetMIG (same bones, its own paint). NVMig_D1B is commented out in the INI
@@ -365,7 +369,7 @@ $allUnits = [ordered]@{
         # OBJECT:Comanche is the name of the rotor debris (HelixBlades, model NVHelix_Prop; the Apache entry renames
         # it); OBJECT:ComancheHull is shared with the Comanche's and Chinook's hulks: keep both here
         Labels  = @{ 'OBJECT:Comanche' = $null; 'OBJECT:ComancheHull' = $null }
-        Cameo   = @{ Name = 'Mi17'; Kind = 'air'; Yaw = -98; Pitch = 18; Bank = 4; Climb = -12; Fill = 1.08; X = 0.10; Hide = 'BOMBWING' }   # EA's view: the right side, nose right; BOMBWING: napalm upgrade only
+        Cameo   = @{ Name = 'Mi17'; Kind = 'air'; Yaw = -75; Pitch = 25; Bank = 0; Climb = -12; X = 0.0; Y = 0.08; Fill = 0.85; Hide = 'BOMBWING' }   # match keys: EA's Helix picture; BOMBWING: napalm upgrade only
         Extract = @('art\w3d\nvhelix')   # also NVHelixNG(_D) and NVHelix_D1, which no INI uses
         # _d: REALLYDAMAGED / RUBBLE; _d2: the crashed hull HelixRubbleHull; _prop: the flying rotor (HelixBlades);
         # _g/_gd gattling, _s/_sd propaganda speaker, _b/_bd battle bunker: separate objects on CHASSISBONE
@@ -424,6 +428,15 @@ function Invoke-Blender([string[]]$a, [string]$log) {
 }
 
 $origW3d = Join-Path $orig 'Art\W3D'
+# EA's pictures and original models for the cameos (cameo.py puts the new unit into EA's picture): read from the
+# install at build time, never committed. The UI textures are EnglishZH.big's (SAUserInterface512_00n.tga, ...)
+& $python -I (Join-Path $here 'bigtool.py') extract (Join-Path $SteamDir 'EnglishZH.big') $orig 'UserInterface512'
+if ($LASTEXITCODE) { throw "extracting EA's UI textures failed" }
+foreach ($u in $(if ($CameosOnly) { $Units } else { @() })) {
+    foreach ($big in (Join-Path $SteamDir 'ZH_Generals\W3D.big'), (Join-Path $SteamDir 'W3DZH.big')) {
+        if (Test-Path $big) { & $python -I (Join-Path $here 'bigtool.py') extract $big $orig @($allUnits[$u].Extract) | Out-Null }
+    }
+}
 foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
     $unit = $allUnits[$u]
     # 1. the original models, only for their bones (never packed, never committed)
@@ -455,7 +468,9 @@ foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
 # Science in INIZH.big) for the labels and images of each unit and writes Data\ZHO\RealUnitNames.txt (engine:
 # GameText.cpp), the MappedImage INI and the render jobs; cameo.py renders RM_Cameo_*.tga from the new models.
 $ru = Join-Path $Out 'realunits'
-if (Test-Path $ru) { Remove-Item -Recurse -Force $ru }
+$ruPrev = "$ru.prev"   # -Cameos: the textures not rendered again keep their last render
+if (Test-Path $ruPrev) { Remove-Item -Recurse -Force $ruPrev }
+if (Test-Path $ru) { if ($Cameos) { Move-Item $ru $ruPrev } else { Remove-Item -Recurse -Force $ru } }
 New-Item -ItemType Directory -Force $ru | Out-Null
 $unitJson = Join-Path $ru 'units.json'
 $table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
@@ -468,9 +483,22 @@ $table = @($Units | Where-Object { $allUnits[$_].RealName } | ForEach-Object {
 [IO.File]::WriteAllText($unitJson, (ConvertTo-Json -InputObject $table -Depth 6), (New-Object Text.UTF8Encoding $false))
 & $python -I (Join-Path $here 'realunits.py') $unitJson (Join-Path $SteamDir 'INIZH.big') $ru
 if ($LASTEXITCODE) { throw 'realunits.py failed' }
-Invoke-Blender @('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'cameo.py')`"", '--', "`"$addon`"",
+if (Test-Path $ruPrev) {
+    foreach ($d in 'Art\Textures', 'cameo-preview') {
+        $src = Join-Path $ruPrev $d; $dst = Join-Path $ru $d
+        if (-not (Test-Path $src)) { continue }
+        New-Item -ItemType Directory -Force $dst | Out-Null
+        Get-ChildItem $src -File | Where-Object { -not (Test-Path (Join-Path $dst $_.Name)) } | Copy-Item -Destination $dst
+    }
+    Remove-Item -Recurse -Force $ruPrev
+}
+Invoke-Blender (@('-b', '--factory-startup', '--python', "`"$(Join-Path $here 'cameo.py')`"", '--', "`"$addon`"",
     "`"$(Join-Path $ru 'cameo-jobs.json')`"", "`"$(Join-Path $gen 'Art\W3D')`"", "`"$(Join-Path $gen 'Art\Textures')`"", "`"$ru`"",
-    '--samples', 64) (Join-Path $Out 'cameo.log')
+    '--samples', 32, '--orig', "`"$origW3d`"", '--ea', "`"$orig`"", '--fit', $(if ($CameoKeys) { 'keys' } elseif ($CameoFit) { 'only' } else { 0 }),
+    '--bigs', "`"$(Join-Path $SteamDir 'TexturesZH.big');$(Join-Path $SteamDir 'ZH_Generals\Textures.big')`"") +
+    $(if ($Cameos) { @('--only', $Cameos) } else { @() })) (Join-Path $Out 'cameo.log')
+Select-String -Path (Join-Path $Out 'cameo.log') -Pattern '^cameo' | ForEach-Object { $_.Line }
+if ($CameoFit -or $CameoKeys) { "fit pictures in $(Join-Path $ru 'cameo-preview') (*_keys.png: the keys, red; *_fit.png: the fit, green)"; return }
 
 # 5. packs: RealismMod.big (plain installs) and zh-content-realism.pak (one-file exe), with every unit built
 $pakSrc = Join-Path $Out 'pak'
