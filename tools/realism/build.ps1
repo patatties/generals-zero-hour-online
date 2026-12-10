@@ -3,7 +3,10 @@
 # turret, recoil, muzzle flash, smoke and damage bones stay identical).
 #
 #   powershell -ExecutionPolicy Bypass -File tools\realism\build.ps1 [-Out <dir>] [-Units abrams,...] [-Size 2048]
-#           [-Samples 48] [-SteamDir <ZH install>] [-Render]
+#           [-Samples 48] [-SteamDir <ZH install>] [-Render] [-Keep]
+#
+# -Keep -Units a,b: finish a build that stopped part way: keep the models already in <Out>\out, bake only a,b, then
+# names, cameos, sounds and packs for EVERY unit (each unit's models must be in <Out>\out by then).
 #
 # Output (outside the repo, default %USERPROFILE%\GeneralsBuild\realism):
 #   out\Art\W3D\*.w3d, out\Art\Textures\RM_*.dds    the loose files
@@ -25,6 +28,7 @@ param(
     [switch]$CameoKeys,     # with -CameosOnly: like -CameoFit without the search: only *_keys.png (the original model where the keys put it)
     [switch]$CameoFit,      # with -CameosOnly: only fit the original models to EA's portraits (cameo.py --fit only; prints the keys found,
                             # writes realunits\cameo-preview\*_keys.png / *_fit.png) and stop: to derive or check a unit's Cameo keys
+    [switch]$Keep,          # keep <Out>\out (models of the units not in -Units) and pack every unit (see above)
     [switch]$IfChanged,     # release-full.ps1: only build when the scripts changed since the last build in -Out
     [switch]$SourceHash     # print the hash of the scripts the build depends on and stop (pack.ps1)
 )
@@ -493,7 +497,7 @@ $orig = Join-Path $Out 'orig'
 $gen = Join-Path $Out 'out'
 if ($CameosOnly) {
     if (-not (Test-Path (Join-Path $gen 'Art\W3D'))) { throw "-CameosOnly: no models in $gen (build them first)" }
-} elseif (Test-Path $gen) { Remove-Item -Recurse -Force $gen }
+} elseif ((Test-Path $gen) -and -not $Keep) { Remove-Item -Recurse -Force $gen }
 
 function Invoke-Blender([string[]]$a, [string]$log) {
     # Cycles bakes on the CPU, below normal priority: the GPU and the desktop stay free
@@ -538,8 +542,17 @@ foreach ($u in $(if ($CameosOnly) { @() } else { $Units })) {
 
     # 3b. every shadow-casting mesh must make a clean stencil shadow volume (shadowcheck.py: no streaks to the ground,
     # no missing shadow pieces); w3dwrite runs shadowfix.py on each mesh, so a failure here is a bug to look at
-    & $python -I (Join-Path $here 'shadowcheck.py') --quiet @($unit.Models | ForEach-Object { Join-Path $gen "Art\W3D\$_.w3d" })
+    # Infantry: --ini skips models that every object drawing them shadows without SHADOW_VOLUME (EA: SHADOW_DECAL
+    # on all infantry), since the engine builds no volume for them (EA's own flag-raise props are open too)
+    $ini = $(if ($unit.Infantry) { @('--ini', (Join-Path $SteamDir 'INIZH.big')) } else { @() })
+    & $python -I (Join-Path $here 'shadowcheck.py') --quiet @ini @($unit.Models | ForEach-Object { Join-Path $gen "Art\W3D\$_.w3d" })
     if ($LASTEXITCODE) { throw "${u}: shadow check failed" }
+}
+if ($Keep -and -not $CameosOnly) {
+    # the units baked before (kept in out\) are packed too: every unit's models must be there
+    $missing = @($allUnits.Values | ForEach-Object { $_.Models } | Where-Object { -not (Test-Path (Join-Path $gen "Art\W3D\$_.w3d")) })
+    if ($missing) { throw "-Keep: not in ${gen}: $($missing -join ', ') (bake those units with -Keep -Units)" }
+    $Units = @($allUnits.Keys)
 }
 
 # 4. real names and cameos (Real-units only, like the models): realunits.py reads EA's INI (Object, CommandButton,
