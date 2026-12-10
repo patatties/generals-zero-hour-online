@@ -21,6 +21,10 @@ uvscorpion; tools\realism\README.md "Weathering" has the table), and what each l
     dirt    dust and earth low on the hull, skirts and running gear; grime in concave corners; dark oil / rust
             streaks running down from bolts, hatches, grilles and deck edges (traced down the real surfaces in a
             voxel grid, so a streak starts under the thing it comes from and stops where the surface ends)
+    light   (v2) most of the originals' depth is painted light: bright tops, sides much darker and ~1.8 x lighter
+            in their upper third than near the ground, undersides dark -> a value split by face orientation and height
+    outline (v2) dark lines along every edge and panel break, 2-4 texels at 2048 -> face-group / part borders and the
+            drawn seams widened, so they read at RTS distance
     damage  EA's damaged textures keep the paint's colour (mean 0.72 x, saturation 0.84 x of the intact one; hulk
             0.52 x and 0.74 x) and put black soot blotches on it, ringed by a light blistered rim and a rust band.
             damage() does that (style.damage made it grey).
@@ -60,6 +64,8 @@ class Weather:
         self.grime = 1.0         # grime in concave corners
         self.streaks = 1.0       # oil / rust streaks running down
         self.dust = 1.0          # dust and earth low down and settled on top faces
+        self.light = 1.0         # painted light: bright tops, sides darker towards the ground, dark undersides
+        self.outline = 1.0       # dark outline lines along every face-group border and the drawn seams, 2-4 px wide
         self.hc = 0.35           # share of all this on the HOUSECOLOR textures
         self.keep = True         # keep the paint's median value on tops and sides (weathering adds contrast, not dark)
         # sizes (metres)
@@ -84,7 +90,8 @@ class Weather:
     def scaled(self, k):
         """A copy with every strength times k (the HOUSECOLOR textures)."""
         w = Weather(**self.__dict__)
-        for a in ("depth", "lines", "edges", "chips", "mottle", "vary", "fade", "grime", "streaks", "dust"):
+        for a in ("depth", "lines", "edges", "chips", "mottle", "vary", "fade", "grime", "streaks", "dust", "light",
+                  "outline"):
             setattr(w, a, getattr(w, a) * k)
         return w
 
@@ -214,6 +221,34 @@ def maps(c, w=STANDARD):
     m["edge"] = e
     clus = _smooth((c.nf - 0.58) / 0.10) * _smooth((c.speck - 0.35) / 0.25)
     m["chip"] = np.clip(e * clus * 1.5, 0, 1) * (body | (c.paint == TARP))
+    # painted light (EA's value structure): tops lit, sides falling off towards the ground (the originals' sides are
+    # ~1.8 x lighter in their upper third than in the lower), faces turned down and the hull's underside dark
+    H = max(float(np.percentile(c.hz[body], 97)), 0.5) if body.any() else 2.0
+    hn = np.clip(c.hz / H, 0, 1)
+    wu = _smooth((c.nz - 0.25) / 0.50)
+    wd = _smooth((-c.nz - 0.15) / 0.45)
+    wv = np.clip(1 - wu - wd, 0, 1)
+    lit = np.clip(getattr(c, "light_sym", c.light), 0, 1)
+    lref = float(np.median(lit[body])) if body.any() else 0.5
+    sun = np.clip(lit / max(lref, 1e-3), 0.4, 1.5)
+    side = 0.92 * (0.36 + 0.84 * hn ** 0.8) * (0.75 + 0.25 * sun)
+    top = 1.0 + 0.10 * (sun - 1)
+    pl = wu * top + wv * side + wd * (0.30 + 0.20 * hn)
+    m["plight"] = np.clip(pl, 0.2, 1.3)
+    # outlines: the borders of the face groups / parts / atlas islands (every edge and panel break of the model)
+    # and the drawn seams widened to 2-4 texels at 2048 (they must read at RTS distance)
+    g = c.group * 4096 + c.obj
+    edge_px = np.zeros(cov.shape, bool)
+    for dy, dx in ((0, 1), (1, 0)):
+        a, b = g[: g.shape[0] - dy, : g.shape[1] - dx], g[dy:, dx:]
+        ca, cb = cov[: g.shape[0] - dy, : g.shape[1] - dx], cov[dy:, dx:]
+        d = (a != b) | (ca != cb)
+        edge_px[: g.shape[0] - dy, : g.shape[1] - dx] |= d
+        edge_px[dy:, dx:] |= d
+    r = max(1, int(round(cov.shape[0] / 2048)))                 # 1 texel each side of the border at 2048
+    ob = np.clip(_box(edge_px.astype(np.float32), r) / (2 * r + 1) ** 2 * 2.6, 0, 1) * cov
+    sw = np.clip(_box(lines, r) / (2 * r + 1) ** 2 * 2.6, 0, 1)
+    m["outline"] = np.clip(np.maximum(ob * 0.85, sw), 0, 1) * cov
     m["vert"], m["up"] = vert, up
     _CACHE.clear()
     _CACHE[key] = m
@@ -263,6 +298,12 @@ def apply(c, col, variant="new", w=None, s=None):
         col = col * (1 - dirty * S) + (col * 0.40 + rgb(w.grime_rgb) * 1.25) * 0.80 * dirty * S
         col = col * (1 + 0.5 * clean * P)
 
+    # painted light: the value split of the originals (tops / sides / undersides), on the paint and the dirt
+    if w.light:
+        pl = m["plight"][..., None]
+        f = 1 + (pl - 1) * min(w.light, 1.5)
+        col = col * np.where(soft[..., None], f, 1.0)
+
     # depth: warm AO, line darkening and the grime halo along the lines, grime in the corners
     if w.depth:
         o = m["occl"][..., None]
@@ -297,6 +338,8 @@ def apply(c, col, variant="new", w=None, s=None):
         L1 = col @ LUM
         gains = [(m0 / max(np.median(L1[t]), 1e-3)) if m0 is not None else 1.0 for m0, t in zip(med0, (tops, sides))]
         gains = [min(gains[0], 1.30), min(gains[1], 1.45)]
+        if w.light:          # the painted light sets the sides' value: one gain (the tops') for everything
+            gains[1] = gains[0]
         gain = np.clip(up * gains[0] + (1 - up) * gains[1], 0.8, 1.6)[..., None]
         col = col * np.where(painted[..., None], gain, 1.0)
         # no clipped (whitened) highlights: a channel past 0.97 pulls the texel down, so the hue stays
@@ -316,6 +359,9 @@ def apply(c, col, variant="new", w=None, s=None):
     if w.chips:
         ch = np.clip(m["chip"] * w.chips, 0, 1)[..., None] * 0.85
         col = col * (1 - ch) + rgb(w.chip_rgb) * ch
+    if w.outline:
+        ol = np.clip(m["outline"] * 0.88 * w.outline, 0, 0.92)[..., None] * S
+        col = col * (1 - ol) + rgb(w.chip_rgb) * 0.45 * ol
     return np.clip(col, 0, 1)
 
 

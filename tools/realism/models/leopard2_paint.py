@@ -36,7 +36,7 @@ RAMP_BLACK = np.array([(0.034, 0.034, 0.033), (0.080, 0.080, 0.077), (0.160, 0.1
                        (0.370, 0.370, 0.350), (0.525, 0.525, 0.496), (0.660, 0.660, 0.625)], np.float32)
 FRAC_BROWN, FRAC_BLACK = 0.36, 0.16     # of the painted surface; the rest is green
 # the weathering standard (weather.py): light European dust on the green, the camouflage stays readable
-WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))
+WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11), fade=0.5)
 
 
 def _ramp(v, table):

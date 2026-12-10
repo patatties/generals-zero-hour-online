@@ -273,12 +273,14 @@ the convex-edge mask, object-space noises, position and normal per texel) and th
 |---|---|---|
 | colour | `vary`, `fade` | a tone per part / face group / face orientation, a slow warm-cool drift, sun-faded (lighter, greyer) tops |
 | mottle | `mottle` | soft dirt clouds (0.2-1 m, from 3D noise): darker and browner, a few cleaner patches |
+| painted light | `light` | EA's value structure baked into the paint: tops lit, sides darker and falling off towards the ground (lighter in their upper part), faces turned down and the underside dark; the sides follow the sun bake a little |
 | depth | `depth` | the AO bakes, mostly the short range (corners, gaps, under lips), as a warm olive-brown shadow (`ao_rgb`) |
 | lines | `lines` | the drawn seams / bolts / slots near black, a grime halo along them, panels darkening towards their seams (~18 cm), the lit lip beside each line (embossed) |
 | grime | `grime` | grime in concave corners (short AO low, not on convex edges) |
 | streaks | `streaks`, `streak_len` | oil / soot (and here and there rust) running down from bolts, seams, grilles and the lips of top faces: traced down the real surfaces in a 3 cm voxel grid (`down_trace`), so a streak starts under what it comes from, follows sloped faces and stops where the surface ends |
 | dust | `dust`, `dust_height`, `dust_rgb` | dust and dried earth low on the hull, skirts and running gear with a ragged top line; settled dust in the corners of top faces |
-| keep | `keep` | tops and sides back to their median value before the pass: weathering adds contrast, it does not darken the unit (the brightness the units were matched to stays) |
+| keep | `keep` | the tops back to their median value before the pass (one gain for the whole unit, so the painted light's top / side split stays): weathering adds contrast, it does not darken the unit's lit faces |
+| outline | `outline` | dark outline lines 2-4 texels wide (at 2048) along every face-group / part border and the drawn seams, so edges and panel breaks read at RTS distance, as in the originals |
 | edges | `edges` | a light bevel on convex edges facing up / the light (`edge_rgb`) |
 | chips | `chips` | dark primer chips in small clusters on some edges |
 | damage | `soot_rgb`, `blister_rgb`, `burn_rust_rgb` | soot blotches from the unit's hits (`geo["hits"]`) and 3D noise (damaged 24 %, hulk 45 % of the surface), light rim, rust band; the paint keeps its colour (damaged 0.86 x value, 12 % less saturated; hulk 0.66 x, 30 %) |
