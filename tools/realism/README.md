@@ -244,19 +244,22 @@ style 2), in the originals' painted style (soft painted shapes, not photo noise)
 `avhummer` and `uvscorpion`, mapped through their W3D UVs and world face normals (game units for the radii;
 the measuring script reads the `.big` files at run time, nothing of EA's is kept):
 
-| measure (body paint you can see; ours at 2048, Abrams / Leopard 2) | EA (5 units) | before | with `weather.py` |
+| measure (body paint you can see; ours at 2048, Abrams / Leopard 2) | EA (5 units) | before | with `weather.py` (v2) |
 |---|---|---|---|
-| recesses: 2 % / 5 % of texels vs. the mean around them (r = 2 units) | 0.04-0.07 / 0.07-0.20 | 0.20/0.26, 0.25/0.35 | 0.23/0.29, 0.34/0.43 |
-| highlights: 95 % / 98 % vs. the mean around them | 1.75-1.86 / 2.06-2.18 | 1.41/1.67, 1.35/1.53 | 1.45/1.69, 1.39/1.55 |
-| mottle: median band-pass amplitude (0.4-2.5 units), tops | 0.068-0.078 | 0.024, 0.024 | 0.076, 0.031 |
-| colour variation (hue spread) | 0.19-0.38 | 0.031, 0.19 (camo) | 0.083, 0.18 |
-| damaged: value, saturation vs. intact | 0.72-0.86 x, 0.84-1.2 x | 0.69 x, 0.69 x (grey); 0.67 x, 1.2 x | 0.75 x, 0.96 x; 0.75 x, 0.95 x |
-| hulk: value, saturation vs. intact | 0.52 x, 0.74 x | 0.50 x, 0.52 x; 0.44 x, 1.2 x | 0.53 x, 0.84 x; 0.48 x, 0.85 x |
+| value of the tops / of the sides (medians) | 0.70-0.90 / 0.41-0.53 | 0.89 / 0.49, 0.43 / 0.33 | 0.87 / 0.30, 0.35 / 0.25 |
+| recesses: 2 % / 5 % of texels vs. the mean around them (r = 2 units) | 0.04-0.07 / 0.07-0.20 | 0.20/0.26, 0.25/0.35 | 0.11/0.14, 0.17/0.24 |
+| highlights: 95 % / 98 % vs. the mean around them | 1.75-1.86 / 2.06-2.18 | 1.41/1.67, 1.35/1.53 | 1.61/1.98, 1.52/1.81 |
+| mottle: median band-pass amplitude (0.4-2.5 units) | 0.070-0.078 | 0.021, 0.021 | 0.077, 0.029 |
+| colour variation (hue spread) | 0.19-0.38 | 0.031, 0.19 (camo) | 0.078, 0.18 |
+| damaged: value, saturation vs. intact | 0.72-0.86 x, 0.84-1.2 x | 0.69 x, 0.69 x (grey); 0.67 x, 1.2 x | 0.77 x, 0.98 x; 0.78 x, 0.96 x |
+| hulk: value, saturation vs. intact | 0.52 x, 0.74 x | 0.50 x, 0.52 x; 0.44 x, 1.2 x | 0.55 x, 0.87 x; 0.53 x, 0.86 x |
 
-The texel ratios (recesses, highlights) are the one place the numbers stay short of EA's while the renders get there:
-EA paints at a few times lower texel density, so a painted seam is 2-4 texels wide and makes up a few percent of a
-panel; ours are 1-2 texels at 2048 and the 2 % quantile lands on AO shading instead. The seams themselves are near
-black (`col * (1 - 0.92 * dark)`); `texmeasure.py` still reports the ratio so a later unit can be compared.
+v1 (the first pass) brought the mottle, the colour and the damage to EA's; its recess / highlight ratios barely
+moved and in game the units still read flatter than the originals. v2 adds what makes most of that difference, the
+painted light (the top / side value split, sides falling off towards the ground) and outlines 2-4 texels wide; the
+ratios are now about halfway (recesses) and close (highlights). The rest is texel density: EA paints at a few times
+lower density, so a painted seam is a bigger share of a panel. The sides sit a little darker than EA's median (with
+the game's own sun on top they read about like the Paladin's); `light` < 1 lifts them.
 
 In words: every gap, seam and recess is painted nearly black (the darkest texels are 1/20 of their surroundings);
 next to it a light lip (the lit bevel) and panels that darken towards their seams, so each panel reads as a raised
