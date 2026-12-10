@@ -1,11 +1,13 @@
-"""Paints the rough-terrain forklift's atlas (forklift.py) in the realism mod's shared style 2 (style.py: the Zero Hour
-originals' stylised, comic-like look; pure numpy, no Blender), PLA olive like EA's China dozer it replaces.
+"""Paints the rough-terrain forklift's atlas (forklift.py) in EA's China style (china_style.py, on style 2: the Zero
+Hour originals' stylised, comic-like look; pure numpy, no Blender): EA's green olive, every panel shaded on its own,
+dark green smudges, cream rim bands, plain red stars, like the other China Real-units vehicles.
 
 What EA's China dozer (nvconstdoz.tga) does and this copies: a pale khaki-olive body with light tops and darker
 sides, black panel lines and slots, yellow/black hazard stripes on the working parts and the rear, a big red star
 on top where the RTS camera sees it, team colour in big solid strips along the sides (HOUSECOLOR meshes), dark
 grime. This file draws the vehicle's own detail and decals:
-    * a big red star with a cream ring on the engine hood's top, a smaller one on the cab's left door;
+    * a big plain red star (EA's China star, china_style.star) on the engine hood's top, a smaller one on the cab's
+      left door;
     * the vehicle number "513" (white) on the counterweight's sides and rear, "PLA" on the rear;
     * yellow/black hazard stripes on the counterweight's rear and top edge, on the mast's top beam, on the carriage's
       lower fork bar and the last 0.30 m of each fork (the fork tips), at the tow pin;
@@ -15,8 +17,8 @@ grime. This file draws the vehicle's own detail and decals:
 Side text reads left to right seen from outside on both sides (u = -x on the left side (+y), +x on the right side);
 front u = +y, rear u = -y.
 
-When the shared China style module (the China-skins thread's) is ready, switch SCHEME / the decal helpers to it; the
-unit-specific masks below stay.
+The look (colours, panel shading, grime, stars, rim bands) comes from china_style.py; the masks below are the
+forklift's own. Hazard stripes, numbers and team colour stay as they were.
 
 Input: the baked maps and GEO from forklift.py. Output: HxWx3 float images, top row first.
     python forklift_paint.py <bake.npz> <outdir> [variants]    paints from saved bakes (for tuning; needs Pillow)
@@ -25,13 +27,13 @@ import math
 import numpy as np
 
 import style
+import china_style
 from style import Canvas, _nearest, _periodic
 import leonidas_paint
 
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 # object order of the bake (forklift.py)
 OBJ_CHASSIS, OBJ_WHEELS, OBJ_MAST, OBJ_CARRIAGE, OBJ_HC01, OBJ_HC02 = range(6)
-SCHEME = "pla_green"
 NUMBER = "513"
 AMBER = (0.95, 0.55, 0.08)
 
@@ -56,7 +58,7 @@ def detail(c: Canvas):
 
     # ---- engine hood: the big star on top, seams across, a bolt row along the outer edge; side grille slats
     htop = ch & c.top(0.9) & (np.abs(z - hz) < 0.03) & (y < hy0 - 0.02) & (x > hx0) & (x < hx1)
-    style.small_star(c, -(x + 0.72), y + 0.66, 0.40, htop & (np.abs(x + 0.72) < 0.48), colour=red, ring=cream)
+    china_style.star(c, -(x + 0.72), y + 0.66, 0.40, htop & (np.abs(x + 0.72) < 0.48))
     c.seam(_nearest(x, [-1.30, -0.10]), htop, w=0.012)
     c.bolts(_periodic(x, 0.25, 0.0), y - (hy1 + 0.20), htop & (np.abs(y - hy1 - 0.20) < 0.03), r=0.02)
     grl = c.cov & (c.paint == GRILLE)
@@ -78,7 +80,7 @@ def detail(c: Canvas):
     c.bolts(_periodic(x, 0.22, 0.0), y - (cyr - 0.02), croof_m & (np.abs(y - cyr + 0.02) < 0.03), r=0.018)
     # the star on the door below the window (the HC band sits under it)
     dstar = lside & (z > 1.38) & (z < 1.62) & (np.abs(x + 0.13) < 0.20)
-    style.small_star(c, -(x + 0.13), z - 1.50, 0.11, dstar, colour=red, ring=cream)
+    china_style.star(c, -(x + 0.13), z - 1.50, 0.11, dstar)
 
     # ---- counterweight: number on the sides and the rear, PLA, hazard stripes on the rear and the top's rear edge
     cw = ch & (x < -1.93)
@@ -132,6 +134,7 @@ def detail(c: Canvas):
         best = np.where(sel, dd, best)
         ux = np.where(sel, x - xa, ux)
         uz = np.where(sel, z - g["wz"], uz)
+    china_style.wheels(c, wo, best, g["r_rim"])     # EA's China cream rim band, dark ring, cream hub
     c.seam(best - (g["r_rim"] - 0.04), wo, w=0.012, k=0.7)
     ang = np.arctan2(uz, ux)
     rb = 0.23
@@ -148,7 +151,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)])
+    return china_style.compose(c, variant)
 
 
 def tyre_texture(size=256, damaged=False):

@@ -817,8 +817,8 @@ GCZ-110 scripts `chinadozer.py`/`_paint.py` stay for reference, without a build 
   back 4°, the forks dip, rise 1.2 m with the mast tilted forward 6°, and come back. `_AD` drops the beacon, a mirror,
   the lights and the intake. `_D1` (hulk): the mast hangs 14° forward, right tilt rod and right fenders gone, the
   tyres static. `_D2` = the carriage with forks, `_D3` = a front fender, `_D4` = a rear fender (debris).
-* S = 5.0 (curve 5.05 for D = 5.0 m). Style 2 paint (`pla_green`): big red star with a cream ring on the hood,
-  small star on the door, "513"/"PLA" on the counterweight, hazard stripes on counterweight, mast beam, carriage and
+* S = 5.0 (curve 5.05 for D = 5.0 m). China style (`china_style.py`, `pla_ea`: EA's green olive, panel shading, smudges): big plain red star on the hood,
+  small star on the door, cream rim bands, "513"/"PLA" on the counterweight, hazard stripes on counterweight, mast beam, carriage and
   fork tips, "7T" capacity plate, yellow chevrons on the mast rails.
 * Name: `OBJECT:Dozer` is shared with the USA and GLA dozers, so it keeps its text (`Labels = @{ 'OBJECT:Dozer' =
   $null }`) and `TemplateNames = $true` writes `Data\ZHO\RealUnitTemplateNames.txt` (the four China dozer templates
