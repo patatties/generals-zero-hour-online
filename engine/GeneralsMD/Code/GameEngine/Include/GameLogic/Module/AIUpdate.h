@@ -418,6 +418,10 @@ public:
 	virtual void setLocomotorGoalPositionOnPath();
 	virtual void setLocomotorGoalPositionExplicit(const Coord3D& newPos);
 	virtual void setLocomotorGoalOrientation(Real angle);
+	// ZHO formation move: the facing to turn to at the end of the next aiFollowPath (only that command takes it)
+	void setNextPathFinalFacing(Real angle) { m_nextPathFinalFacing = angle; m_hasNextPathFinalFacing = TRUE; }
+	void clearNextPathFinalFacing() { m_hasNextPathFinalFacing = FALSE; }
+	Bool takeNextPathFinalFacing(Real *angle) { Bool had = m_hasNextPathFinalFacing; m_hasNextPathFinalFacing = FALSE; *angle = m_nextPathFinalFacing; return had; }
 	virtual void setLocomotorGoalNone();
 	virtual Bool isDoingGroundMovement() const;  ///< True if moving along ground.
 
@@ -693,6 +697,8 @@ private:
 	UnsignedInt					m_nextEnemyScanTime;				///< how long until the next enemy scan
 	ObjectID						m_currentVictimID;					///< if not INVALID_ID, this agent's current victim.
 	Real								m_desiredSpeed;							///< the desired speed of the tank
+	Real								m_nextPathFinalFacing;			///< ZHO: see setNextPathFinalFacing (transient: set and taken within one command)
+	Bool								m_hasNextPathFinalFacing;
 	CommandSourceType		m_lastCommandSource;			/**< Keep track of the source of the last command we got.
 																									This is set immediately before the SetState that goes
 																									to the state machine, so onEnter in there can know where

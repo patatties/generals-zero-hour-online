@@ -1084,16 +1084,27 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 		Int numTiles = WorldHeightMap::countTiles(pStr);
 		theFile->seek(0, File::START);
 		Int srcExtent = TILE_PIXEL_EXTENT;
-		if (TILE_PIXEL_EXTENT != TILE_PIXEL_EXTENT_SD && numTiles < texClass->numTiles) {
-			// HD terrain on, but this texture is EA's size (not in the HD set): read it at EA's tile size and
-			// upscale it, so it still covers its tiles.
-			Int sdTiles = WorldHeightMap::countTiles(pStr, nullptr, TILE_PIXEL_EXTENT_SD);
-			theFile->seek(0, File::START);
-			if (sdTiles >= texClass->numTiles) {
-				numTiles = sdTiles;
-				srcExtent = TILE_PIXEL_EXTENT_SD;
-				ZhoPak::log("HD terrain: %s is not in the HD set, upscaled", texClass->name.str());
+		const Int hdExtent = TILE_PIXEL_EXTENT_SD*ZhoPak::hdTerrainScale();
+		if (TILE_PIXEL_EXTENT != TILE_PIXEL_EXTENT_SD) {
+			// HD terrain on. The HD set's files have hdExtent texels a tile, which can be more than the extent
+			// drawn (the device takes no atlas that big): they are scaled down. A texture that is not in the
+			// HD set is EA's size: it is read at EA's tile size and scaled up, so it still covers its tiles.
+			numTiles = 0;
+			if (hdExtent != TILE_PIXEL_EXTENT_SD) {
+				theFile->seek(0, File::START);
+				numTiles = WorldHeightMap::countTiles(pStr, nullptr, hdExtent);
+				srcExtent = hdExtent;
 			}
+			if (numTiles < texClass->numTiles) {
+				theFile->seek(0, File::START);
+				Int sdTiles = WorldHeightMap::countTiles(pStr, nullptr, TILE_PIXEL_EXTENT_SD);
+				if (sdTiles >= texClass->numTiles) {
+					numTiles = sdTiles;
+					srcExtent = TILE_PIXEL_EXTENT_SD;
+					ZhoPak::log("HD terrain: %s is not in the HD set, upscaled", texClass->name.str());
+				}
+			}
+			theFile->seek(0, File::START);
 		}
 		if (numTiles >= texClass->numTiles) {
 			numTiles = texClass->numTiles;
@@ -1105,6 +1116,21 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 				}
 			}
 			WorldHeightMap::readTiles(pStr, tileData+texClass->firstTile, width, srcExtent, TILE_PIXEL_EXTENT);
+			// GZHO: a 4x4 HD file that terrain-wang.py made into Wang tiles ends in "ZHOWANG1" (after the pixels,
+			// where a targa reader that predates this does not look). Its 16 tiles are then picked per block of
+			// 2x2 cells from its edges (wangTileNdx) instead of repeating the 4x4 block. Drawing only.
+			Bool wang = false;
+			if (tileData == m_sourceTiles && width == 4 && srcExtent != TILE_PIXEL_EXTENT_SD && !getenv("ZHO_NO_WANG")) {
+				char tag[8] = {0};
+				if (theFile->seek(-8, File::END) >= 0 && theFile->read(tag, 8) == 8 && memcmp(tag, "ZHOWANG1", 8) == 0) {
+					wang = true;
+				}
+			}
+			for (Int t = 0; t < width*width; t++) {
+				TileData *tile = tileData[texClass->firstTile+t];
+				if (tile) tile->m_wangPos = wang ? (Short)t : -1;
+			}
+			if (wang) ZhoPak::log("terrain: %s as Wang tiles", texClass->name.str());
 		}
 		theFile->close();
 	}
@@ -1499,14 +1525,35 @@ static void upscaleImage2x(const UnsignedByte *src, Int w, Int h, UnsignedByte *
 	}
 }
 
+/** Halves a bgra image (w x h, both even) with a 2x2 box filter. */
+static void downscaleImage2x(const UnsignedByte *src, Int w, Int h, UnsignedByte *dst)
+{
+	Int y, x, c;
+	for (y = 0; y < h/2; y++) {
+		const UnsignedByte *r0 = src + (2*y)*w*TILE_BYTES_PER_PIXEL;
+		const UnsignedByte *r1 = r0 + w*TILE_BYTES_PER_PIXEL;
+		for (x = 0; x < w/2; x++) {
+			for (c = 0; c < TILE_BYTES_PER_PIXEL; c++) {
+				Int v = r0[(2*x)*TILE_BYTES_PER_PIXEL+c] + r0[(2*x+1)*TILE_BYTES_PER_PIXEL+c] +
+					r1[(2*x)*TILE_BYTES_PER_PIXEL+c] + r1[(2*x+1)*TILE_BYTES_PER_PIXEL+c];
+				*dst++ = (UnsignedByte)((v+2)/4);
+			}
+		}
+	}
+}
+
 /*Break down a .tga file into a collection of tiles.  numRows * numRows total tiles.
-	srcExtent is the tile size in the file, dstExtent the size of the tiles made; when dstExtent is twice
-	srcExtent (HD terrain on, EA's texture) the image is upscaled first. */
+	srcExtent is the tile size in the file, dstExtent the size of the tiles made; when they differ by a power of
+	two (HD terrain on: EA's texture, or an HD tile bigger than the extent drawn) the image is scaled first. */
 Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows, Int srcExtent, Int dstExtent)
 {
 	if (dstExtent <= 0) dstExtent = TILE_PIXEL_EXTENT;
 	if (srcExtent <= 0) srcExtent = dstExtent;
-	if (srcExtent != dstExtent && srcExtent*2 != dstExtent) return(false);
+	{
+		Int r = srcExtent > dstExtent ? srcExtent/dstExtent : dstExtent/srcExtent;
+		Int lo = srcExtent > dstExtent ? dstExtent : srcExtent;
+		if (lo*r != (srcExtent > dstExtent ? srcExtent : dstExtent) || (r & (r-1)) != 0) return(false);
+	}
 	TTargaHeader hdr;
 	pStr->read(&hdr, sizeof(hdr));
 	Int tileWidth = hdr.imageWidth/srcExtent;
@@ -1579,12 +1626,19 @@ Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows,
 		DEBUG_ASSERTCRASH(repeatCount==0, ("Invalid tga."));
 	}
 
-	if (dstExtent != srcExtent) {
+	for (Int ext = srcExtent; ext < dstExtent; ext *= 2) {
 		std::vector<UnsignedByte> big(4*image.size());
 		upscaleImage2x(&image[0], imageWidth, imageHeight, &big[0]);
 		image.swap(big);
 		imageWidth *= 2;
 		imageHeight *= 2;
+	}
+	for (Int ext = srcExtent; ext > dstExtent; ext /= 2) {
+		std::vector<UnsignedByte> half((imageWidth/2)*(imageHeight/2)*TILE_BYTES_PER_PIXEL);
+		downscaleImage2x(&image[0], imageWidth, imageHeight, &half[0]);
+		image.swap(half);
+		imageWidth /= 2;
+		imageHeight /= 2;
 	}
 
 	// cut it into tiles; what the image does not cover is black.
@@ -1869,8 +1923,38 @@ Bool WorldHeightMap::getUVData(Int xIndex, Int yIndex, float U[4], float V[4])
 		U and V are the texture coordinates for the 4 corners of a height map cell.
 */
 
+// GZHO: the hash of an edge of the 2x2-cell block grid (lowbias32; terrain-wang.py has the same). axis 0 is the
+// vertical edge on the low x side of block (bx, by), axis 1 the horizontal edge on its low y side.
+static inline Int wangEdge(Int bx, Int by, Int axis)
+{
+	UnsignedInt x = ((UnsignedInt)bx & 0xFFFF) | (((UnsignedInt)by & 0x7FFF) << 16) | ((UnsignedInt)axis << 31);
+	x ^= x >> 16; x *= 0x7FEB352Du;
+	x ^= x >> 15; x *= 0x846CA68Bu;
+	x ^= x >> 16;
+	return (Int)(x & 1);
+}
+
+/** wangTileNdx - for a cell whose tile is in a Wang texture class, the tile of that class whose edge colours match
+	the block's edges, keeping the cell's quarter of it. Tile (c, r) of the class has edge colours A[c], A[c+1] across
+	and A[r], A[r+1] up, A = 0,0,1,1; so the column for colours (lo, hi) is PAIR[lo][hi]. Drawing only: the map's
+	tile indices (m_tileNdxes) are not changed. */
+Short WorldHeightMap::wangTileNdx(Int ndx, Short tileNdx)
+{
+	static const Int PAIR[2][2] = { { 0, 1 }, { 3, 2 } };
+	Int base = tileNdx >> 2;
+	if (base < 0 || base >= NUM_SOURCE_TILES || m_sourceTiles[base] == nullptr) return tileNdx;
+	Int pos = m_sourceTiles[base]->m_wangPos;
+	if (pos < 0 || m_width <= 0) return tileNdx;
+	Int bx = (ndx % m_width) >> 1;
+	Int by = (ndx / m_width) >> 1;
+	Int c = PAIR[wangEdge(bx, by, 0)][wangEdge(bx+1, by, 0)];
+	Int r = PAIR[wangEdge(bx, by, 1)][wangEdge(bx, by+1, 1)];
+	return (Short)(((base - pos + c + 4*r) << 2) | (tileNdx & 3));
+}
+
 Bool WorldHeightMap::getUVForTileIndex(Int ndx, Short tileNdx, float U[4], float V[4])
 {
+	tileNdx = wangTileNdx(ndx, tileNdx);
 	Real nU, nV, xU, xV;
 	nU=nV=xU=xV = 0.0f;
 	Int tilesPerRow = TEXTURE_WIDTH/(2*TILE_PIXEL_EXTENT+TILE_OFFSET);

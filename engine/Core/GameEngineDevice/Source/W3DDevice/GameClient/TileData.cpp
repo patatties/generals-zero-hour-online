@@ -41,6 +41,7 @@ TileData::TileData(Int extent)
 	if (extent <= 0) extent = TILE_PIXEL_EXTENT;
 	if (extent > TILE_PIXEL_EXTENT_MAX) extent = TILE_PIXEL_EXTENT_MAX;
 	m_extent = extent;
+	m_wangPos = -1;
 	Int total = 0;
 	Int w;
 	m_numLevels = 0;
@@ -105,14 +106,22 @@ Int TileData::pixelExtent()
 	s_extent = TILE_PIXEL_EXTENT_SD;
 	Int hd = ZhoPak::hdTerrainCount();
 	if (hd > 0) {
-		// the atlas is 32 tiles wide (4096) and up to as high; the device must take that
-		const Int need = 32*TILE_PIXEL_EXTENT_HD;
+		// the atlas is 32 tiles wide (4096 at 128, 8192 at 256) and up to as high; the device must take that.
+		// Tiles bigger than the extent used are scaled down when read (WorldHeightMap::readTiles).
+		Int want = TILE_PIXEL_EXTENT_SD*ZhoPak::hdTerrainScale();
+		if (want > TILE_PIXEL_EXTENT_MAX) want = TILE_PIXEL_EXTENT_MAX;
 		if (DX8Wrapper::Is_Initted() && DX8Wrapper::_Get_D3D_Device8()) {
 			const D3DCAPS8 &caps = DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
-			if ((Int)caps.MaxTextureWidth >= need && (Int)caps.MaxTextureHeight >= need) {
-				s_extent = TILE_PIXEL_EXTENT_HD;
-			} else {
-				ZhoPak::log("HD terrain: not used, the device's largest texture is %ux%u (needs %d)", (unsigned)caps.MaxTextureWidth, (unsigned)caps.MaxTextureHeight, need);
+			Int ext;
+			for (ext = want; ext > TILE_PIXEL_EXTENT_SD; ext /= 2) {
+				const Int need = 32*ext;
+				if ((Int)caps.MaxTextureWidth >= need && (Int)caps.MaxTextureHeight >= need) {
+					s_extent = ext;
+					break;
+				}
+			}
+			if (s_extent != want) {
+				ZhoPak::log("HD terrain: %d texels per tile wanted, the device's largest texture is %ux%u (needs %d)", want, (unsigned)caps.MaxTextureWidth, (unsigned)caps.MaxTextureHeight, 32*want);
 			}
 		} else {
 			ZhoPak::log("HD terrain: not used, no 3D device");
@@ -123,6 +132,16 @@ Int TileData::pixelExtent()
 	}
 	ZHO_LOG(ZHO_LOG_NORMAL, ("terrain: %d texels per tile (%d HD terrain files)", s_extent, hd));
 	return s_extent;
+}
+
+
+Int TileData::atlasMipLevels()
+{
+	Int levels = 3;
+	Int ext;
+	for (ext = pixelExtent(); ext > TILE_PIXEL_EXTENT_SD; ext /= 2)
+		levels++;
+	return levels;
 }
 
 

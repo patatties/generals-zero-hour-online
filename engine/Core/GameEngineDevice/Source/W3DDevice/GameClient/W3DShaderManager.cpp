@@ -62,6 +62,7 @@
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/HeightMap.h"
+#include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "GameClient/View.h"
@@ -1633,11 +1634,12 @@ void TerrainShader2Stage::updateNoise1(D3DXMATRIX *destMatrix,D3DXMATRIX *curVie
 
 	D3DXMATRIX scale;
 
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	const Real cs = (Real)CloudMapTerrainTextureClass::s_zhoScale; // GZHO: two-scale cloud texture (TerrainTex.cpp)
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/cs, STRETCH_FACTOR/cs,1);
 	*destMatrix = *curViewInverse * scale;
 
 	D3DXMATRIX offset;
-	D3DXMatrixTranslation(&offset, m_xOffset, m_yOffset,0);
+	D3DXMatrixTranslation(&offset, m_xOffset/cs, m_yOffset/cs,0);
 	*destMatrix *= offset;
 }
 
@@ -1646,7 +1648,8 @@ void TerrainShader2Stage::updateNoise2(D3DXMATRIX *destMatrix,D3DXMATRIX *curVie
 
 	D3DXMATRIX scale;
 
-	D3DXMatrixScaling(&scale, STRETCH_FACTOR, STRETCH_FACTOR,1);
+	const Real ls = (Real)LightMapTerrainTextureClass::s_zhoScale; // GZHO: two-scale light map (TerrainTex.cpp)
+	D3DXMatrixScaling(&scale, STRETCH_FACTOR/ls, STRETCH_FACTOR/ls,1);
 	*destMatrix = *curViewInverse * scale;
 }
 
@@ -1673,6 +1676,8 @@ Int TerrainShader2Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
 	}
+	TerrainTextureClass::applyHdFilter(0); // GZHO: HD terrain atlas on stages 0 and 1
+	TerrainTextureClass::applyHdFilter(1);
 
 	switch (pass)
 	{
@@ -1849,6 +1854,8 @@ Int TerrainShader8Stage::set(Int pass)
 			DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 			DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
 		}
+		TerrainTextureClass::applyHdFilter(0); // GZHO: HD terrain atlas on stages 0 and 1
+		TerrainTextureClass::applyHdFilter(1);
 
 		DX8Wrapper::_Get_D3D_Device8()->SetTexture(0, W3DShaderManager::getShaderTexture(0)->Peek_D3D_Texture());
 		DX8Wrapper::_Get_D3D_Device8()->SetTexture(1, W3DShaderManager::getShaderTexture(1)->Peek_D3D_Texture());
@@ -2057,6 +2064,8 @@ Int TerrainShaderPixelShader::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
 	}
+	TerrainTextureClass::applyHdFilter(0); // GZHO: HD terrain atlas on stages 0 and 1
+	TerrainTextureClass::applyHdFilter(1);
 
 	if (W3DShaderManager::getCurrentShader() >= W3DShaderManager::ST_TERRAIN_BASE_NOISE1)
 	{
@@ -3346,6 +3355,8 @@ Int FlatTerrainShader2Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 	}
+	TerrainTextureClass::applyHdFilter(0); // GZHO: HD terrain atlas on stages 0 and 1
+	TerrainTextureClass::applyHdFilter(1);
 
 	switch (pass)
 	{
