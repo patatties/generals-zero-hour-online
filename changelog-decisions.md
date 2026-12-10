@@ -18,6 +18,10 @@
   310. Zoomed out that far the far corners of a 16:9 view pass the low-angle terrain area, so the user camera draws
   3x the normal area (`FAR_DRAW_WIDTH`, 385 cells); the far clip plane follows the draw area.
 - Sync: replays recorded with the old and the new build each play back in sync on both (mod/test/build-sync.ps1).
+- Cost (laptop, RTX 4070 8 GB, 1920x1080 uncapped, Twilight Flame, 3 AI + 25 units each, mod/test/terrain-compare.ps1,
+  two runs each): game paused (render only) 470/462 fps before, 422/401 after fully zoomed out, 439 after at the old
+  max height; running 165/165 before, 144/146 after, 149 at the old height. About 1 ms a frame more, of which the
+  larger view is a third. The terrain pak grows from 175 to 703 MB.
 
 ## 2026-12-08 (group movement, plan step 3)
 - Peter: groups move in formation by default, at the speed of their slowest unit (like AoE2), with an option.
