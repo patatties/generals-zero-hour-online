@@ -157,7 +157,7 @@ def grain(img, hole, r, seed=7):
     cov = hp[known].reshape(-1, C)
     u, sv, vt = np.linalg.svd(cov - cov.mean(axis=0), full_matrices=False)
     d = vt[0] * np.sign(vt[0].sum())
-    return 0.6 * n * e_hole * d[None, None, :] * np.sqrt(C)
+    return 0.3 * n * e_hole * d[None, None, :] * np.sqrt(C)
 
 
 def fill(img, hole, p=None, detail_radius=None, margin=4, texture=0.35, rim=2):

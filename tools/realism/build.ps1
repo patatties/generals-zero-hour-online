@@ -105,7 +105,7 @@ $allUnits = [ordered]@{
     himars = @{  # M142 HIMARS, on the Tomahawk launcher
         Script  = 'models\himars.py'
         RealName = 'M142 HIMARS'
-        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -36; Pitch = -6; X = 0.07; Y = -0.04; Fill = 0.8; Erase = '-0.45,0.06,-0.1,0.3;-0.1,0.14,0.2,0.38;0.2,0.22,0.5,0.47' }
+        Cameo   = @{ Name = 'Himars'; Kind = 'ground'; Yaw = -36; Pitch = -6; X = 0.07; Y = -0.04; Fill = 0.8; Erase = '-0.5,0.04,-0.1,0.32;-0.1,0.14,0.2,0.5;0.08,0.12,0.34,0.5;0.2,0.22,0.5,0.5' }
         Extract = @('art\w3d\avtomahawk')
         Models  = @('avtomahawk', 'avtomahawk_d', 'avtomahawk_d1', 'avtomahawk_d2', 'avtomahawk_d3', 'avtomahawk_d4')
         Renders = [ordered]@{ himars = @('avtomahawk'); himars_damaged = @('avtomahawk_d', 'avtomahawk_d1') }
@@ -268,7 +268,7 @@ $allUnits = [ordered]@{
         Script  = 'models\gattlingtank.py'
         RealName = 'PGZ-09 SPAAG'
         Images  = @('SNGatlingTank')   # the Tank general's Gattling Tank Training button shows it too
-        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -23; Pitch = 16; X = -0.07; Y = -0.12; Fill = 0.82; Erase = '0.15,0.2,0.5,0.5' }
+        Cameo   = @{ Name = 'Pgz09'; Kind = 'ground'; Yaw = -23; Pitch = 16; X = -0.07; Y = -0.12; Fill = 0.82; Erase = '-0.2,0.22,0.5,0.5' }
         Extract = @('art\w3d\nvgatttank')
         Models  = @('nvgatttank', 'nvgatttank_d', 'nvgatttank_d1', 'nvgatttank_d2', 'nvgatttank_d3')
         Renders = [ordered]@{ gattlingtank = @('nvgatttank'); gattlingtank_damaged = @('nvgatttank_d', 'nvgatttank_d1') }
@@ -285,7 +285,7 @@ $allUnits = [ordered]@{
     inferno = @{        # PLZ-05 155 mm SPH, on the Inferno cannon
         Script  = 'models\inferno.py'
         RealName = 'PLZ-05'
-        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 122; Pitch = 2; X = 0.26; Y = -0.19; Fill = 0.51; Copies = @(@{ Yaw = 68; Pitch = 10; X = -0.25; Y = -0.19; Fill = 0.28 }); Erase = '-0.13,0.0,0.27,0.26;-0.45,-0.1,-0.15,0.0' }
+        Cameo   = @{ Name = 'Plz05'; Kind = 'ground'; Yaw = 122; Pitch = 2; X = 0.26; Y = -0.19; Fill = 0.51; Copies = @(@{ Yaw = 68; Pitch = 10; X = -0.25; Y = -0.19; Fill = 0.28 }); Erase = '-0.13,-0.02,0.27,0.26;-0.45,-0.1,-0.15,0.0' }
         Extract = @('art\w3d\nvinferno')
         Models  = @('nvinferno', 'nvinferno_d', 'nvinferno_d1', 'nvinferno_d2', 'nvinferno_d3')
         Renders = [ordered]@{ inferno = @('nvinferno'); inferno_damaged = @('nvinferno_d', 'nvinferno_d1') }
@@ -324,7 +324,7 @@ $allUnits = [ordered]@{
     ecm = @{            # ZBD-04 electronic warfare variant, on the ECM tank
         Script  = 'models\ecm.py'
         RealName = 'ZBD-04 EW'
-        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 0; Pitch = 55; X = 0.0; Y = -0.05; Fill = 0.8 }
+        Cameo   = @{ Name = 'Zbd04Ew'; Kind = 'ground'; Yaw = 8; Pitch = 55; X = 0.02; Y = -0.04; Fill = 0.7 }
         Extract = @('art\w3d\nvbanshee')
         Models  = @('nvbanshee', 'nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2')
         Renders = [ordered]@{ ecm = @('nvbanshee'); ecm_damaged = @('nvbanshee_d', 'nvbanshee_d1', 'nvbanshee_d2') }
