@@ -16,7 +16,8 @@ for the account each machine uses on the NAS.
 
 | folder | |
 |---|---|
-| `hosts\<PC>.json` | a host's heartbeat, every 30 s (state idle/busy, job) |
+| `hosts\<PC>.json` | a host's heartbeat, every 15 s from a thread of its own (seq, state idle/busy, job) |
+| `batches\<batch>.alive` | a shared bake's requester, every 15 s from a thread of its own (seq) |
 | `queue\<id>.json` | jobs waiting |
 | `running\<id>.json` | the job a host took (moved there); delete it to take the job back, the host then stops it |
 | `results\<id>\` | `result.json` (status, commit, minutes), `job.log`, and the output |
@@ -71,3 +72,14 @@ download.blender.org), `python` (the Python 3.12 embeddable zip from python.org)
 (`git clone --recurse-submodules https://github.com/OpenSAGE/OpenSAGE.BlenderPlugin.git`: the GitHub zip lacks the
 `blender_addon_updater` submodule and the cameos then fail on `import io_mesh_w3d`). Zero Hour installed through Steam. Then `install.ps1` (once; again after `runner.ps1`
 changes; `-Uninstall` removes the task).
+
+## Liveness, and why
+
+Each side decides that the other is gone only by **its own clock**: a heartbeat or batch mark that has not
+*changed* (its `seq`) for 8 minutes (the host, seen by a requester) or 10 minutes (a batch, seen by the host). The
+two machines' clocks are never compared (the gaming pc runs without the Windows time service). Both marks are
+written by a thread of their own at raised thread priority, so a long check, copy or git call in the main loop,
+or a game on the gaming pc taking every core, cannot make them lapse. The runner itself runs at BelowNormal (it
+only polls); everything it starts is put at Idle at once and kept there. The 0.9.0 bake most likely lost the gaming pc this way: with the runner at Idle
+and heartbeats written from its main loop, a busy gaming pc let them go stale, the laptop took the units back, and
+the host dropped a live batch whose mark (checked against a 3-minute limit) had lapsed while the laptop was busy.
