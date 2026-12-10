@@ -9,6 +9,9 @@
 #     is busy (git, copying results); requesters only send work while it is fresh, and take a job back when it
 #     stops changing for minutes: the runner then stops that job
 #   - one job at a time; the realism output dir stays the same between jobs, so a bake cache in it is kept
+#   - it keeps itself up to date: when idle, every 10 minutes it compares itself with tools\buildfarm\runner.ps1 on
+#     GitHub's main; a different one that parses replaces this file (the old one stays as runner.ps1.prev) and is
+#     started in its place, hidden, before this one ends
 param(
     [string]$Farm = '\\172.16.1.198\public\ZHO-buildfarm',   # W:\ZHO-buildfarm
     [string]$Root = (Join-Path $env:USERPROFILE 'GeneralsBuild\farm'),
@@ -16,7 +19,7 @@ param(
     [switch]$Once    # handle at most one job, then stop (testing)
 )
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = 6
+$RunnerVersion = 7
 
 # one runner per machine
 $mutex = New-Object Threading.Mutex($false, 'Global\ZHO-buildfarm-runner')
@@ -209,6 +212,43 @@ function Invoke-Job($job, [string]$runningFile, [string]$resDir) {
     @{ status = $(if ($code) { 'failed' } else { 'ok' }); exitCode = $code; sha = $sha }
 }
 
+# --- updating itself ------------------------------------------------------------------------------------------------
+# $true: a new runner from GitHub's main is in place and running; this one must end now
+$script:updateCheck = [datetime]::MinValue
+function Update-Runner {
+    try {
+        if (-not (Test-Path (Join-Path $src '.git'))) { return $false }
+        $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try {
+            & git -C $src fetch --quiet origin main 2>$null
+            if ($LASTEXITCODE) { return $false }
+            # the file's bytes as they are (a PowerShell pipeline would re-decode them with the console code page)
+            $tmp = Join-Path $Root 'runner.ps1.new'
+            & cmd.exe /c "git -C `"$src`" show FETCH_HEAD:tools/buildfarm/runner.ps1 > `"$tmp`" 2>nul"
+            if ($LASTEXITCODE -or -not (Test-Path $tmp)) { return $false }
+            $new = [IO.File]::ReadAllText($tmp); Remove-Item -Force $tmp
+            if (-not $new) { return $false }
+            $sha = (& git -C $src rev-parse FETCH_HEAD 2>$null | Select-Object -First 1)
+        } finally { $ErrorActionPreference = $eap }
+        $me = $PSCommandPath
+        $old = [IO.File]::ReadAllText($me)
+        # line endings do not count (git may check the file out with LF or CRLF)
+        if ($new.Replace("`r`n", "`n").Trim() -eq $old.Replace("`r`n", "`n").Trim()) { return $false }
+        $errs = $null
+        [void][Management.Automation.Language.Parser]::ParseInput($new, [ref]$null, [ref]$errs)
+        if ($errs) { Log "update: main's runner.ps1 ($sha) does not parse, staying on v$RunnerVersion"; return $false }
+        Copy-Item -Force $me "$me.prev"
+        [IO.File]::WriteAllText($me, $new, (New-Object Text.UTF8Encoding $false))
+        Log "update: runner.ps1 from main ($sha), restarting"
+        # the new one starts as soon as this one lets go of the mutex; hidden like the task starts it. (If this
+        # fails, the task's 15-minute trigger starts the new file anyway.)
+        $hb.stop = $true
+        $mutex.ReleaseMutex()
+        Start-Process -FilePath "$env:WINDIR\System32\conhost.exe" -WindowStyle Hidden -ArgumentList ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Farm "{1}" -Root "{2}"' -f $me, $Farm, $Root)
+        return $true
+    } catch { Log "update failed: $($_.Exception.Message)"; return $false }
+}
+
 # --- the loop ---------------------------------------------------------------------------------------------------------
 # a job this host was on when it stopped (restart, reboot, crash) goes back to the queue: its requester still waits
 if (Send-Heartbeat) {
@@ -270,5 +310,9 @@ while ($true) {
         }
     }
     if ($Once -and -not $next) { break }
+    if (-not $next -and -not $Once -and ((Get-Date) - $script:updateCheck).TotalMinutes -ge 10) {
+        $script:updateCheck = Get-Date
+        if (Update-Runner) { break }
+    }
     Start-Sleep -Seconds 10   # a shared bake's first unit should not wait long
 }

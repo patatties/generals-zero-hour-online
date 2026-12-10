@@ -26,6 +26,9 @@ for the account each machine uses on the NAS.
   Task Scheduler task "ZHO build-farm runner" (at logon and every 15 min if it stopped, `conhost --headless`, task
   priority 10). One job at a time. It checks out exactly the requested commit from GitHub in
   `%USERPROFILE%\GeneralsBuild\farm\src`, so **the commit must be pushed**. Log: `...\farm\runner.log`.
+  It keeps itself up to date: when idle it compares itself with `tools/buildfarm/runner.ps1` on GitHub's `main`
+  every 10 minutes; a different one that parses replaces it (the old one kept as `runner.ps1.prev`) and is started
+  hidden in its place. A merged runner change reaches the gaming pc within about 10 minutes.
 * `submit.ps1`: the requester side (the laptop, or any thread).
 
 ## Realism bakes: shared automatically
@@ -70,8 +73,8 @@ powershell -ExecutionPolicy Bypass -File tools\buildfarm\submit.ps1 -Script mod\
 Tools as on the laptop, under `%USERPROFILE%\GeneralsBuild\tools`: `blender-4.2.9-windows-x64` (the zip from
 download.blender.org), `python` (the Python 3.12 embeddable zip from python.org), `OpenSAGE.BlenderPlugin`
 (`git clone --recurse-submodules https://github.com/OpenSAGE/OpenSAGE.BlenderPlugin.git`: the GitHub zip lacks the
-`blender_addon_updater` submodule and the cameos then fail on `import io_mesh_w3d`). Zero Hour installed through Steam. Then `install.ps1` (once; again after `runner.ps1`
-changes; `-Uninstall` removes the task).
+`blender_addon_updater` submodule and the cameos then fail on `import io_mesh_w3d`). Zero Hour installed through Steam. Then `install.ps1` (once; again only when `install.ps1`
+itself changes, the runner updates itself; `-Uninstall` removes the task).
 
 ## Liveness, and why
 
