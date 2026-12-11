@@ -26,6 +26,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameNetwork/NetTest.h"
+#include "GameNetwork/ZhoQuickPlay.h"
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CommandLine.h"
 #include "Common/CRCDebug.h"
@@ -1319,6 +1320,16 @@ static CommandLineParam paramsForEngineInit[] =
 {
 	{ "-nosteam", parseNoSteam },
 	{ "-steamJoin", parseSteamJoin },
+	// ZHO: join or host straight from the command line (TwoFly), see GameNetwork/ZhoQuickPlay.h
+	{ "-join", ZhoQuickPlay_ParseJoin },
+	{ "-password", ZhoQuickPlay_ParsePassword },
+	{ "-host", ZhoQuickPlay_ParseHost },
+	{ "-gameName", ZhoQuickPlay_ParseGameName },
+	{ "-hostMap", ZhoQuickPlay_ParseHostMap },
+	{ "-players", ZhoQuickPlay_ParsePlayers },
+	{ "-startingCash", ZhoQuickPlay_ParseStartingCash },
+	{ "-superweapons", ZhoQuickPlay_ParseSuperweapons },
+	{ "-who", ZhoQuickPlay_ParseWho },
 	{ "-nologo", parseNoLogo }, // TheSuperHackers @tweak Is now available in Release builds.
 	{ "-noshellmap", parseNoShellMap },
 	{ "-noShellAnim", parseNoWindowAnimation }, // TheSuperHackers @tweak Is now available in Release builds.

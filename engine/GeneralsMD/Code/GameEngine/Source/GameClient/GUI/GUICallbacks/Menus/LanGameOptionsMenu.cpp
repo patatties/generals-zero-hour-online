@@ -57,6 +57,8 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetTest.h"
+#include "GameNetwork/ZhoQuickPlay.h"
+#include "Lib/ZhoLog.h"
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/GameText.h"
 #include "GameNetwork/GUIUtil.h"
@@ -631,6 +633,54 @@ static void handleStartingCashSelection()
   }
 }
 
+//-------------------------------------------------------------------------------------------------
+/** ZHO: -host from the command line: starting money, superweapons and the player limit */
+//-------------------------------------------------------------------------------------------------
+static void applyQuickHostOptions( LANGameInfo *game )
+{
+	Int cash = ZhoQuickPlay_GetStartingCash();
+	if (cash >= 0 && TheMultiplayerSettings)
+	{
+		// the nearest amount the game offers (the setup screen only knows those)
+		const MultiplayerStartingMoneyList &list = TheMultiplayerSettings->getStartingMoneyList();
+		const Money *best = nullptr;
+		Int bestDiff = 0;
+		for (MultiplayerStartingMoneyList::const_iterator it = list.begin(); it != list.end(); ++it)
+		{
+			Int diff = abs((Int)it->countMoney() - cash);
+			if (best == nullptr || diff < bestDiff)
+			{
+				best = &(*it);
+				bestDiff = diff;
+			}
+		}
+		if (best)
+		{
+			game->setStartingCash(*best);
+			ZHO_LOG(ZHO_LOG_NORMAL, ("quickplay: starting cash %u (asked %d)", best->countMoney(), cash));
+		}
+	}
+	Int superweapons = ZhoQuickPlay_GetSuperweapons();
+	if (superweapons >= 0)
+		game->setSuperweaponRestriction(superweapons ? 0 : 1);
+
+	Int maxPlayers = ZhoQuickPlay_GetMaxPlayers();
+	if (maxPlayers > 0)
+	{
+		Int closed = 0;
+		for (Int i = maxPlayers; i < MAX_SLOTS; ++i)
+		{
+			LANGameSlot *slot = game->getLANSlot(i);
+			if (slot && slot->isOpen())
+			{
+				slot->setState(SLOT_CLOSED);
+				++closed;
+			}
+		}
+		ZHO_LOG(ZHO_LOG_NORMAL, ("quickplay: at most %d players (%d slots closed)", maxPlayers, closed));
+	}
+}
+
 static void handleLimitSuperweaponsClick()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -863,6 +913,11 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		slot->setPlayerTemplate( pref.getPreferredFaction() );
 		slot->setNATBehavior(FirewallHelperClass::FIREWALL_TYPE_SIMPLE);
 		AsciiString mapName = NetTest_PickMap(pref.getPreferredMap()); // ZHO: test needs room for all players
+		// ZHO: -host from the command line, its first setup screen only: -hostMap, -startingCash, -superweapons, -players
+		static Bool quickApplied = FALSE;
+		Bool quick = !quickApplied && ZhoQuickPlay_IsHostedGame(game->getName());
+		if (quick)
+			mapName = ZhoQuickPlay_PickMap(mapName);
 		const MapMetaData *mapData = TheMapCache->findMap(mapName);
 		if (mapData != nullptr)
 		{
@@ -878,6 +933,11 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 			TheLAN->GetMyGame()->setMapSize( mapData->m_filesize );
 
 			TheLAN->GetMyGame()->adjustSlotsForMap(); // BGC- adjust the slots for the selected map.
+		}
+		if (quick)
+		{
+			quickApplied = TRUE;
+			applyQuickHostOptions(game);
 		}
 
 		//GadgetTextEntrySetText(comboBoxPlayer[0], TheLAN->GetMyName());

@@ -29,6 +29,7 @@
 #include "Common/Registry.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/NetTest.h"
+#include "GameNetwork/ZhoQuickPlay.h"
 #include "GameNetwork/networkutil.h"
 #include "Common/GlobalData.h"
 #include "Common/RandomValue.h"
@@ -422,6 +423,9 @@ void LANAPI::update()
 			case LANMessage::MSG_INACTIVE:		// someone is telling us that we're inactive.
 				handleInActive( msg, senderIP );
 				break;
+			case LANMessage::MSG_ZHO_GAME_TITLE:	// Mod: a host's name for its game, password or not
+				handleZhoGameTitle( msg, senderIP );
+				break;
 
 			default:
 				DEBUG_LOG(("Unknown LAN message type %d", msg->messageType));
@@ -643,6 +647,7 @@ void LANAPI::RequestGameJoin( LANGameInfo *game, UnsignedInt ip /* = 0 */ )
 	AsciiString s;
 	GetStringFromRegistry("\\ergc", "", s);
 	strlcpy(msg.GameToJoin.serial, s.str(), ARRAY_SIZE(msg.GameToJoin.serial));
+	msg.GameToJoin.zhoPasswordHash = ZhoQuickPlay_JoinPasswordHash();	// Mod: -password
 
 	sendMessage(&msg, ip);
 
@@ -726,8 +731,28 @@ void LANAPI::RequestGameAnnounce()
 			reply.GameInfo.isDirectConnect = m_currentGame->getIsDirectConnect();
 
 			sendMessage(&reply);
+			sendZhoGameTitle(0);
 		}
 	}
+}
+
+// Mod: the name the host gave its game (-gameName) and whether it needs a password (-password).
+// Sent right after our GAME_ANNOUNCE (and its direct-connect reply), only for the game created by -host.
+void LANAPI::sendZhoGameTitle( UnsignedInt ip )
+{
+	if (!m_currentGame || m_currentGame->getIP(0) != m_localIP || !ZhoQuickPlay_IsHostedGame(m_currentGame->getName()))
+		return;
+	UnicodeString title = ZhoQuickPlay_GetGameName();
+	Bool locked = ZhoQuickPlay_HostPasswordHash() != 0;
+	if (title.isEmpty() && !locked)
+		return;
+	LANMessage msg;
+	fillInLANMessage( &msg );
+	msg.messageType = LANMessage::MSG_ZHO_GAME_TITLE;
+	wcslcpy(msg.ZhoTitle.gameName, m_currentGame->getName().str(), ARRAY_SIZE(msg.ZhoTitle.gameName));
+	msg.ZhoTitle.locked = locked;
+	wcslcpy(msg.ZhoTitle.title, title.str(), ARRAY_SIZE(msg.ZhoTitle.title));
+	sendMessage(&msg, ip);
 }
 
 void LANAPI::RequestAccept()

@@ -53,6 +53,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameNetwork/NetTest.h"
+#include "GameNetwork/ZhoQuickPlay.h"
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
@@ -512,6 +513,34 @@ static void checkSteamPendingJoin()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Mod: -join / -host on the command line (TwoFly): open the multiplayer screen (LAN, or Online for
+    -host online) once; the lobby then joins or creates the game (LanLobbyMenu.cpp). */
+//-------------------------------------------------------------------------------------------------
+static void checkQuickPlay()
+{
+	if (!ZhoQuickPlay_WantsMultiplayerScreen() || buttonPushed || TheShell == nullptr)
+		return;
+	ZhoQuickPlay_MultiplayerScreenOpened();
+	Bool online = ZhoQuickPlay_IsOnline();
+	if (online)
+	{
+		if (showSteamUnavailable())
+		{
+			// never a dead end: the box says why, the player stays in the main menu with Network (LAN) at hand
+			AsciiString why;
+			why.format("-host online: Steam is not available (%s)", TheSteam ? TheSteam->getLastError().str() : "no Steam");
+			ZhoQuickPlay_Cancel(why.str());
+			return;
+		}
+	}
+	ZHO_LOG(ZHO_LOG_NORMAL, ("mainmenu: %s from the command line, opening %s", ZhoQuickPlay_IsHost() ? "host" : "join", online ? "Online" : "LAN"));
+	buttonPushed = TRUE;
+	steamJoinPushed = TRUE;	// reset by MainMenuInit, like a Steam join
+	SteamLAN_SetActive(online);
+	TheShell->push( "Menus/LanLobbyMenu.wnd" );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Initialize the main menu */
 //-------------------------------------------------------------------------------------------------
 void MainMenuInit( WindowLayout *layout, void *userData )
@@ -933,6 +962,9 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	// left the shell with neither the main menu nor the lobby).
 	if (!justEntered && !dontAllowTransitions)
 		checkSteamPendingJoin();
+	// -join / -host from the command line (TwoFly): open the multiplayer screen once.
+	if (!justEntered && !dontAllowTransitions)
+		checkQuickPlay();
 
 	if(showLogo && dontAllowTransitions == FALSE)
 	{
