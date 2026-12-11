@@ -20,6 +20,7 @@ the front it runs along +y, from the rear along -y.
 import math
 import numpy as np
 
+import china_style
 import style
 import weather  # noqa: E402
 WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
@@ -29,7 +30,7 @@ BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 # object order of the bake (ecm.py)
 (OBJ_CHASSIS, OBJ_WHEELS_L, OBJ_WHEELS_R, OBJ_BEACONS, OBJ_TURRET, OBJ_ARRAY, OBJ_HC06, OBJ_HC07) = range(8)
 GROUND = 0.0
-SCHEME = "pla_green"
+SCHEME = "pla_ea"               # china_style (compose sets it)
 NUMBER = "506"
 CODE = "2-31"
 G_VANE, G_DISH, G_FACE = 9, 11, 20
@@ -167,6 +168,7 @@ def detail(c: Canvas):
         ux = np.where(sel, x - wx, ux)
         uz = np.where(sel, z - wz, uz)
     disc = wo & (best < rad - 0.04) & (c.paint == BODY)
+    china_style.wheels(c, disc, best, rad)
     c.seam(best - (rad - 0.075), disc, w=0.012, k=0.7)
     ang = np.arctan2(uz, ux)
     rb = rad * 0.42
@@ -185,7 +187,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)], weather=WEATHER)
+    return china_style.compose(c, variant, weather=WEATHER)
 
 
 if __name__ == "__main__":

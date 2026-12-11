@@ -16,6 +16,7 @@ Input: the baked maps and GEO from listeningoutpost.py. Output: HxWx3 float imag
 import math
 import numpy as np
 
+import china_style
 import style
 import weather  # noqa: E402
 WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
@@ -28,7 +29,7 @@ BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 MAST = list(range(OBJ_TURRET, 16))
 NUMBER = "415"
 CODE = "4-15"
-CAMO = [0.25, 0.10]
+BLOTCH = 0.22                  # share of darker green blotches (china_style; EA's China units have no sand/brown)
 G_VANE, G_BEAM, G_FOOT, G_FACE = 20, 42, 44, 45
 
 
@@ -151,6 +152,7 @@ def detail(c: Canvas):
         ux = np.where(sel, x - wx, ux)
         uz = np.where(sel, z - wz, uz)
     disc = wo & (best < 0.33) & (c.paint == BODY)
+    china_style.wheels(c, disc, best, 0.33)
     c.seam(best - 0.28, disc, w=0.012, k=0.7)
     ang = np.arctan2(uz, ux)
     rb = 0.21
@@ -166,8 +168,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    wg, ws, wb = style.camo_weights(c, CAMO)
-    return style.compose(c, variant, layers=[("pla_green", wg), ("pla_sand", ws), ("pla_brown", wb)], weather=WEATHER)
+    return china_style.compose(c, variant, blotch=BLOTCH, weather=WEATHER)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ weapon-station plinth, red "<" chevrons and a red band on the barrels like EA's 
 """
 import numpy as np
 
+import china_style
 import style
 import weather  # noqa: E402
 WEATHER = weather.Weather(dust_rgb=(0.64, 0.58, 0.45), grime_rgb=(0.17, 0.16, 0.11))   # light dust
@@ -16,7 +17,7 @@ from style import Canvas, _nearest, _periodic
 BODY, RUBBER, METAL, GLASS, BLACK, GRILLE, TARP, LIGHT = range(8)
 # bake object order (emperor.py)
 O_CHASSIS, O_TURRET, O_GUN, O_MODULE, O_HC02, O_HC03, O_HCGUN, O_HC01 = range(8)
-SCHEME = "pla_green"
+SCHEME = "pla_ea"               # china_style (compose sets it)
 UNIT_NO = "100"
 
 
@@ -156,7 +157,7 @@ def detail(c: Canvas):
 def paint(maps, geo, variant="new"):
     c = Canvas(maps, geo)
     detail(c)
-    return style.compose(c, variant, layers=[(SCHEME, None)], weather=WEATHER)
+    return china_style.compose(c, variant, weather=WEATHER)
 
 
 if __name__ == "__main__":

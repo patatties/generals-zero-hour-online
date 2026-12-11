@@ -307,6 +307,7 @@ as before.
 | `models\weather.py` | the weathering pass every unit gets on top of its paint (the standard: see "Weathering"): AO depth, near-black seams with a lit lip, grime, mottle, streaks traced down the surfaces, dust, edge highlights, chips, EA-style damage |
 | `texmeasure.py` | measures a texture's painted look (EA's through their W3D UVs, ours from the saved bakes): the numbers of the weathering standard |
 | `models\style.py` | the shared Generals-style paint ("style 2", numpy) of the batch A units: the originals' value blocks (light tops, dark olive sides), black outlines, decals (star-in-shield emblem, stencils, chevrons, hazard stripes, tactical signs), team colour in big solid `HOUSECOLOR*` areas, damage; built on `abrams_paint`'s canvas |
+| `models\china_style.py` | the China look on top of style 2 (EA's China skins, measured in `china-style.md`): scheme `pla_ea` (green olive), panel shading, dark green smudges and runs, a stronger lit bevel, cream road-wheel rims (`wheels()`), the plain red star (`star()`); `compose(c, variant, blotch=0)` replaces `style.compose` in a China unit's paint module |
 | `models\hmmwv.py`, `hmmwv_paint.py` | HMMWV M1151 on the Humvee (`avhummer*`) |
 | `models\m997.py`, `m997_paint.py` | M997 ambulance on the Ambulance (`avambulance*`) |
 | `models\himars.py`, `himars_paint.py` | M142 HIMARS on the Tomahawk (`avtomahawk*`; the missile `avtomahawk_m` stays) |
@@ -872,7 +873,9 @@ Twelve units, one script each (`models\<unit>.py`, `<unit>_paint.py`), built the
 original's fixed bones (`bonecheck.py`: identical for every file), at the ground scale curve (`scale.md`), painted with
 `style.py` in the PLA olive scheme `pla_green` (EA's China vehicles are plain olive with light tops); only the
 artillery and recon units (Inferno, Nuke cannon, Listening outpost) get soft sand/brown blotches (`pla_sand`,
-`pla_brown`). Decals are generic and our own: red stars with a cream rim, white three-digit numbers, bumper codes, red
+`pla_brown`). **Since Dec 10 all of them except the Battlemaster and the dozer are painted with `china_style.py`
+instead** (EA's China look: green olive, panel shading, dark green smudges, cream road wheels; the artillery and recon
+units get dark green blotches, no sand/brown; see `china-style.md`). Decals are generic and our own: red stars with a cream rim, white three-digit numbers, bumper codes, red
 stripes and chevrons (EA's red marks on the China guns), hazard stripes on spades, blades, outriggers and tow points;
 no characters, no unit insignia. Team colour is big `HOUSECOLOR*` meshes where EA's have theirs. In-game shots:
 `stillshots.ps1 -StressUnits <template> -Unit <template> -Label <unit>`.
