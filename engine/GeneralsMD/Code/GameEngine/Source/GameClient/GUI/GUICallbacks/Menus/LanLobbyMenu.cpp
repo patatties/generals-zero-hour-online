@@ -64,6 +64,7 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetTest.h"
+#include "GameNetwork/ZhoQuickPlay.h"
 #include "GameNetwork/LANGameInfo.h"
 #include "GameNetwork/Steam/SteamService.h"
 #include "GameNetwork/Steam/SteamSocket.h"
@@ -869,7 +870,10 @@ static void mpDisplayGameList(GameWindow *listbox, LANGameInfo *gameList)
 		MPGameRow &row = rows[numRows];
 		row.game = game;
 		row.host = game->getIP(0);
-		row.name = game->getPlayerName(0);
+		// the host's name for its game (-gameName) when it gave one, else the host's player name
+		row.name = game->getZhoTitle().isEmpty() ? game->getPlayerName(0) : game->getZhoTitle();
+		if (game->isZhoLocked())
+			row.name.concat(L" [password]");
 		row.map = mpMapName(game);
 		row.players = game->getNumPlayers();
 		row.maxPlayers = game->getMaxPlayers();
@@ -1246,8 +1250,8 @@ static void mpStartNetwork()
 
 	// Choose an IP address, then initialize the LAN singleton
 	UnsignedInt IP = TheGlobalData->m_defaultIP;
-	if (NetTest_IsActive() && TheNetTest.localIP != 0)
-		IP = TheNetTest.localIP; // ZHO: several test instances on one PC, each on its own loopback address
+	if (TheNetTest.localIP != 0)
+		IP = TheNetTest.localIP; // ZHO: several test instances on one PC, each on its own loopback address (-netTestIP, also without -netTest)
 	IPEnumeration IPs;
 	const WideChar* IPSource;
 	if (SteamLAN_IsActive())
@@ -1534,6 +1538,96 @@ void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 
 
 //-------------------------------------------------------------------------------------------------
+// Mod: -join / -host from the command line (TwoFly), see GameNetwork/ZhoQuickPlay.h.
+// Join: the host's game as soon as it is listed (else a direct connect to the address), retried every
+// 3 s for 20 s; then the player stays here. Host: create the game once the screen is up (Online: once
+// in the Steam lobby); the game setup screen then applies map, players, money and superweapons.
+//-------------------------------------------------------------------------------------------------
+static const UnsignedInt QUICK_JOIN_TIMEOUT_MS = 20 * 1000;
+static const UnsignedInt QUICK_ONLINE_TIMEOUT_MS = 30 * 1000;
+static UnsignedInt quickSince = 0;
+static UnsignedInt quickNextTry = 0;
+static Bool quickHostCreated = FALSE;
+
+static void quickStop(const char *why, const WideChar *chat)
+{
+	ZhoQuickPlay_Cancel(why);
+	if (chat)
+		steamChat(chat);
+}
+
+static void updateQuickPlay()
+{
+	ZhoQuickMode mode = ZhoQuickPlay_GetMode();
+	if (mode == ZHOQUICK_OFF || TheLAN == nullptr || LANbuttonPushed || TheLAN->GetMyGame() != nullptr)
+		return;
+	UnsignedInt now = timeGetTime();
+	if (quickSince == 0)
+	{
+		quickSince = now;
+		quickNextTry = now + 1500;	// let the lobby come up and hear the games around
+		if (mode == ZHOQUICK_JOIN)
+			steamChat(L"Joining the game from the command line...");
+	}
+
+	if (mode == ZHOQUICK_JOIN)
+	{
+		UnsignedInt ip = ZhoQuickPlay_GetJoinIP();
+		if (ip == 0)
+		{
+			steamChat(L"The address to join (-join) cannot be found.");
+			return;
+		}
+		if (now - quickSince > QUICK_JOIN_TIMEOUT_MS)
+		{
+			UnicodeString text;
+			text.format(L"No game found at %d.%d.%d.%d. Pick a game from the list.", PRINTF_IP_AS_4_INTS(ip));
+			AsciiString why;
+			why.format("-join: no game at %d.%d.%d.%d within 20 s; staying in the multiplayer screen", PRINTF_IP_AS_4_INTS(ip));
+			quickStop(why.str(), text.str());
+			return;
+		}
+		if ((Int)(now - quickNextTry) < 0 || TheLAN->IsActionPending())
+			return;
+		quickNextTry = now + 3000;
+		LANGameInfo *game = TheLAN->LookupGameByHost(ip);
+		if (game != nullptr && !game->isGameInProgress())
+			TheLAN->RequestGameJoin(game);
+		else
+			TheLAN->RequestGameJoinDirectConnect(ip);	// not listed (yet, or another network): ask the host itself
+		return;
+	}
+
+	// host
+	if (quickHostCreated)
+		return;
+	if (mode == ZHOQUICK_HOST_ONLINE)
+	{
+		if (!mpIsSteam() || !TheSteam->isInRoom())
+		{
+			if (now - quickSince > QUICK_ONLINE_TIMEOUT_MS)
+				quickStop("-host online: the Steam lobby was not reached within 30 s", L"Could not reach the online lobby to host the game.");
+			return;
+		}
+		Int who = ZhoQuickPlay_GetWho();
+		if (who >= 0 && mpFriendsOnly != (who == 1))
+		{
+			mpFriendsOnly = (who == 1);
+			mpApplySource();
+		}
+	}
+	if ((Int)(now - quickNextTry) < 0 || TheLAN->IsActionPending())
+		return;
+	quickHostCreated = TRUE;
+	TheLAN->RequestGameCreate(UnicodeString::TheEmptyString, FALSE);
+	LANGameInfo *game = TheLAN->GetMyGame();
+	if (game != nullptr)
+		ZhoQuickPlay_SetHostedGame(game->getName());
+	else
+		quickStop("-host: the game could not be created", nullptr);
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Lan Lobby menu update method */
 //-------------------------------------------------------------------------------------------------
 void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
@@ -1564,6 +1658,9 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 
 	if (TheShell->isAnimFinished())
 		updateSteamLobby();
+
+	if (TheShell->isAnimFinished())
+		updateQuickPlay();
 
 	// Mod: keep ping, friends and the lobby count fresh.
 	if (TheShell->isAnimFinished() && TheLAN && !LANbuttonPushed)
@@ -1735,6 +1832,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					//shellmapOn = TRUE;
 					LANbuttonPushed = true;
 					DEBUG_LOG(("Back was hit - popping to main menu"));
+					ZhoQuickPlay_Cancel("the player left the multiplayer screen");
 					TheShell->pop();
 					delete TheLAN;
 					TheLAN = nullptr;

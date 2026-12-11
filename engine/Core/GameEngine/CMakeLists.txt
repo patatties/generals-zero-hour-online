@@ -563,6 +563,7 @@ set(GAMEENGINE_SRC
     Include/GameNetwork/NetPacketStructs.h
     Include/GameNetwork/NetSocket.h
     Include/GameNetwork/NetTest.h
+    Include/GameNetwork/ZhoQuickPlay.h
     Include/GameNetwork/NetworkDefs.h
     Include/GameNetwork/NetworkInterface.h
     Include/GameNetwork/networkutil.h
@@ -1174,6 +1175,7 @@ set(GAMEENGINE_SRC
     Source/GameNetwork/NetPacketStructs.cpp
     Source/GameNetwork/NetSocket.cpp
     Source/GameNetwork/NetTest.cpp
+    Source/GameNetwork/ZhoQuickPlay.cpp
     Source/GameNetwork/Network.cpp
     Source/GameNetwork/NetworkUtil.cpp
     Source/GameNetwork/Steam/SteamService.cpp

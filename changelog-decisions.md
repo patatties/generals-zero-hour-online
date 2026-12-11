@@ -1,5 +1,20 @@
 # Changelog and decisions
 
+## 2026-12-11 (TwoFly: join, host and update from the command line)
+- Tracker issue patatties/gamesdev-tracker#5. TwoFly (Peter's launcher for all his games) wants to join, host and
+  update without going through the game's menus. New switches (README, section "Command line"): `--update-only`
+  (launcher; exit 0/1/2), `-join <ip>`, `-password`, `-host lan|online`, `-gameName`, `-hostMap`, `-players`,
+  `-startingCash`, `-superweapons on|off`, `-who all|friends` (engine, `GameNetwork/ZhoQuickPlay.cpp`).
+- `-hostMap` and not `-map`: EA's `-map` loads a map straight into a game.
+- LAN games had no name of their own (the 16-character game key holds only the host's IP and a seed) and no
+  password. The host now sends `MSG_ZHO_GAME_TITLE` after each announce (title + "locked"), and a join request
+  carries a hash of `-password` (FNV-1a with a fixed prefix, never the password itself). A host started with
+  `-password` refuses a wrong or missing one (`RET_ZHO_WRONG_PASSWORD`). Older builds ignore the new message. This
+  is a lobby change only, no simulation change: replays and matches are unaffected.
+- A player without TwoFly cannot type a password in the browser yet; the refusal says how to join with one.
+- `-join` tries every 3 s for 20 s (the listed game, else a direct connect to the address), with no message boxes while it
+  retries. A refusal (full, wrong password, other version) stops it with the game's normal message.
+
 ## 2026-12-11 (hotfix: black ground in 0.9.5)
 - Peter's GAMING-PC (3440x1440, AA 8x) drew the ground black in 0.9.5 (roads, buildings, units fine). The same exe
   and the same paks (SHA-256 equal to the GitHub assets) draw it on the laptop at his settings, on five maps, and on

@@ -16,6 +16,18 @@ Mod for vanilla C&C Generals: Zero Hour (Steam). End result: Zero Hour packed in
 `changelog-decisions.md` first. EA's game files (`.big`, exe's, assets) never go into this repository;
 `engine/` is EA's GPL-3.0 source via TheSuperHackers/GeneralsGameCode, and nothing is ever submitted upstream.
 
+# Taken: GitHub-issues in patatties/gamesdev-tracker
+
+Alle taken voor Peters games staan als issues in de privé-repo `patatties/gamesdev-tracker`, met een label per game
+(`cod2`, `cod4`, `generals`, `deathrally`, `tab`, `gta2`, `fifa98`). Deze repo is `generals`. Werkwijze (Peter,
+2026-12-11):
+
+- Kijk bij de start van elke sessie naar de open issues met label `generals`:
+  `gh issue list --repo patatties/gamesdev-tracker --label generals --state open`.
+- Pak ze op volgens de programmeerregels hierboven: een branch en PR in deze repo.
+- Breng een release uit via de release-manager (thread "Beheer merges en releases"); threads mergen of releasen niet zelf.
+- Sluit het issue pas na de release, met een korte uitleg van wat er nu kan (zoals nieuwe opdrachtregel-opties).
+
 # Werkmap
 
 Alle werk gebeurt voortaan vanuit `C:\Users\peter\OneDrive\Gamesdev\claude-generals` (sinds 2026-12-11, op verzoek van

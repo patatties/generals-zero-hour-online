@@ -162,12 +162,19 @@ public:
 		return 0;
 	}
 
+	/// Mod: the name the host gave the game (-gameName) and whether it needs a password (-password),
+	/// from the host's MSG_ZHO_GAME_TITLE. Empty title: the browser shows the host's name, as before.
+	void setZhoTitle( const UnicodeString &title, Bool locked ) { m_zhoTitle = title; m_zhoLocked = locked; }
+	const UnicodeString &getZhoTitle() const { return m_zhoTitle; }
+	Bool isZhoLocked() const { return m_zhoLocked; }
 
 private:
 	LANGameInfo *m_next;																///< Pointer for linked list
 	UnsignedInt m_lastHeard;														///< The last time we heard from this game (for timeout purposes)
 	UnicodeString m_gameName;														///< Game name.  @todo: are game names based off of host player names?
 	Bool m_isDirectConnect;															///< Is this game a direct connect game, or a LAN game?
+	UnicodeString m_zhoTitle;
+	Bool m_zhoLocked = FALSE;
 };
 
 void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList );

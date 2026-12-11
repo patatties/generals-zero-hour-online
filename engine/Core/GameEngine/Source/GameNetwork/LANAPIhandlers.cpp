@@ -39,6 +39,10 @@
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameClient/MapUtil.h"
+#include "GameNetwork/ZhoQuickPlay.h"
+#include "Lib/ZhoLog.h"
+
+static void applyPendingZhoTitle( LANGameInfo *game, UnsignedInt senderIP );	// Mod: see handleZhoGameTitle
 
 void LANAPI::handleRequestLocations( LANMessage *msg, UnsignedInt senderIP )
 {
@@ -70,6 +74,7 @@ void LANAPI::handleRequestLocations( LANMessage *msg, UnsignedInt senderIP )
 					reply.GameInfo.isDirectConnect = m_currentGame->getIsDirectConnect();
 
 					sendMessage(&reply);
+					sendZhoGameTitle(0);
 				}
 			}
 			else
@@ -132,6 +137,7 @@ void LANAPI::handleGameAnnounce( LANMessage *msg, UnsignedInt senderIP )
 				delete game;
 				return;
 			}
+			applyPendingZhoTitle(game, senderIP);
 			RequestGameJoin(game, m_directConnectRemoteIP);
 		}
 	}
@@ -155,6 +161,8 @@ void LANAPI::handleGameAnnounce( LANMessage *msg, UnsignedInt senderIP )
 			delete game;
 			game = nullptr;
 		}
+		if (game)
+			applyPendingZhoTitle(game, senderIP);
 
 		OnGameList( m_games );
 	//	if (game == m_currentGame && !m_inLobby)
@@ -207,7 +215,71 @@ void LANAPI::handleRequestGameInfo( LANMessage *msg, UnsignedInt senderIP )
 			reply.GameInfo.isDirectConnect = m_currentGame->getIsDirectConnect();
 
 			sendMessage(&reply, senderIP);
+			sendZhoGameTitle(senderIP);
 		}
+	}
+}
+
+// Mod: MSG_ZHO_GAME_TITLE, see LANAPI::sendZhoGameTitle. Packets that arrive together are not always handled in
+// the order they were sent, so a title for a game not seen yet waits here until its GAME_ANNOUNCE.
+namespace
+{
+	struct PendingZhoTitle
+	{
+		UnicodeString key;
+		UnicodeString title;
+		Bool locked;
+		UnsignedInt hostIP;
+	};
+	PendingZhoTitle s_pendingTitles[8];
+	Int s_nextPendingTitle = 0;
+}
+
+static void applyPendingZhoTitle( LANGameInfo *game, UnsignedInt senderIP )
+{
+	for (Int i = 0; i < (Int)ARRAY_SIZE(s_pendingTitles); ++i)
+	{
+		PendingZhoTitle &p = s_pendingTitles[i];
+		if (p.hostIP == senderIP && !p.key.isEmpty() && p.key.compare(game->getName()) == 0)
+		{
+			game->setZhoTitle(p.title, p.locked);
+			ZHO_LOG(ZHO_LOG_NORMAL, ("lan: the game of %d.%d.%d.%d is called '%ls'%s", PRINTF_IP_AS_4_INTS(senderIP), p.title.str(),
+				p.locked ? " (password)" : ""));
+			p.key.clear();
+		}
+	}
+}
+
+void LANAPI::handleZhoGameTitle( LANMessage *msg, UnsignedInt senderIP )
+{
+	msg->ZhoTitle.gameName[ARRAY_SIZE(msg->ZhoTitle.gameName) - 1] = 0;
+	msg->ZhoTitle.title[ARRAY_SIZE(msg->ZhoTitle.title) - 1] = 0;
+	// the browser draws it on one line: no control characters
+	WideChar clean[g_zhoGameTitleLength + 1];
+	Int n = 0;
+	for (const WideChar *p = msg->ZhoTitle.title; *p && n < g_zhoGameTitleLength; ++p)
+		clean[n++] = (*p < L' ' || (*p >= 0x7f && *p <= 0x9f)) ? L' ' : *p;
+	clean[n] = 0;
+	LANGameInfo *game = LookupGame(UnicodeString(msg->ZhoTitle.gameName));
+	if (!game)
+	{
+		PendingZhoTitle &p = s_pendingTitles[s_nextPendingTitle];
+		s_nextPendingTitle = (s_nextPendingTitle + 1) % (Int)ARRAY_SIZE(s_pendingTitles);
+		p.key = UnicodeString(msg->ZhoTitle.gameName);
+		p.title = UnicodeString(clean);
+		p.locked = msg->ZhoTitle.locked != 0;
+		p.hostIP = senderIP;
+		return;
+	}
+	if (game->getHostIP() != senderIP)
+		return;
+	Bool changed = game->getZhoTitle().compare(clean) != 0 || game->isZhoLocked() != (msg->ZhoTitle.locked != 0);
+	game->setZhoTitle(UnicodeString(clean), msg->ZhoTitle.locked != 0);
+	if (changed)
+	{
+		ZHO_LOG(ZHO_LOG_NORMAL, ("lan: the game of %d.%d.%d.%d is called '%ls'%s", PRINTF_IP_AS_4_INTS(senderIP), clean,
+			msg->ZhoTitle.locked ? " (password)" : ""));
+		OnGameList( m_games );
 	}
 }
 
@@ -307,6 +379,23 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 #if defined(RTS_DEBUG)
 			}
 #endif
+
+			// Mod: a game hosted with -password lets in only who sends the same password (as a hash)
+			if (canJoin && ZhoQuickPlay_IsHostedGame(m_currentGame->getName()))
+			{
+				UnsignedInt want = ZhoQuickPlay_HostPasswordHash();
+				if (want != 0 && msg->GameToJoin.zhoPasswordHash != want)
+				{
+					reply.messageType = LANMessage::MSG_JOIN_DENY;
+					wcslcpy(reply.GameNotJoined.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.GameNotJoined.gameName));
+					reply.GameNotJoined.reason = LANAPIInterface::RET_ZHO_WRONG_PASSWORD;
+					reply.GameNotJoined.gameIP = m_localIP;
+					reply.GameNotJoined.playerIP = senderIP;
+					canJoin = false;
+					ZHO_LOG(ZHO_LOG_NORMAL, ("lan: join of %ls refused: %s", msg->name,
+						msg->GameToJoin.zhoPasswordHash ? "wrong password" : "no password"));
+				}
+			}
 
 // TheSuperHackers @tweak Disables the duplicate serial check
 #if 0

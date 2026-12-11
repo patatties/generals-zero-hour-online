@@ -57,6 +57,7 @@
 static char g_self[MAX_PATH], g_saves[MAX_PATH], g_run[MAX_PATH], g_upd_root[MAX_PATH];
 static FILE *g_log;
 static BOOL g_background;   /* -background (test runs): no windows, no dialogs, other runs beside it */
+static BOOL g_update_only;  /* --update-only (TwoFly's UPDATE button): update, then exit; never the game, never a dialog */
 
 static void logf_(const char *fmt, ...)
 {
@@ -72,7 +73,7 @@ static void die(const char *fmt, ...)
 {
     char msg[1024]; va_list ap; va_start(ap, fmt); vsnprintf(msg, sizeof msg, fmt, ap); va_end(ap);
     logf_("error: %s", msg);
-    if (!g_background) MessageBoxA(NULL, msg, GAME_TITLE, MB_ICONERROR | MB_OK);
+    if (!g_background && !g_update_only) MessageBoxA(NULL, msg, GAME_TITLE, MB_ICONERROR | MB_OK);
     ExitProcess(1);
 }
 
@@ -809,11 +810,13 @@ static void update_finish(void)
     if (g_go_download) SetEvent(g_go_download);   /* Play without pressing Update: it updates anyway (rule: always up to date) */
     {
         if (t) {
-            /* GitHub gets 4 s in all to answer; once a download runs, up to 90 s */
+            /* GitHub gets 4 s in all to answer; once a download runs, up to 90 s. --update-only starts no game
+             * afterwards, so it gives GitHub 15 s and lets a download run to its end (at most an hour). */
             DWORD start = GetTickCount();
             BOOL shown = FALSE;
             for (;;) {
-                DWORD limit = g_downloading ? 90000 : 4000, spent = GetTickCount() - start;
+                DWORD limit = g_downloading ? (g_update_only ? 3600000u : 90000u) : (g_update_only ? 15000u : 4000u);
+                DWORD spent = GetTickCount() - start;
                 if (spent >= limit) break;
                 if (g_downloading && !shown) { status_window("Updating " GAME_TITLE " to %s ...", g_rel.version); shown = TRUE; }
                 DWORD r = MsgWaitForMultipleObjects(1, &t, FALSE, 100, QS_ALLINPUT);
@@ -1451,6 +1454,54 @@ static int run_local_copy(const char *cmd)
 
 #include "prelaunch.c"         /* the settings window before the game, log copying */
 
+/* ------------------------------------------------------------------------------------- update only */
+
+/* --update-only (TwoFly's UPDATE button): the normal self-update (same checks, same files, same place as a
+ * normal start: the kept update in <profile>\update, the content paks, the exe rewritten in place), then exit
+ * without the settings window or the game. No dialog ever waits for a click; started hidden, it shows nothing.
+ * Exit code: 0 up to date or updated, 1 update failed (offline, bad download), 2 updates are off. */
+static int update_only(BOOL all)
+{
+    logf_("update-only: checking (this exe has %s)", g_own_ver);
+    self_update(FALSE);                          /* check, download, pick the newest kept version */
+    int code;
+    if (!strncmp(g_upd_status, "Off", 3)) {
+        code = 2;
+        logf_("update-only: updates are off: %s", g_upd_status + 3);
+    } else if (g_fetch_result == -1 || g_fetch_result == -2) {
+        code = 1;
+        logf_("update-only: update failed (%s)", g_fetch_result == -2 ? "no answer from GitHub" : "download failed, see above");
+    } else {
+        code = 0;
+        if (!all) content_update();              /* the HD textures etc., as at a normal start */
+        if (g_upd_pak.f) {
+            logf_("update-only: updated to %s", g_upd_pak.ft.version);
+            if (!env_is("ZHO_UPDATE_INPLACE", "0")) {
+                status_window("Installing " GAME_TITLE " %s ...", g_upd_pak.ft.version);
+                rewrite_thread(NULL);            /* nothing runs from the exe now: write it at once */
+                status_close();
+            }
+        } else logf_("update-only: up to date (%s)", g_own_ver);
+    }
+    logf_("update-only: exit code %d", code);
+    return code;
+}
+
+/* the command line for the log: the value after -password is never written down */
+static void log_cmdline(const char *what, const char *line)
+{
+    char safe[MAX_PATH * 3 + 64]; snprintf(safe, sizeof safe, "%s", line ? line : "");
+    for (char *p = safe; (p = strstr(p, "-password")) != NULL; p += 9) {
+        if (p != safe && p[-1] != ' ' && p[-1] != '"') continue;
+        if (p[9] != ' ') continue;
+        char *v = p + 10; while (*v == ' ') v++;
+        char *e = v;
+        if (*e == '"') { e++; while (*e && *e != '"') e++; if (*e) e++; } else while (*e && *e != ' ') e++;
+        if (e > v) { memmove(v + 3, e, strlen(e) + 1); memcpy(v, "***", 3); }
+    }
+    logf_("%s %s", what, safe);
+}
+
 /* ------------------------------------------------------------------------------------------- main */
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
@@ -1459,6 +1510,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     GetModuleFileNameA(NULL, g_self, sizeof g_self);
     for (const char *a = cmd; a && (a = strstr(a, "-background")) != NULL; a += 11)   /* the game gets it too */
         if ((a == cmd || a[-1] == ' ') && (a[11] == 0 || a[11] == ' ')) { g_background = TRUE; break; }
+    for (const char *a = cmd; a && (a = strstr(a, "--update-only")) != NULL; a += 13)
+        if ((a == cmd || a[-1] == ' ') && (a[13] == 0 || a[13] == ' ')) { g_update_only = TRUE; break; }
+    if (g_update_only) {                        /* started hidden (TwoFly may): no progress window either */
+        STARTUPINFOA st; GetStartupInfoA(&st);
+        if ((st.dwFlags & STARTF_USESHOWWINDOW) && st.wShowWindow == SW_HIDE) g_background = TRUE;
+    }
 
     char docs[MAX_PATH];
     if (SHGetFolderPathA(NULL, CSIDL_PERSONAL | CSIDL_FLAG_CREATE, NULL, 0, docs) != S_OK) die("Cannot find the Documents folder.");
@@ -1471,7 +1528,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     char logp[MAX_PATH]; snprintf(logp, sizeof logp, "%s\\launcher.log", g_saves);
     char origin[MAX_PATH] = "";                 /* started by the copy on a network drive: it wrote the first lines */
     GetEnvironmentVariableA("ZHO_ORIGIN", origin, sizeof origin);
-    g_log = fopen(logp, (origin[0] || g_background) ? "a" : "w");
+    g_log = fopen(logp, (origin[0] || g_background || g_update_only) ? "a" : "w");
 
     if (!pak_open(&g_self_pak, g_self)) die("%s is damaged: the game inside it cannot be read.", g_self);
     snprintf(g_own_ver, sizeof g_own_ver, "%s", g_self_pak.ft.version[0] ? g_self_pak.ft.version : LAUNCHER_VERSION);
@@ -1483,6 +1540,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if (lc >= 0) { pak_close(&g_self_pak); ExitProcess((UINT)lc); }
 
     delete_old_exes();
+    if (g_update_only) {                        /* the local copy (network drive) did the same above */
+        int code = update_only((g_self_pak.ft.flags & ZHO_PAK_EXTRACT_ALL) != 0);
+        pak_close(&g_upd_pak); pak_close(&g_self_pak);
+        if (g_log) fclose(g_log);
+        return code;
+    }
     BOOL window = prelaunch_will_show(cmd);   /* the window shows: the update check runs while it is open */
     self_update(window);
     if (!prelaunch_show(cmd)) { pak_close(&g_upd_pak); pak_close(&g_self_pak); if (g_log) fclose(g_log); return 0; }
@@ -1545,7 +1608,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     si.cb = sizeof si; si.lpReserved = NULL; si.lpDesktop = NULL; si.lpTitle = NULL; si.cbReserved2 = 0; si.lpReserved2 = NULL;
     si.dwFlags &= STARTF_USESHOWWINDOW;
     PROCESS_INFORMATION pi;
-    logf_("starting %s", line);
+    log_cmdline("starting", line);
     if (!CreateProcessA(exe, line, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, g_run, &si, &pi)) {
         DWORD err = GetLastError();
         if (!all) delete_tree(g_run);
