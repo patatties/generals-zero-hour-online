@@ -45,7 +45,10 @@ tops up to 0.85 (pale cream).
 * `shade()`: style 2's light with more grime (`GRIME` 0.55), **panel shading** (`PANEL_*`: rims along seams, slots
   and hard edges, a blur normalised per atlas island), **mottling** (`MOTTLE*`: domain-warped 3D noise, dark smudges
   and pale patches), a stronger lit bevel (`EDGE_LIFT`) and dark green **runs** (`RUNS`);
-* a greenish grey dust instead of the USA sand.
+* a greenish grey dust instead of the USA sand;
+* the weathering standard (`weather.py`, each unit's `WEATHER`) with olive grime and dust (`WEATHER_GRIME`,
+  `WEATHER_DUST`): its own brown tones turned the green khaki (paint mid r:g:b 1 : 0.91 : 0.67; with olive
+  1 : 0.99 : 0.69, EA 1 : 1.03 : 0.74). How much weathering stays the unit's own `WEATHER`.
 
 Helpers for unit paint modules: `china_style.wheels(c, disc, best, rad)` (EA's cream road-wheel rims),
 `china_style.star(c, u, v, R, where)` (EA's plain red star), `china_style.RED`. Knobs at the top of the module;

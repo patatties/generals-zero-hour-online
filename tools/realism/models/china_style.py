@@ -38,6 +38,7 @@ USE (a China unit's paint module):
 The knobs (PANEL_M, PANEL_DARK, PANEL_LIFT, EDGE_LIFT, GRIME, RUNS) are the China look: change them here, not per
 unit. Units that don't import this module paint exactly as before (style.compose's defaults).
 """
+import copy
 import numpy as np
 
 import style
@@ -54,6 +55,8 @@ MOTTLE = 0.72         # EA's soft dark green smudges over the whole unit (their 
 MOTTLE_M = 0.8        # smudge size (metres, roughly)
 MOTTLE_LIGHT = 0.40   # the pale patches between the smudges
 DUST_RGB = (0.56, 0.55, 0.44)
+WEATHER_GRIME = (0.13, 0.15, 0.09)   # weather.py grime_rgb, olive
+WEATHER_DUST = (0.58, 0.57, 0.43)    # weather.py dust_rgb, olive
 
 # EA's China olive: shadow near-black olive, mid green olive (1 : 1.03 : 0.74), light pale mint ivory
 style.scheme("pla_ea", [(0.07, 0.08, 0.05), (0.16, 0.18, 0.11), (0.28, 0.32, 0.21), (0.44, 0.49, 0.34),
@@ -135,6 +138,12 @@ def compose(c, variant="new", blotch=0.0, extra=None, **kw):
         layers = [("pla_ea", wb), ("pla_ea_dark", wd)]
     else:
         layers = [("pla_ea", None)]
+    w = kw.get("weather")
+    if w is not None:
+        # the weathering standard in olive tones: its brown grime and dust would turn EA's green to khaki
+        w = copy.copy(w)
+        w.grime_rgb, w.dust_rgb = WEATHER_GRIME, WEATHER_DUST
+        kw["weather"] = w
     return style.compose(c, variant, layers=layers, extra=extra, shade_fn=shade, dust_rgb=DUST_RGB, **kw)
 
 
