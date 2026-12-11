@@ -99,9 +99,20 @@ void TileData::updateMips()
 	}
 }
 
+static Int s_extent = 0; ///< TileData::pixelExtent, once decided
+
+Bool TileData::lowerPixelExtent(const char *why)
+{
+	const Int was = pixelExtent();
+	if (was <= TILE_PIXEL_EXTENT_SD) return false;
+	s_extent = was/2;
+	ZhoPak::log("HD terrain: %s; now %d texels per tile, terrain atlas %d wide", why, s_extent, 32*s_extent);
+	ZHO_LOG(ZHO_LOG_NORMAL, ("terrain: %s; now %d texels per tile", why, s_extent));
+	return true;
+}
+
 Int TileData::pixelExtent()
 {
-	static Int s_extent = 0;
 	if (s_extent) return s_extent;
 	s_extent = TILE_PIXEL_EXTENT_SD;
 	Int hd = ZhoPak::hdTerrainCount();
@@ -110,6 +121,11 @@ Int TileData::pixelExtent()
 		// Tiles bigger than the extent used are scaled down when read (WorldHeightMap::readTiles).
 		Int want = TILE_PIXEL_EXTENT_SD*ZhoPak::hdTerrainScale();
 		if (want > TILE_PIXEL_EXTENT_MAX) want = TILE_PIXEL_EXTENT_MAX;
+		// GZHO: ZHO_TERRAIN_TEXELS=64/128/256 caps the texels per tile (64: EA's look with HD terrain installed)
+		const char *cap = getenv("ZHO_TERRAIN_TEXELS");
+		if (cap && atoi(cap) >= TILE_PIXEL_EXTENT_SD) {
+			while (want > atoi(cap) && want > TILE_PIXEL_EXTENT_SD) want /= 2;
+		}
 		if (DX8Wrapper::Is_Initted() && DX8Wrapper::_Get_D3D_Device8()) {
 			const D3DCAPS8 &caps = DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
 			Int ext;
@@ -120,6 +136,7 @@ Int TileData::pixelExtent()
 					break;
 				}
 			}
+			ZhoPak::log("HD terrain: device %s, largest texture %ux%u, aspect %u", DX8Wrapper::Get_Current_Caps()->Get_Driver_Name().str(), (unsigned)caps.MaxTextureWidth, (unsigned)caps.MaxTextureHeight, (unsigned)caps.MaxTextureAspectRatio);
 			if (s_extent != want) {
 				ZhoPak::log("HD terrain: %d texels per tile wanted, the device's largest texture is %ux%u (needs %d)", want, (unsigned)caps.MaxTextureWidth, (unsigned)caps.MaxTextureHeight, 32*want);
 			}

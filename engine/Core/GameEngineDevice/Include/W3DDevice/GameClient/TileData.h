@@ -114,6 +114,9 @@ public:
 	/// use and the device takes a texture atlas of 32 tiles wide (else the next smaller size that it takes), else
 	/// TILE_PIXEL_EXTENT_SD. Decided on the first call, then fixed.
 	static Int pixelExtent();
+	/// GZHO: halves pixelExtent (not below TILE_PIXEL_EXTENT_SD) when the device did not make the atlas at that
+	/// size; tiles already read use their mips. False when it is EA's size already.
+	static Bool lowerPixelExtent(const char *why);
 	/// Width of the terrain texture atlas (and the blend edge texture): 32 tiles.
 	static Int atlasWidth() {return 32*pixelExtent();}
 	/// Mip levels of the terrain atlas: EA's 3 (64, 32, 16 texels a tile) plus one per doubling, so the smallest
