@@ -16,6 +16,13 @@ Mod for vanilla C&C Generals: Zero Hour (Steam). End result: Zero Hour packed in
 `changelog-decisions.md` first. EA's game files (`.big`, exe's, assets) never go into this repository;
 `engine/` is EA's GPL-3.0 source via TheSuperHackers/GeneralsGameCode, and nothing is ever submitted upstream.
 
+# Werkmap
+
+Alle werk gebeurt voortaan vanuit `C:\Users\peter\OneDrive\Gamesdev\claude-generals` (sinds 2026-12-11, op verzoek van
+Peter: houd de rest van zijn OneDrive schoon). Daarin: `repo\` (deze git-repo, branch `main`), `shots\` (screenshots en
+vergelijkingen), `realism-share\` (plaatjes van de realism-mod), `ref\` (referentiemateriaal), `misc\`. Maak niets meer
+aan elders in OneDrive. Grote build-output en git-worktrees blijven buiten OneDrive: `%USERPROFILE%\GeneralsBuild` en
+`%USERPROFILE%\GeneralsWork` (OneDrive-sync van gigabytes aan build-output en worktrees maakt git traag).
 # Gaming pc as build machine
 
 Realism bakes (`tools\realism\build.ps1`, also via `mod\release-full.ps1`) are shared with Peter's gaming pc by
