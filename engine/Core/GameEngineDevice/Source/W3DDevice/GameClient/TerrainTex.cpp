@@ -52,6 +52,7 @@
 #include "W3DDevice/GameClient/TileData.h"
 #include "Common/GlobalData.h"
 #include "Common/FileSystem.h"
+#include "Win32Device/Common/ZhoPak.h"
 #include "WW3D2/dx8wrapper.h"
 #include "d3dx8tex.h"
 
@@ -61,6 +62,182 @@
 //-----------------------------------------------------------------------------
 //         Public Functions
 //-----------------------------------------------------------------------------
+
+//=============================================================================
+// GZHO: terrain atlas mips
+//=============================================================================
+/** Fills mip levels 1.. of a texture from level 0 with a 2x2 box filter, one level at a time (A8R8G8B8, X8R8G8B8
+	or A1R5G5B5). D3DXFilterTexture does the same, but works on a float copy of a whole level: for the 8192 wide
+	HD terrain atlas that is up to 1 GB inside this 32-bit process, and when it cannot get that it fails without a
+	word and leaves the smaller levels black, so the ground is black from any normal camera distance (0.9.5).
+	Returns false when a level could not be locked or the format is another one. */
+static Bool fillMipsBox(IDirect3DTexture8 *tex)
+{
+	if (tex == nullptr) return false;
+	const DWORD levels = tex->GetLevelCount();
+	for (DWORD l = 1; l < levels; l++) {
+		IDirect3DSurface8 *src = nullptr, *dst = nullptr;
+		if (FAILED(tex->GetSurfaceLevel(l-1, &src))) return false;
+		if (FAILED(tex->GetSurfaceLevel(l, &dst))) { src->Release(); return false; }
+		D3DSURFACE_DESC sd, dd;
+		src->GetDesc(&sd);
+		dst->GetDesc(&dd);
+		const Bool is32 = sd.Format == D3DFMT_A8R8G8B8 || sd.Format == D3DFMT_X8R8G8B8;
+		const Bool is16 = sd.Format == D3DFMT_A1R5G5B5;
+		D3DLOCKED_RECT sr, dr;
+		Bool ok = (is32 || is16) && dd.Format == sd.Format && SUCCEEDED(src->LockRect(&sr, nullptr, D3DLOCK_READONLY));
+		if (ok && FAILED(dst->LockRect(&dr, nullptr, 0))) { src->UnlockRect(); ok = false; }
+		if (ok) {
+			for (UINT y = 0; y < dd.Height; y++) {
+				const UINT y0 = 2*y < sd.Height ? 2*y : sd.Height-1;
+				const UINT y1 = 2*y+1 < sd.Height ? 2*y+1 : y0;
+				const UnsignedByte *r0 = (const UnsignedByte *)sr.pBits + y0*sr.Pitch;
+				const UnsignedByte *r1 = (const UnsignedByte *)sr.pBits + y1*sr.Pitch;
+				UnsignedByte *o = (UnsignedByte *)dr.pBits + y*dr.Pitch;
+				for (UINT x = 0; x < dd.Width; x++) {
+					const UINT x0 = 2*x < sd.Width ? 2*x : sd.Width-1;
+					const UINT x1 = 2*x+1 < sd.Width ? 2*x+1 : x0;
+					if (is32) {
+						for (Int c = 0; c < 4; c++) {
+							const Int v = r0[4*x0+c] + r0[4*x1+c] + r1[4*x0+c] + r1[4*x1+c];
+							o[4*x+c] = (UnsignedByte)((v+2)/4);
+						}
+					} else {
+						const UnsignedShort p[4] = { ((const UnsignedShort *)r0)[x0], ((const UnsignedShort *)r0)[x1],
+							((const UnsignedShort *)r1)[x0], ((const UnsignedShort *)r1)[x1] };
+						Int r = 0, g = 0, b = 0, a = 0;
+						for (Int k = 0; k < 4; k++) { r += (p[k]>>10)&31; g += (p[k]>>5)&31; b += p[k]&31; a += p[k]>>15; }
+						((UnsignedShort *)o)[x] = (UnsignedShort)(((a >= 2) ? 0x8000 : 0) | (((r+2)/4)<<10) | (((g+2)/4)<<5) | ((b+2)/4));
+					}
+				}
+			}
+			dst->UnlockRect();
+			src->UnlockRect();
+		}
+		src->Release();
+		dst->Release();
+		if (!ok) return false;
+	}
+	return true;
+}
+
+/** Fills the mips of a terrain texture: with HD terrain (big atlas) with fillMipsBox, else as EA did. When that
+	fails, D3DX gets a try; the result is logged once per texture kind. */
+static void fillTerrainMips(IDirect3DTexture8 *tex, const char *what)
+{
+	if (TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_SD && !getenv("ZHO_TEST_D3DX_MIPS")) { // test hook: as 0.9.5 did
+		if (fillMipsBox(tex)) return;
+		const HRESULT hr = D3DXFilterTexture(tex, nullptr, 0, D3DX_FILTER_BOX);
+		ZhoPak::log("terrain: %s mips not made by box filter, D3DX: 0x%08lx", what, (unsigned long)hr);
+		return;
+	}
+	const HRESULT hr = D3DXFilterTexture(tex, nullptr, 0, D3DX_FILTER_BOX);
+	if (FAILED(hr)) ZhoPak::log("terrain: %s mips failed, D3DX: 0x%08lx", what, (unsigned long)hr);
+}
+
+//=============================================================================
+// TerrainTextureClass::checkOnDevice
+//=============================================================================
+Int TerrainTextureClass::checkOnDevice(WorldHeightMap *htMap)
+{
+	IDirect3DDevice8 *dev = DX8Wrapper::_Get_D3D_Device8();
+	IDirect3DTexture8 *tex = Peek_D3D_Texture();
+	if (dev == nullptr || tex == nullptr) return -1;
+	D3DSURFACE_DESC desc;
+	if (FAILED(tex->GetLevelDesc(0, &desc))) return -1;
+	// the brightest of the first tiles, and its own mean colour (smallest mip of the tile)
+	TileData *best = nullptr;
+	Int bestLum = -1, er = 0, eg = 0, eb = 0;
+	for (Int i = 0; i < htMap->m_numBitmapTiles && i < 256; i++) {
+		TileData *t = htMap->getSourceTile(i);
+		if (t == nullptr || t->m_tileLocationInTexture.x <= 0) continue;
+		if (!t->hasRGBDataForWidth(1)) continue;
+		const UnsignedByte *p = t->getRGBDataForWidth(1);
+		const Int lum = p[0] + 2*p[1] + p[2];
+		if (lum > bestLum) { bestLum = lum; best = t; eb = p[0]; eg = p[1]; er = p[2]; }
+	}
+	if (best == nullptr || bestLum < 4*20) return -1;
+
+	IDirect3DSurface8 *rt = nullptr, *oldRt = nullptr, *oldZ = nullptr;
+	if (FAILED(dev->CreateRenderTarget(16, 16, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &rt))) {
+		if (FAILED(dev->CreateRenderTarget(16, 16, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &rt))) return -1;
+	}
+	D3DVIEWPORT8 oldVp;
+	dev->GetViewport(&oldVp);
+	dev->GetRenderTarget(&oldRt);
+	dev->GetDepthStencilSurface(&oldZ);
+	Int result = -1;
+	if (SUCCEEDED(dev->SetRenderTarget(rt, nullptr))) {
+		if (SUCCEEDED(dev->BeginScene())) {
+			dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+			dev->SetTexture(0, tex);
+			dev->SetTexture(1, nullptr);
+			dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+			dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+			dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+			dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+			dev->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+			dev->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+			dev->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+			dev->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+			dev->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+			dev->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+			dev->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+			dev->SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
+			dev->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+			dev->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+			dev->SetRenderState(D3DRS_LIGHTING, FALSE);
+			dev->SetRenderState(D3DRS_ZENABLE, FALSE);
+			dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+			dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+			dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+			dev->SetRenderState(D3DRS_FOGENABLE, FALSE);
+			dev->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+			dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+			dev->SetPixelShader(0);
+			dev->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_TEX1);
+			struct V { float x, y, z, w, u, v; };
+			const float W = (float)desc.Width, H = (float)desc.Height;
+			const Int E = best->getExtent() < TILE_PIXEL_EXTENT ? best->getExtent() : TILE_PIXEL_EXTENT;
+			const float tx = (float)best->m_tileLocationInTexture.x, ty = (float)best->m_tileLocationInTexture.y;
+			// left 8x16 pixels: the whole tile in 2x2 pixels (its smallest mip); right: 8x8 texels of its middle, 1:1
+			const float u0 = tx/W, u1 = (tx+E)/W, v0 = ty/H, v1 = (ty+E)/H;
+			const float c = tx + E/2 - 4, d = ty + E/2 - 4;
+			V a[4] = { {0,0,0,1,u0,v0}, {2,0,0,1,u1,v0}, {0,2,0,1,u0,v1}, {2,2,0,1,u1,v1} };
+			V b[4] = { {8,0,0,1,c/W,d/H}, {16,0,0,1,(c+8)/W,d/H}, {8,8,0,1,c/W,(d+8)/H}, {16,8,0,1,(c+8)/W,(d+8)/H} };
+			dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, a, sizeof(V));
+			dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, b, sizeof(V));
+			dev->EndScene();
+			D3DLOCKED_RECT lr;
+			if (SUCCEEDED(rt->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+				Int la = 0, lb = 0;
+				for (Int y = 0; y < 8; y++) {
+					const UnsignedByte *row = (const UnsignedByte *)lr.pBits + y*lr.Pitch;
+					for (Int x = 0; x < 16; x++) {
+						const Int l = row[4*x] + 2*row[4*x+1] + row[4*x+2];
+						if (x < 2 && y < 2) la += l;
+						if (x >= 8) lb += l;
+					}
+				}
+				rt->UnlockRect();
+				la /= 4; lb /= 64;
+				// black when either is under a quarter of the tile's own brightness
+				result = (4*la >= bestLum && 4*lb >= bestLum) ? 1 : 0;
+				static const Bool s_testFail = getenv("ZHO_TEST_ATLAS_BLACK") != nullptr; // test hook
+				if (s_testFail && TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_HD) result = 0;
+				ZhoPak::log("terrain: atlas on the device: tile %d,%d,%d, smallest mip %d, full size %d (of %d): %s",
+					er, eg, eb, la, lb, bestLum, result ? "shown" : "BLACK");
+			}
+		}
+		dev->SetRenderTarget(oldRt, oldZ);
+		dev->SetViewport(&oldVp);
+	}
+	if (oldRt) oldRt->Release();
+	if (oldZ) oldZ->Release();
+	rt->Release();
+	DX8Wrapper::Invalidate_Cached_Render_States();
+	return result;
+}
 
 //=============================================================================
 // TerrainTextureClass::applyHdFilter
@@ -136,9 +313,15 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 	IDirect3DSurface8 *surface_level;
 	D3DSURFACE_DESC surface_desc;
 	D3DLOCKED_RECT locked_rect;
+	if (Peek_D3D_Texture() == nullptr) return 0; // GZHO: not made (WorldHeightMap::getTerrainTexture falls back)
 	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(0, &surface_level));
 	DX8_ErrorCode(surface_level->GetDesc(&surface_desc));
-	if (surface_desc.Width < TEXTURE_WIDTH) {
+	static const Bool s_testFail = getenv("ZHO_TEST_ATLAS_FAIL") != nullptr; // GZHO test hook: as if 8192 failed
+	if ((s_testFail && TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_HD) || surface_desc.Width < TEXTURE_WIDTH ||
+		(surface_desc.Format != D3DFMT_A1R5G5B5 && surface_desc.Format != D3DFMT_A8R8G8B8 && surface_desc.Format != D3DFMT_X8R8G8B8)) {
+		// GZHO: the device made it smaller than asked or in a format this does not fill: nothing would be
+		// drawn (black ground). 0 tells WorldHeightMap::getTerrainTexture to try smaller tiles.
+		ZhoPak::log("terrain: atlas came out %ux%u format %d, wanted %d wide", (unsigned)surface_desc.Width, (unsigned)surface_desc.Height, (int)surface_desc.Format, TEXTURE_WIDTH);
 		surface_level->Release();
 		return 0;
 	}
@@ -241,7 +424,7 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 	}
 	surface_level->UnlockRect();
 	surface_level->Release();
-	DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), nullptr, 0, D3DX_FILTER_BOX));
+	fillTerrainMips(Peek_D3D_Texture(), "atlas"); // GZHO
 	if (WW3D::Get_Texture_Reduction()) {
 		Peek_D3D_Texture()->SetLOD(WW3D::Get_Texture_Reduction());
 	}
@@ -918,7 +1101,7 @@ int AlphaEdgeTextureClass::update(WorldHeightMap *htMap)
 	}
 	surface_level->UnlockRect();
 	surface_level->Release();
-	DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), nullptr, 0, D3DX_FILTER_BOX));
+	fillTerrainMips(Peek_D3D_Texture(), "blend edges"); // GZHO
 	return(surface_desc.Height);
 }
 

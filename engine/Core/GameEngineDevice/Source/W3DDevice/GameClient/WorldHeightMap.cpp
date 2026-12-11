@@ -2387,18 +2387,65 @@ void WorldHeightMap::setTextureLOD(Int lod)
 		m_terrainTex->setLOD(lod);
 }
 
+/// GZHO: free address space of this (32-bit) process and its largest free block, in MB.
+static void zhoAddressSpace(Int *freeMB, Int *largestMB)
+{
+	MEMORYSTATUSEX ms;
+	ms.dwLength = sizeof(ms);
+	*freeMB = GlobalMemoryStatusEx(&ms) ? (Int)(ms.ullAvailVirtual >> 20) : -1;
+	SIZE_T largest = 0;
+	MEMORY_BASIC_INFORMATION mbi;
+	for (const char *p = nullptr; VirtualQuery(p, &mbi, sizeof(mbi)) == sizeof(mbi); p = (const char *)mbi.BaseAddress + mbi.RegionSize) {
+		if (mbi.State == MEM_FREE && mbi.RegionSize > largest) largest = mbi.RegionSize;
+		if ((const char *)mbi.BaseAddress + mbi.RegionSize < p) break;
+	}
+	*largestMB = (Int)(largest >> 20);
+}
+
 TextureClass *WorldHeightMap::getTerrainTexture()
 {
 	if (m_terrainTex == nullptr) {
 		Int edgeHeight;
-		Int height = updateTileTexturePositions(&edgeHeight);
-		Int pow2Height = 1;
-		while (pow2Height<height) {
-			pow2Height *=2;
+		Int height, pow2Height;
+		// GZHO: when the device does not make the atlas as asked (smaller, another format), update() says 0 and
+		// it is made again with half the texels per tile (the tiles have those as mips), down to EA's size,
+		// rather than drawing black ground.
+		// test hook: ZHO_TEST_EAT_VM=<MB> reserves that much address space in 64 MB pieces once, as a busy
+		// 32-bit process would have used it (to test the fallbacks below).
+		static Bool s_ate = false;
+		if (!s_ate && getenv("ZHO_TEST_EAT_VM")) {
+			s_ate = true;
+			Int left = atoi(getenv("ZHO_TEST_EAT_VM"));
+			while (left > 0 && VirtualAlloc(nullptr, 64 << 20, MEM_RESERVE, PAGE_NOACCESS)) left -= 64;
 		}
-		REF_PTR_RELEASE(m_terrainTex);
-		m_terrainTex = MSGNEW("WorldHeightMap_getTerrainTexture") TerrainTextureClass(pow2Height);
-		m_terrainTexHeight = m_terrainTex->update(this);
+		for (;;) {
+			height = updateTileTexturePositions(&edgeHeight);
+			pow2Height = 1;
+			while (pow2Height<height) {
+				pow2Height *=2;
+			}
+			// The atlas (with mips, a third more) and the blend edge texture are kept in this process's memory
+			// too (managed pool): leave at least 1 GB of address space beside them, else take smaller tiles.
+			{
+				Int freeMB, largestMB;
+				zhoAddressSpace(&freeMB, &largestMB);
+				const Int atlasMB = (Int)(((long long)TEXTURE_WIDTH * pow2Height * 4 * 4 / 3) >> 20);
+				ZhoPak::log("terrain: atlas %dx%d needs %d MB; address space free %d MB, largest block %d MB", TEXTURE_WIDTH, pow2Height, atlasMB, freeMB, largestMB);
+				if (TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_SD && freeMB >= 0 && !getenv("ZHO_TEST_NO_VM_GUARD") && (freeMB < 2*atlasMB + 1024 || largestMB < atlasMB*3/4 + 64)) {
+					if (TileData::lowerPixelExtent("too little address space for the terrain atlas")) continue;
+				}
+			}
+			REF_PTR_RELEASE(m_terrainTex);
+			m_terrainTex = MSGNEW("WorldHeightMap_getTerrainTexture") TerrainTextureClass(pow2Height);
+			m_terrainTexHeight = m_terrainTex->update(this);
+			if (m_terrainTexHeight > 0 && TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_SD &&
+				m_terrainTex->checkOnDevice(this) == 0 && TileData::lowerPixelExtent("terrain atlas comes out black on this device")) {
+				continue;
+			}
+			if (m_terrainTexHeight > 0) break;
+			if (!TileData::lowerPixelExtent("terrain atlas not made at that size")) { m_terrainTexHeight = pow2Height; break; }
+		}
+		ZhoPak::log("terrain: atlas %dx%d, %d texels per tile", TEXTURE_WIDTH, m_terrainTexHeight, TILE_PIXEL_EXTENT);
 		DEBUG_LOG(("Base tex height %d", pow2Height));
 		REF_PTR_RELEASE(m_alphaTerrainTex);
 		m_alphaTerrainTex = MSGNEW("WorldHeightMap_getTerrainTexture") AlphaTerrainTextureClass(m_terrainTex);

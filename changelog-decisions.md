@@ -1,5 +1,27 @@
 # Changelog and decisions
 
+## 2026-12-11 (hotfix: black ground in 0.9.5)
+- Peter's GAMING-PC (3440x1440, AA 8x) drew the ground black in 0.9.5 (roads, buildings, units fine). The same exe
+  and the same paks (SHA-256 equal to the GitHub assets) draw it on the laptop at his settings, on five maps, and on
+  its other GPU path; his logs show the 8192 atlas (256 texels a tile) made without error. So the device there
+  does not show what the atlas holds; the exact cause cannot be seen from here. The engine now makes sure:
+  - after making the atlas it draws two small patches of a bright tile from it into a 16x16 render target (the
+    smallest mip and full size) and reads them back (TerrainTextureClass::checkOnDevice). If they come out black,
+    the atlas is made again with half the texels per tile (TileData::lowerPixelExtent: 128, then EA's 64), which
+    the tiles already hold as mips. Logged: "terrain: atlas on the device: ... shown/BLACK".
+  - an atlas the device makes smaller than asked or in another format also falls back (it drew nothing before).
+  - the atlas mips are made by our own 2x2 filter, one level at a time, not D3DXFilterTexture (a float copy of a
+    whole level, up to 1 GB inside this 32-bit process, and its failure was silent).
+  - with less than 2x the atlas + 1 GB of address space left (or no block for its first level), it takes 128.
+  - the log names the driver, the largest texture, the atlas size and the free address space.
+  - ZHO_TERRAIN_TEXELS=64/128/256 caps the texels per tile (workaround, tests). Test hooks: ZHO_TEST_ATLAS_BLACK,
+    ZHO_TEST_ATLAS_FAIL, ZHO_TEST_EAT_VM=<MB>, ZHO_TEST_NO_VM_GUARD, ZHO_TEST_D3DX_MIPS.
+- Checked with the release paks: normal (256 shown), forced black (falls back to 128, ground shown), old 2x terrain
+  pak (128), no terrain pak (EA's 64). Drawing only, no sync change.
+- The realism Dragon looks the same with 0.9.5 and 0.9.2 and the released realism pak: no regression there (the
+  China restyle is not in a released pak yet).
+- mod/test/terrain-compare.ps1 -ExtraOptions 'AntiAliasing = 8;...' adds Options.ini lines (a player's setup).
+
 ## 2026-12-10 (terrain repetition broken with Wang tiles)
 - Peter: the repetition in the ground texture is obvious and breaks the illusion. Every texture class repeats one
   block of 4x4 tiles (8x8 cells); the same pebbles come back on a fixed grid. Now the 116 natural ground files of

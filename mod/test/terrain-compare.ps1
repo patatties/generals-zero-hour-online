@@ -31,6 +31,8 @@ param(
     [int]$Yaw = 0,
     [int]$PauseFrame = 60,
     [int]$PausedFpsSeconds = 30,
+    # extra Options.ini lines, ';'-separated (e.g. 'AntiAliasing = 8;AnisotropyLevel = 16' to match a player's setup)
+    [string]$ExtraOptions = '',
     # the stress test spawns these for every side (engine: ZHO_STRESS_UNITS), so -Unit is there whatever sides the
     # seed gives the AI players
     [string]$StressUnits = 'ChinaInfantryRedguard,AmericaTankCrusader,GLATankScorpion,AmericaInfantryRanger,ChinaTankBattleMaster,GLAInfantryRebel'
@@ -69,6 +71,7 @@ Remove-Item (Join-Path $saves 'Logs\game.log') -ErrorAction SilentlyContinue
 # uncapped, decoupled, high detail: background runs otherwise get Low LOD and a 60 fps cap. Runs with -background
 # are multi-instance and read Options_InstanceNN.ini.
 $opts = "IdealStaticGameLOD = High`r`nStaticGameLOD = High`r`nMaxRenderFps = uncapped`r`nDecoupledRenderFps = yes`r`n"
+foreach ($x in ($ExtraOptions -split ';' | Where-Object { $_.Trim() })) { $opts += $x.Trim() + "`r`n" }
 foreach ($n in @('Options.ini') + (1..9 | ForEach-Object { 'Options_Instance{0:D2}.ini' -f $_ })) {
     Set-Content -LiteralPath (Join-Path $saves $n) -Value $opts -Encoding ASCII -NoNewline
 }

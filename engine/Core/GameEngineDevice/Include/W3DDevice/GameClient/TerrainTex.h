@@ -62,6 +62,10 @@ public:
 	/// GZHO: trilinear + anisotropic sampling of the terrain atlas on this stage when HD terrain tiles are in use
 	/// (no change otherwise). The terrain shaders call it after they set EA's filters.
 	static void applyHdFilter(unsigned int stage);
+	/// GZHO: draws a few pixels from the atlas on the device (full size and smallest mip of a bright tile) and
+	/// compares them with the tile's own colour: 1 = the device shows it, 0 = it comes out black (the 0.9.5
+	/// black ground), -1 = could not be checked. Map load only (outside a scene).
+	Int checkOnDevice(WorldHeightMap *htMap);
 };
 
 
