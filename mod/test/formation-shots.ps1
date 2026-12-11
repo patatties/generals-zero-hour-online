@@ -7,6 +7,7 @@
 #
 #   mod\test\formation-shots.ps1 -Out <dir> -Label <name> [-Exe <generals.exe>] [-Units 12]
 #       [-Target '700'] [-Target '400,140,25'] [-Every 30] [-Shots 40] [-Zoom 130] [-Pitch 0]
+#       [-ExtraArgs '-noLocalAvoidance']
 #
 # -Target: '<distance>' is a plain formation move (right-click); '<distance>,<half width>,<angle>' a right-drag
 # formation line of that half width through the goal, turned <angle> degrees from square to the move.
@@ -24,7 +25,8 @@ param(
     [int]$Shots = 40,
     [int]$Zoom = 130,
     [int]$Pitch = 0,                # 0: the game's own pitch
-    [string]$Res = '1280x720'
+    [string]$Res = '1280x720',
+    [string]$ExtraArgs = ''           # more engine arguments, e.g. '-noLocalAvoidance' for an A/B
 )
 $ErrorActionPreference = 'Stop'
 $zh = Join-Path $PSScriptRoot 'zh.ps1'
@@ -59,7 +61,7 @@ $env:ZHO_SCENE_UNIT = $Unit
 $env:ZHO_STRESS_UNITS = $Unit
 $env:ZHO_STRESS_TARGET = $Target
 $o = & $zh start -Exe $Exe -Saves $saves -GameArgs ("-xres $w -yres $h -autoSkirmish `"$Map`" -autoSkirmishAI 2 " +
-    "-autoSkirmishMinutes 10 -autoSkirmishSeed $Seed -autoSkirmishStress $Units -stressFormation")
+    "-autoSkirmishMinutes 10 -autoSkirmishSeed $Seed -autoSkirmishStress $Units -stressFormation $ExtraArgs").Trim()
 $launcher = [int]([regex]::Match(($o -join ' '), 'pid (\d+)').Groups[1].Value)
 $shotFiles = @()
 try {

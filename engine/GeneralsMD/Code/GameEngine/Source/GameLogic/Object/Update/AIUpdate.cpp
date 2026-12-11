@@ -1640,9 +1640,6 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 							TickProfile::addCount(TickProfile::CNT_BLOCK_DEADLOCK, 1);
 						if (!hasHigherPathPriority(aiOther))
 						{
-							// ZHO local avoidance: pass beside him first; only if that does not help, get out of his way.
-							if (TheGlobalData->m_localAvoidance && startSidestep(other))
-								return FALSE;
 							// get out of his way.
 							aiMoveAwayFromUnit(aiOther->getObject(), CMD_FROM_AI);
 							//m_isBlockedAndStuck = TRUE;
