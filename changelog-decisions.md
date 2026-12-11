@@ -1,5 +1,18 @@
 # Changelog and decisions
 
+## 2026-12-11 (local avoidance, plan step 4: measured, not merged)
+- Branch perf/local-avoid (2026-12-08): a blocked moving unit steers past a unit that stands still for up to a
+  second before the classic stop-and-repath, and idle units of the same player are asked to make way.
+  Rebased on 0.9.7 (formation moves of PR 101). Sidestepping now comes before asking an idle ally to make way, so
+  tanks that stand in their formation place facing the front are only pushed aside when passing them failed; the
+  head-on deadlock case keeps EA's "lower priority gets out of the way" (sidestepping there made 4x more deadlocks).
+- Measured with headless replays of 4 AI x 150 tanks on a 1400 formation move (ZHO_STRESS_TARGET, -background on
+  playback), same exe with and without -noLocalAvoidance, 3 maps/seeds. Stuck unit-seconds vs off: +11%, +9%,
+  -5% (first version: +23%, +34%, -16%). Tick cost the same. Run-to-run spread between games is larger than the
+  effect, so there is no measurable gain; units mostly get stuck less often but stay stuck longer.
+- LAN 2 x 300 tanks in formation, 3 min: 0 desyncs; the replay plays back without CRC mismatches.
+- Decision: not merged. PR 101's per-unit waypoints already keep groups from squeezing into one line.
+
 ## 2026-12-11 (hotfix: black ground in 0.9.5)
 - Peter's GAMING-PC (3440x1440, AA 8x) drew the ground black in 0.9.5 (roads, buildings, units fine). The same exe
   and the same paks (SHA-256 equal to the GitHub assets) draw it on the laptop at his settings, on five maps, and on
