@@ -1,7 +1,7 @@
 # China paint: what EA's China vehicles do, and what `china_style.py` copies
 
 Owner's brief (Dec 9): the China Real-units vehicles looked "plain"; give them the style of EA's own China skins.
-The pictures (EA textures, crops, renders, in-game shots) are in `%USERPROFILE%\OneDrive\realism-share\china-skins\`
+The pictures (EA textures, crops, renders, in-game shots) are in `%USERPROFILE%\OneDrive\Gamesdev\claude-generals\realism-share\china-skins\`
 (EA's art: never in this repo).
 
 ## Measured on EA's textures
