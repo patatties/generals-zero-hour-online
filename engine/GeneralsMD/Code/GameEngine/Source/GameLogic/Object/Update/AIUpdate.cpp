@@ -1599,8 +1599,13 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 						TickProfile::addCount(TickProfile::CNT_BLOCK_STILL, 1);
 					if (TheGlobalData->m_localAvoidance)
 					{
-						// ZHO local avoidance (AoE2 style): an idle unit of our own player makes way (at most once a
-						// second per blocked unit, so a unit that cannot move is not asked every frame) ...
+						// ZHO local avoidance: first steer around it for a moment.  Sidestepping comes before asking
+						// an idle ally to make way, so units that already stand in their formation place (and have
+						// turned to the formation's front, PR 101) are only pushed aside when passing them failed.
+						if (startSidestep(other))
+							return FALSE;
+						// ... then (AoE2 style) an idle unit of our own player makes way (at most once a second per
+						// blocked unit, so a unit that cannot move is not asked every frame) ...
 						const UnsignedInt now = TheGameLogic->getFrame();
 						if (other->getControllingPlayer() == getObject()->getControllingPlayer()
 							&& aiOther->isIdle() && !aiOther->isBusy()
@@ -1615,9 +1620,7 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 							aiOther->aiMoveAwayFromUnit(getObject(), CMD_FROM_AI);
 							return FALSE;
 						}
-						// ... otherwise steer around it for a moment before giving up and repathing.
-						if (startSidestep(other))
-							return FALSE;
+						// ... otherwise give up and repath, as before.
 					}
 					// Intense logging jba
 					// DEBUG_LOG(("Blocked&Stuck !otherMoving"));
