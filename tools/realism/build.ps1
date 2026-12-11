@@ -629,6 +629,7 @@ $allUnits = [ordered]@{
         Infantry = $true
         Extract = @('art\w3d\uitech')
         Models  = @('uitech_skn', 'uitech_man_skn')
+        ShadowAsEA = $true
         Renders = [ordered]@{}
     }
     bikerider = @{       # GLA Combat Cycle's terrorist rider (W3DEnglishZH.big; packed in Data\English\Art\W3D too)
@@ -770,8 +771,19 @@ if (-not $CameosOnly) {
         # every object drawing them shadows without SHADOW_VOLUME (EA: SHADOW_DECAL on all infantry)
         if (Test-Path (Join-Path $here 'shadowcheck.py')) {
             $ini = $(if ($allUnits[$u].Infantry) { @('--ini', (Join-Path $SteamDir 'INIZH.big')) } else { @() })
-            & $python -I (Join-Path $here 'shadowcheck.py') --quiet @ini @($allUnits[$u].Models | ForEach-Object { Join-Path $ud "Art\W3D\$_.w3d" })
-            if ($LASTEXITCODE) { throw "${u}: shadow check failed" }
+            $sc = @(& $python -I (Join-Path $here 'shadowcheck.py') --quiet @ini @($allUnits[$u].Models | ForEach-Object { Join-Path $ud "Art\W3D\$_.w3d" }))
+            if ($LASTEXITCODE) {
+                # ShadowAsEA: EA's own sub-objects kept as they are (the Technical's guns: open meshes in EA's model
+                # too) may fail as EA's fail; only a mesh failing that EA's original does not is ours
+                $bad = @($sc | Where-Object { $_ -match '^\s+FAIL\s+(\S+)' } | ForEach-Object { $Matches[1].ToUpper() })
+                if ($allUnits[$u].ShadowAsEA) {
+                    $ea = @($pairs | Where-Object { $_ -and $_.StartsWith($orig) })
+                    $eabad = @(& $python -I (Join-Path $here 'shadowcheck.py') --quiet @ini @ea | Where-Object { $_ -match '^\s+FAIL\s+(\S+)' } | ForEach-Object { $Matches[1].ToUpper() })
+                    $bad = @($bad | Where-Object { $eabad -notcontains $_ })
+                }
+                if ($bad.Count -or -not $allUnits[$u].ShadowAsEA) { $sc; throw "${u}: shadow check failed" }
+                Write-Host "${u}: shadow check: only EA's own meshes fail, as in EA's model ($(@($sc | Where-Object { $_ -match '^\s+FAIL' }).Count))"
+            }
         }
     }
 

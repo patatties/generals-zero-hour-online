@@ -444,7 +444,16 @@ def run():
     prev = os.path.join(a.out, "preview-hd-" + unit)
     for d in (w3d_dir, tex_dir, prev):
         os.makedirs(d, exist_ok=True)
-    find = infantry.find
+    def find(d, name):
+        # EA's localised models (W3DEnglishZH.big: Data/English/Art/W3D) sit beside <orig>/Art/W3D, not in it
+        try:
+            return infantry.find(d, name)
+        except FileNotFoundError:
+            root = os.path.dirname(os.path.dirname(os.path.normpath(d)))
+            if os.path.normcase(os.path.normpath(d)) != os.path.normcase(os.path.normpath(a.orig)) or \
+                    not os.path.isdir(os.path.join(root, "Data")):
+                raise
+            return infantry.find(os.path.join(root, "Data"), name)
     rmlib.reset_scene()
     report = []
 
