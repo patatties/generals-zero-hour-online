@@ -61,3 +61,16 @@ China dozer (becomes a forklift in another thread); both can switch by replacing
 `china_style.compose(c, variant)`.
 
 Fast loop without baking: `bake.npz` in `<out>\out\preview-<unit>\` + a unit's `paint()` (numpy) + `render.py --tex`.
+
+## EA tune (Dec 11, follow-up)
+
+In game the first version read as a pale khaki green next to EA's own units: the game's light washes our models out
+more than EA's, and the tone match fixes luminance (a darker ramp alone changes nothing). The tune:
+
+* `VALUE` 0.78 and `SATURATION` 1.10: the body paint after the tone match, darker and a little more colourful;
+* a greener `pla_ea` ramp and lower tone targets; fewer pale patches (`MOTTLE_LIGHT` 0.25);
+* `BEVEL` / `BEVEL_RGB`: lit convex edges blend towards a pale mint white (EA's highlights);
+* `compose(..., grey=mask)` / `GUN_RGB`: grey gun barrels as EA's (Dragon, Overlord, Emperor, Gattling, Inferno,
+  Nuke cannon pass their barrel object).
+
+Found by in-game shots against EA (`stillshots.ps1`, the same camera), not on texture numbers.

@@ -157,7 +157,7 @@ def detail(c: Canvas):
 def paint(maps, geo, variant="new"):
     c = Canvas(maps, geo)
     detail(c)
-    return china_style.compose(c, variant, weather=WEATHER)
+    return china_style.compose(c, variant, weather=WEATHER, grey=(c.obj == O_GUN))
 
 
 if __name__ == "__main__":
