@@ -419,3 +419,9 @@
   EA's. Built by `tools/realism/models/infantry_hd.py` on this machine only (LocalOnly: the upscales are local);
   EA's textures are read from the install, never packed or committed. Proposal B (EA's design modelled anew) is kept
   on branch realism/infantry-hd-b. Skeletons, animations, pick boxes and the simulation are EA's.
+- Realism infantry: every soldier, whole joints (2026-12-11, owner's yes to the Technical's gunner and the
+  partisans): the Technical's gunner (and the crew man it throws out), the Combat Cycle's terrorist rider
+  (UITer_Local_SKN, packed in Data\English\Art\W3D too, where the game looks first) and the three partisans are
+  refined as the other infantry; two partisans carry the Rebel's AK-47. Every infantry model now keeps EA's faces
+  across a joint that bends more than 25 degrees in EA's animations (rigid one-bone skinning: subdivided, those
+  faces broke into steps and flaps when crouching, firing or dying); the rest is subdivided up to them.

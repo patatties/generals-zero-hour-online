@@ -53,6 +53,25 @@ WEAPONS = {
     "minigunner": lambda sk, rig: kit.microgun(sk, rig),
     "stinger": lambda sk, rig: gla.sa7(sk, rig),
     "jarmenkell": lambda sk, rig: gla.svd(sk, rig),
+    "partisan2": lambda sk, rig: gla.ak47(sk, rig),
+    "partisan3": lambda sk, rig: gla.ak47(sk, rig),
+}
+# EA's other soldier models, without a 2003 unit script of their own: EA's whole, or with the kit's weapon above
+# (painted with the palette of the unit named). rigid_joints: see subdivide()
+EXTRA = {
+    # the Technical's gunner (its machine gun, cannon and RPG are the vehicle's: kept as EA made them) and the crew
+    # man thrown out when it dies
+    "technical": dict(rigid_joints=True, models=[dict(skn="UITECH_SKN", skl="UITECH_SKL"),
+                                                 dict(skn="UITECH_MAN_SKN", skl="UITECH_MAN_SKL")]),
+    # the Combat Cycle's terrorist rider (EA keeps it in W3DEnglishZH.big: Data/English/Art/W3D)
+    "bikerider": dict(rigid_joints=True, models=[dict(skn="UITER_LOCAL_SKN", skl="UITER_LOCAL_SKL")]),
+    # the partisans (Partisan01..03: the militia of the maps and the campaign); the first keeps EA's two small
+    # submachine guns, the two with a rifle carry the Rebel's AK-47
+    "partisan1": dict(rigid_joints=True, models=[dict(skn="UIPART_SKN", skl="UIPART_SKL")]),
+    "partisan2": dict(rigid_joints=True, attack="UIPART2_ATA", skip_unused=True, palette="rebel",
+                      models=[dict(skn="UIPART2_SKN", skl="UIPART2_SKL")]),
+    "partisan3": dict(rigid_joints=True, attack="UIPRTSN3_ATA", skip_unused=True, palette="rebel",
+                      models=[dict(skn="UIPRTSN3_SKN", skl="UIPRTSN3_SKL")]),
 }
 # units without a weapon of their own (EA's model whole: its props, cases and the mob's pistols, AKs, molotovs and
 # rocks stay EA's): pilot, hacker, blacklotus, terrorist, hijacker, saboteur, worker, mob1..5
@@ -144,9 +163,10 @@ def hd_texture(ea_tga, up_png, size=BODY_TEX, seed=1):
 
 
 # ------------------------------------------------------------------------------------------- EA's body
-def ea_body(skn, skl, name, strip_gun=True):
+def ea_body(skn, skl, name, strip_gun=True, weld=True):
     """EA's skin of <skn> at the bind pose of <skl>, without its weapon parts, as a Blender object: positions
-    welded, raw (D3D) UVs per corner, a vertex group per bone. Returns (object, texture name, mesh name)."""
+    welded, raw (D3D) UVs per corner, a vertex group per bone. Returns (object, texture name, mesh name).
+    weld=False: welded only within a bone, EA's joints left as EA splits them (for rigid_joints)."""
     hier, piv = w3dskin.read_skeleton(skl)
     bind = w3dskin.pose(piv)
     names = [p["name"].upper() for p in piv]
@@ -176,7 +196,9 @@ def ea_body(skn, skl, name, strip_gun=True):
         for l, i in zip(f.loops, t):
             l[uvl].uv = m["uv"][i]
     # weld across bones too (EA splits a joint's ring by bone): same position -> one vertex, keep the first bone
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-3)
+    if weld:
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-3)
+    own = [vbone.get(v) for v in bm.verts]          # (unwelded: each vertex's own bone)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     ob = bpy.data.objects.new(name, me)
@@ -190,7 +212,7 @@ def ea_body(skn, skl, name, strip_gun=True):
     groups = {}
     for v in me.vertices:
         _, i, _ = kd.find(v.co)
-        b = m["inf"][i]
+        b = m["inf"][i] if weld or own[v.index] is None else own[v.index]
         if b not in groups:
             groups[b] = ob.vertex_groups.new(name=names[b])
         groups[b].add([v.index], 1.0, "REPLACE")
@@ -198,13 +220,74 @@ def ea_body(skn, skl, name, strip_gun=True):
     return ob, m["tex"][0], m["name"], names, [x["name"] for x in meshes if x is not m]
 
 
-def subdivide(ob, levels, mix):
+def _vertex_bones(bm, ob):
+    dl = bm.verts.layers.deform.active
+    gname = {g.index: g.name for g in ob.vertex_groups}
+    return {v: gname[max(v[dl].items(), key=lambda kv: kv[1])[0]] for v in bm.verts if v[dl]}
+
+
+JOINT_LIMIT = 25.0     # degrees: a joint that bends further from the bind pose keeps EA's faces (subdivide)
+
+
+def joint_bend(skl_path, names):
+    """How far each pair of bones turns against each other from the bind pose in the skeleton's animations (every
+    animation of EA's beside it with this skeleton): {frozenset((bone a, bone b)): degrees, the most}."""
+    hier, piv = w3dskin.read_skeleton(skl_path)
+    bind = w3dskin.pose(piv)
+    d = os.path.dirname(skl_path)
+    poses = []
+    for f in os.listdir(d):
+        if not f.lower().endswith(".w3d") or f.lower().endswith(("_skn.w3d", "_skl.w3d")):
+            continue
+        an = w3dskin.read_anim(os.path.join(d, f))
+        if not an or an.get("unsupported") or an["hier"].upper() != hier.upper():
+            continue
+        for fr in range(0, an["frames"], 2):
+            poses.append(w3dskin.pose(piv, an, fr))
+    from mathutils import Quaternion as Q
+
+    def q(p):
+        return Q((p[3], p[0], p[1], p[2]))
+    out = {}
+    n = len(names)
+    rel0 = {(a, b): q(bind[a][1]).rotation_difference(q(bind[b][1])) for a in range(n) for b in range(a + 1, n)}
+    for ps in poses:
+        for (a, b), r0 in rel0.items():
+            r = q(ps[a][1]).rotation_difference(q(ps[b][1]))
+            ang = math.degrees(r0.rotation_difference(r).angle)
+            ang = min(ang, 360 - ang)
+            k = frozenset((names[a], names[b]))
+            if ang > out.get(k, 0.0):
+                out[k] = ang
+    return out
+
+
+def subdivide(ob, levels, mix, rigid_joints=None):
     """Catmull-Clark mixed with a plain split (mix = share of Catmull-Clark): rounder, EA's volumes kept. Vertices
-    on hands, feet and props (hard_bone) take the plain split only: EA's shape exactly."""
+    on hands, feet and props (hard_bone) take the plain split only: EA's shape exactly.
+    rigid_joints (joint_bend()): EA's skins are rigid (one bone a vertex); its faces between two bones (a knee's long
+    triangle from the thigh to the foot, a shoulder's) stretch as the joint turns. Subdivided, their new vertices
+    would each follow one bone and break into steps and flaps wherever an animation bends the joint far from the
+    bind pose (the partisans' T-pose arms, a crouch). So the faces across a joint bending more than JOINT_LIMIT stay
+    EA's: only their edges shared with subdivided faces are split (as the plain split splits them, each new point
+    on the nearer end's bone), and the rest rounds off up to EA's edges there."""
     import bpy as _b
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     uvl = bm.loops.layers.uv.active
+    bridges = []
+    if rigid_joints:
+        vb = _vertex_bones(bm, ob)
+
+        def bends(f):
+            bs = sorted({vb.get(v) for v in f.verts})
+            return any(rigid_joints.get(frozenset((x, y)), 0.0) > JOINT_LIMIT for i, x in enumerate(bs) for y in bs[i + 1:])
+        bf = [f for f in bm.faces if bends(f)]
+        raw = set(bf)
+        bridges = [[(l.vert.co.copy(), l[uvl].uv.copy(), vb.get(l.vert),
+                     not all(g in raw for g in l.edge.link_faces)) for l in f.loops] for f in bf]
+        bmesh.ops.delete(bm, geom=bf, context="FACES_ONLY")
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     # quads where two triangles of one UV island make one (cleaner subdivision)
     bmesh.ops.join_triangles(bm, faces=bm.faces, angle_face_threshold=math.radians(40),
                              angle_shape_threshold=math.radians(60), cmp_uvs=True)
@@ -232,9 +315,16 @@ def subdivide(ob, levels, mix):
         sm.vertices.foreach_get("co", b)
         gname = {g.index: g.name for g in ob.vertex_groups}
         w = np.full(len(cc.vertices), mix, np.float32)
+        edge = set()
+        if rigid_joints:                # open edges (EA's joints) stay on EA's edges, where the joint faces meet them
+            cnt = {}
+            for p in cc.polygons:
+                for ek in p.edge_keys:
+                    cnt[ek] = cnt.get(ek, 0) + 1
+            edge = {i for ek, c in cnt.items() if c == 1 for i in ek}
         for v in cc.vertices:
             best = max(v.groups, key=lambda g: g.weight, default=None)
-            if best is not None and hard_bone(gname.get(best.group, "")):
+            if (best is not None and hard_bone(gname.get(best.group, ""))) or v.index in edge:
                 w[v.index] = 0.0
         w = np.repeat(w, 3)
         cc.vertices.foreach_set("co", w * a + (1 - w) * b)
@@ -245,9 +335,60 @@ def subdivide(ob, levels, mix):
     ob.data = cc
     _b.data.meshes.remove(old)
     _b.data.meshes.remove(sm)
+    if bridges:
+        _add_joint_faces(ob, bridges, 2 ** levels)
     for p in ob.data.polygons:
         p.use_smooth = True
     return ob
+
+
+def _add_joint_faces(ob, bridges, n):
+    """EA's faces across bending joints (subdivide(rigid_joints)), back in: each edge shared with a subdivided face
+    split in n as the plain split splits it (so they meet), the others whole."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    uvl = bm.loops.layers.uv.active
+    dl = bm.verts.layers.deform.verify()
+    gidx = {g.name: g.index for g in ob.vertex_groups}
+    vb = _vertex_bones(bm, ob)
+    at, anyb = {}, {}
+    for v in bm.verts:
+        p = (round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4))
+        at[p + (vb.get(v),)] = v
+        anyb.setdefault(p, v)
+
+    def vert(co, bone, corner=True):
+        p = (round(co.x, 4), round(co.y, 4), round(co.z, 4))
+        v = at.get(p + (bone,)) or (None if corner else anyb.get(p))
+        if v is None:
+            v = at[p + (bone,)] = bm.verts.new(co)
+            anyb.setdefault(p, v)
+            if bone in gidx:
+                v[dl][gidx[bone]] = 1.0
+        return v
+    made = []
+    for corners in bridges:
+        ring = []
+        for i, (co, uv, b, split) in enumerate(corners):
+            co2, uv2, b2, _ = corners[(i + 1) % len(corners)]
+            ring.append((vert(co, b), uv))
+            if split:
+                for k in range(1, n):
+                    t = k / n
+                    ring.append((vert(co.lerp(co2, t), b if t <= 0.5 else b2, corner=False), uv.lerp(uv2, t)))
+        vs = [r[0] for r in ring]
+        if len(set(vs)) < 3:
+            continue
+        try:
+            f = bm.faces.new(vs)
+        except ValueError:
+            continue
+        for l, (_, uv) in zip(f.loops, ring):
+            l[uvl].uv = uv
+        made.append(f)
+    bmesh.ops.triangulate(bm, faces=made, quad_method="BEAUTY", ngon_method="BEAUTY")
+    bm.to_mesh(ob.data)
+    bm.free()
 
 
 def body_data(ob, names):
@@ -290,6 +431,10 @@ def run():
     unit = a.unit
     if unit.startswith("mob") and unit[3:].isdigit():          # the Angry Mob's members: inf_mob.spec(n)
         spec = importlib.import_module("inf_mob").spec(int(unit[3:]))
+    elif unit in EXTRA:
+        spec = dict(EXTRA[unit])
+        if isinstance(spec.get("palette"), str):
+            spec["palette"] = importlib.import_module("inf_" + spec["palette"]).PALETTE
     else:
         spec = importlib.import_module("inf_" + unit).SPEC
     Unit = "".join(w.capitalize() for w in unit.split("_"))[:10]
@@ -336,9 +481,10 @@ def run():
         skn_p = find(a.orig, mdl["skn"] + ".w3d")
         skl_p = find(a.orig, mdl["skl"] + ".w3d")
         r = rig if mdl["skl"] == first["skl"] else so.Rig(skl_p, skip=skip)
-        ob, ea_tex, mesh_name, names, others = ea_body(skn_p, skl_p, mdl["skn"] + "_hd", strip_gun=gun is not None)
+        ob, ea_tex, mesh_name, names, others = ea_body(skn_p, skl_p, mdl["skn"] + "_hd", strip_gun=gun is not None,
+                                                       weld=not spec.get("rigid_joints", True))
         n0 = len(ob.data.polygons)
-        subdivide(ob, a.levels, a.mix)
+        subdivide(ob, a.levels, a.mix, rigid_joints=joint_bend(skl_p, names) if spec.get("rigid_joints", True) else None)
         if ea_tex.lower() not in done_tex:
             base = os.path.splitext(ea_tex)[0].lower()
             up = os.path.join(a.hdtex, f"Art~Textures~{base}.tga.rgb.png")

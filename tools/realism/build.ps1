@@ -622,6 +622,52 @@ $allUnits = [ordered]@{
         Models  = @('uimob05_skn')
         Renders = [ordered]@{}
     }
+    technical = @{       # GLA Technical's gunner and the crew man it throws out when it dies
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
+        Args    = @('--unit', 'technical')
+        Infantry = $true
+        Extract = @('art\w3d\uitech')
+        Models  = @('uitech_skn', 'uitech_man_skn')
+        Renders = [ordered]@{}
+    }
+    bikerider = @{       # GLA Combat Cycle's terrorist rider (W3DEnglishZH.big; packed in Data\English\Art\W3D too)
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
+        Args    = @('--unit', 'bikerider')
+        Infantry = $true
+        Extract = @('uiter_local')
+        Models  = @('uiter_local_skn')
+        Localized = @('uiter_local_skn')
+        Renders = [ordered]@{}
+    }
+    partisan1 = @{       # partisan with two submachine guns (Partisan01)
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
+        Args    = @('--unit', 'partisan1')
+        Infantry = $true
+        Extract = @('art\w3d\uipart_')
+        Models  = @('uipart_skn')
+        Renders = [ordered]@{}
+    }
+    partisan2 = @{       # partisan with an AK-47 (Partisan02)
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
+        Args    = @('--unit', 'partisan2')
+        Infantry = $true
+        Extract = @('art\w3d\uipart2')
+        Models  = @('uipart2_skn')
+        Renders = [ordered]@{}
+    }
+    partisan3 = @{       # partisan with an AK-47 (Partisan03)
+        Script  = 'models\infantry_hd.py'
+        LocalOnly = $true
+        Args    = @('--unit', 'partisan3')
+        Infantry = $true
+        Extract = @('art\w3d\uiprtsn3')
+        Models  = @('uiprtsn3_skn')
+        Renders = [ordered]@{}
+    }
 }
 if (-not $Units) { $Units = @($allUnits.Keys) }
 $Units = @($Units | ForEach-Object { $_.Split(',') } | Where-Object { $_ })
@@ -676,8 +722,9 @@ if (-not $CameosOnly -and @($Units | Where-Object { $allUnits[$_].Infantry }).Co
     }
 }
 # 1. the original models, only for their bones (never packed, never committed)
-# (Generals' W3D.big, then Zero Hour's W3DZH.big, which the game prefers: the SupW_ Aurora is only there)
-$bigs = @((Join-Path $SteamDir 'ZH_Generals\W3D.big'), (Join-Path $SteamDir 'W3DZH.big'))
+# (Generals' W3D.big, then Zero Hour's W3DZH.big, which the game prefers: the SupW_ Aurora is only there; and
+# W3DEnglishZH.big, the models the game takes from Data\English\Art\W3D first: the Combat Cycle's rider)
+$bigs = @((Join-Path $SteamDir 'ZH_Generals\W3D.big'), (Join-Path $SteamDir 'W3DZH.big'), (Join-Path $SteamDir 'W3DEnglishZH.big'))
 # (-Keep: every unit's, the cameos of all of them need them)
 foreach ($u in $(if ($CameosOnly) { @() } elseif ($Keep) { @($allUnits.Keys) } else { $Units })) {
     foreach ($big in $bigs) {
@@ -712,7 +759,11 @@ if (-not $CameosOnly) {
         $ud = Join-Path $unitsDir $u
         # 3. the bones must be the original's
         $pairs = @()
-        foreach ($n in $allUnits[$u].Models) { $pairs += (Join-Path $origW3d "$n.w3d"), (Join-Path $ud "Art\W3D\$n.w3d") }
+        foreach ($n in $allUnits[$u].Models) {
+            $o = Join-Path $origW3d "$n.w3d"
+            if (-not (Test-Path $o)) { $o = (Get-ChildItem $orig -Recurse -Filter "$n.w3d" | Select-Object -First 1).FullName }
+            $pairs += $o, (Join-Path $ud "Art\W3D\$n.w3d")
+        }
         & $python -I (Join-Path $here 'bonecheck.py') @pairs
         if ($LASTEXITCODE) { throw "${u}: bone check failed" }
         # 3b. clean stencil shadow volumes (shadowcheck.py, where the branch has it). Infantry: --ini skips models that
@@ -890,6 +941,14 @@ Copy-Item (Join-Path $gen 'Art\Textures\*.dds') (Join-Path $pakSrc 'Art\Textures
 Copy-Item (Join-Path $gen 'Art\Textures\*.tga') (Join-Path $pakSrc 'Art\Textures') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $ru 'Art\Textures\*.tga') (Join-Path $pakSrc 'Art\Textures')
 Copy-Item (Join-Path $ru 'Data') $pakSrc -Recurse
+# models EA localises (W3DEnglishZH.big): the game looks in Data\<language>\Art\W3D first
+foreach ($n in @($allUnits.Values | ForEach-Object { $_.Localized } | Where-Object { $_ })) {
+    $f = Join-Path $gen "Art\W3D\$n.w3d"
+    if (-not (Test-Path $f)) { continue }
+    $d = Join-Path $pakSrc 'Data\English\Art\W3D'
+    New-Item -ItemType Directory -Force $d | Out-Null
+    Copy-Item $f $d
+}
 if ($soundNames) {
     Get-ChildItem $snd -Recurse -File | ForEach-Object {
         $to = Join-Path $pakSrc $_.FullName.Substring($snd.Length + 1)

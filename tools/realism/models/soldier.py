@@ -54,11 +54,11 @@ class Rig:
             muzzle=self.find("MUZZLE01"),
         )
         for s, S_ in (("l", "L"), ("r", "R")):
-            self.b["clav_" + s] = b(f" {S_} CLAVIC", f" {S_} CLAVICLE", f" {S_} CLAVI", " NECK", " SPINE1")
-            self.b["upper_" + s] = b(f" {S_} UPPERA", f" {S_} UPPERARM", f" {S_} UPPER")
-            self.b["fore_" + s] = b(f" {S_} FOREAR", f" {S_} FOREARM", f" {S_} FOREA", f" {S_} HAND")
+            self.b["clav_" + s] = b(f" {S_} CLAVIC", f" {S_} CLAVICLE", f" {S_} CLAVI", f" {S_} CLAV", " NECK", " SPINE1")
+            self.b["upper_" + s] = b(f" {S_} UPPERA", f" {S_} UPPERARM", f" {S_} UPPER", f" {S_} UPPE")
+            self.b["fore_" + s] = b(f" {S_} FOREAR", f" {S_} FOREARM", f" {S_} FOREA", f" {S_} FORE", f" {S_} HAND")
             self.b["hand_" + s] = b(f" {S_} HAND")
-            self.b["thigh_" + s] = b(f" {S_} THIGH")
+            self.b["thigh_" + s] = b(f" {S_} THIGH", f" {S_} THIG")
             self.b["calf_" + s] = b(f" {S_} CALF", f" {S_} FOOT")
             self.b["foot_" + s] = b(f" {S_} FOOT")
             self.b["toe_" + s] = b(f" {S_} TOE0", f" {S_} FOOT")
