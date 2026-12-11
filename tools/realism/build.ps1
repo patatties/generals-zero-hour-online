@@ -139,13 +139,6 @@ $allUnits = [ordered]@{
         Models  = @('avsentry', 'avsentry_d', 'avsentry_d1', 'avsentry_d2', 'avsentry_d3', 'avsentry_d4')
         Renders = [ordered]@{ ugv = @('avsentry'); ugv_damaged = @('avsentry_d', 'avsentry_d1') }
     }
-    dozer = @{   # armoured D9-style dozer, on the USA Dozer
-        Script  = 'models\dozer.py'
-        # no RealName/Cameo: the name label OBJECT:Dozer and the cameo SNDozer are shared with the China and GLA dozers
-        Extract = @('art\w3d\avconstdoz')
-        Models  = @('avconstdoz_a', 'avconstdoz_ad', 'avconstdoz_d1', 'avconstdoz_d2', 'avconstdoz_d3', 'avconstdoz_d4', 'avconstdoz_d5')
-        Renders = [ordered]@{ dozer = @('avconstdoz_a'); dozer_damaged = @('avconstdoz_ad', 'avconstdoz_d1') }
-    }
     f22 = @{     # F-22A Raptor, on the Raptor and the Airforce general's King Raptor
         Script  = 'models\f22.py'
         Kind    = 'air'          # renders: the ground just under the model (render.py --ground auto)
@@ -346,20 +339,6 @@ $allUnits = [ordered]@{
         Extract = @('art\w3d\nvssupplytk')
         Models  = @('nvssupplytk', 'nvssupplytk_d', 'nvssupplytk_d1', 'nvssupplytk_d2', 'nvssupplytk_d3', 'nvssupplytk_d4', 'nvssupplytk_d5')
         Renders = [ordered]@{ supplytruck = @('nvssupplytk'); supplytruck_damaged = @('nvssupplytk_d', 'nvssupplytk_d1') }
-    }
-    forklift = @{       # rough-terrain forklift, on the China Dozer (nvconstdoz and nvconstdoz_d are unused; was the GCZ-110)
-        Script  = 'models\forklift.py'
-        RealName = 'Lishi CPCD-70'
-        # OBJECT:Dozer is shared with the USA and GLA dozers, so the label keeps its text and the China dozer templates
-        # get the name themselves (TemplateNames: engine ThingFactory.cpp); the build button's label is China-only.
-        # SNDozer / SNDozer_L: also on the Boss general's build button and the unused GLAVehicleDozer (both show this one)
-        TemplateNames = $true
-        Labels  = @{ 'OBJECT:Dozer' = $null; 'CONTROLBAR:ConstructChinaDozer' = 'Lishi CPCD-70' }
-        Images  = @('SNDozer', 'SNDozer_L')
-        Cameo   = @{ Name = 'Forklift'; Kind = 'ground'; Yaw = -50; Pitch = 24; X = -0.02; Y = 0.00; Fill = 0.90; Fit = 'width'; Erase = '0.12,0.24,0.50,-0.50;-0.44,0.47,-0.18,0.18'; Grain = 1.0; Team = '0.80,0.13,0.08' }   # fitted to EA's SNDozer_L (cameo-fit 0.84): front to the right, red team colour; the old blade and its painted shadow, which the forklift does not cover, erased (Grain keeps the gravel)
-        Extract = @('art\w3d\nvconstdoz')
-        Models  = @('nvconstdoz_a', 'nvconstdoz_ad', 'nvconstdoz_d1', 'nvconstdoz_d2', 'nvconstdoz_d3', 'nvconstdoz_d4')
-        Renders = [ordered]@{ forklift = @('nvconstdoz_a'); forklift_damaged = @('nvconstdoz_ad', 'nvconstdoz_d1') }
     }
     # ---- batch D: China air (keep this block together at the end of the table)
     mig = @{     # J-10C, on the MiG (and the Nuke general's MiG, NVMigN)
