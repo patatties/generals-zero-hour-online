@@ -169,7 +169,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return china_style.compose(c, variant, weather=WEATHER)
+    return china_style.compose(c, variant, weather=WEATHER, grey=(c.obj == OBJ_GUN))
 
 
 if __name__ == "__main__":
