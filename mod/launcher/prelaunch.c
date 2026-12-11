@@ -8,7 +8,8 @@
  * Steam.ini, and only when they were changed here (so the game's own options screen stays in charge otherwise).
  *
  * The window is skipped (the saved settings still apply) when "show at start" is off (hold Shift to get it
- * anyway), for -nolauncher, and for -steamJoin / +connect (a Steam invite must start straight away). Test
+ * anyway), for -nolauncher, and for -steamJoin / +connect / -join / -host (a Steam invite or a TwoFly join or
+ * host must start straight away). --update-only never gets here (launcher.c: update_only). Test
  * runs (-background, ZHO_TEST=1) skip all of it: they get no window, no extra arguments, no copying.
  * Except ZHO_PRELAUNCH_SHOT=<file.bmp> (set it before mod\test\zh.ps1 start): the window is drawn off-screen without
  * taking the focus, saved to that file, and answered with ZHO_PRELAUNCH_SHOT_ACTION (play, quit or update: the
@@ -1302,7 +1303,9 @@ static BOOL prelaunch_will_show(const char *cmd)
     snprintf(g_pl_steam, sizeof g_pl_steam, "%s\\Steam.ini", g_saves);
     snprintf(g_pl_logs, sizeof g_pl_logs, "%s\\Logs", g_saves);
     BOOL shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-    BOOL skip = arg_has(cmd, "-nolauncher") || arg_has(cmd, "-steamJoin") || strstr(cmd ? cmd : "", "+connect") != NULL;
+    /* a join or host from the command line (TwoFly, Steam) goes straight to the game */
+    BOOL skip = arg_has(cmd, "-nolauncher") || arg_has(cmd, "-steamJoin") || arg_has(cmd, "-join") || arg_has(cmd, "-host")
+             || strstr(cmd ? cmd : "", "+connect") != NULL;
     BOOL show = ini_bool(g_pl_ini, "ShowAtStart", TRUE);
     g_pl_will = g_pl_shot[0] || (!skip && (show || shift));
     if (!g_pl_will) logf_("settings: window skipped (%s)", skip ? "command line" : "turned off");

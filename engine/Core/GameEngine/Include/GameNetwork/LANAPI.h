@@ -44,6 +44,7 @@ static const Int g_lanHostNameLength = 1;
 static const Int g_lanGameNameLength = 16; // reduced length because of game option length
 static const Int g_lanGameNameReservedLength = 16; // save N wchars for ID info
 static const Int g_lanMaxChatLength = 100;
+static const Int g_zhoGameTitleLength = 32;	// Mod: the name a host gives its game (-gameName), MSG_ZHO_GAME_TITLE
 static const Int m_lanMaxOptionsLength = MAX_LANAPI_PACKET_SIZE - ( 8 + (g_lanGameNameLength+1)*2 + 4 + (g_lanPlayerNameLength+1)*2
 																														+ (g_lanLoginNameLength+1) + (g_lanHostNameLength+1) );
 static const Int g_maxSerialLength = 23; // including the trailing '\0'
@@ -103,6 +104,7 @@ public:
 		RET_GAME_GONE,			// OnGameJoin
 		RET_BUSY,						// OnGameCreate/Join/etc if another action is in progress
 		RET_UNKNOWN,				// Default message for oddity
+		RET_ZHO_WRONG_PASSWORD,	// Mod: OnGameJoin, the game needs a password (-password) and ours is missing or wrong
 	};
 	UnicodeString getErrorStringFromReturnType( ReturnType ret );
 
@@ -135,6 +137,8 @@ public:
 	virtual inline LANGameInfo *GetMyGame() = 0;															          ///< What's my Game?
 	virtual void fillInLANMessage( LANMessage *msg ) = 0;																	///< Fill in default params
 	virtual void checkMOTD() = 0;
+	/// Mod: a join (or direct connect) is still waiting for an answer; a new request now would be refused as busy.
+	virtual Bool IsActionPending() const { return FALSE; }
 };
 
 
@@ -170,6 +174,8 @@ struct LANMessage
 		MSG_INACTIVE,						///< I've alt-tabbed out.  Unaccept me cause I'm a poo-flinging monkey.
 
 		MSG_REQUEST_GAME_INFO,	///< For direct connect, get the game info from a specific IP Address
+
+		MSG_ZHO_GAME_TITLE,			///< Mod: the host's name for its game and whether it needs a password (after GAME_ANNOUNCE)
 	} messageType;
 
 	WideChar name[g_lanPlayerNameLength+1]; ///< My name, for convenience
@@ -215,7 +221,16 @@ struct LANMessage
 			UnsignedInt exeCRC;
 			UnsignedInt iniCRC;
 			char serial[g_maxSerialLength];
+			UnsignedInt zhoPasswordHash;	///< Mod: hash of -password (ZhoQuickPlay_PasswordHash), 0 = none
 		} GameToJoin;
+
+		// Mod: ZhoTitle is sent with ZHO_GAME_TITLE
+		struct
+		{
+			WideChar gameName[g_lanGameNameLength+1];	///< the game's key, as in GAME_ANNOUNCE
+			Bool locked;															///< joining needs the password
+			WideChar title[g_zhoGameTitleLength+1];	///< empty: the host's name is shown
+		} ZhoTitle;
 
 		// GameJoined is sent with JOIN_ACCEPT
 		struct
@@ -342,6 +357,7 @@ public:
 	virtual UnsignedInt GetLocalIP() { return m_localIP; }								///< What's my IP?
 	virtual void fillInLANMessage( LANMessage *msg ) override;																	///< Fill in default params
 	virtual void checkMOTD() override;
+	virtual Bool IsActionPending() const override { return m_pendingAction != ACT_NONE; }
 protected:
 
 	enum PendingActionType
@@ -411,5 +427,7 @@ protected:
 	void handleGameStartTimer( LANMessage *msg, UnsignedInt senderIP );
 	void handleGameOptions( LANMessage *msg, UnsignedInt senderIP );
 	void handleInActive( LANMessage *msg, UnsignedInt senderIP );
+	void handleZhoGameTitle( LANMessage *msg, UnsignedInt senderIP );
+	void sendZhoGameTitle( UnsignedInt ip );	///< Mod: after our GAME_ANNOUNCE, when the hosted game has a title or password
 
 };

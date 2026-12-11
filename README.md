@@ -39,6 +39,32 @@ powershell -ExecutionPolicy Bypass -File mod\pack.ps1 -GameDir <dir>     # pack 
 - Tests: `ZHO_TEST=1` (no update check unless `ZHO_UPDATE_URL` is set, own run folder `run-test`),
   `ZHO_SAVES=<folder>` (profile folder elsewhere).
 
+## Command line (TwoFly, shortcuts)
+
+`generals.exe` passes its command line on to the game. With a join or host switch it skips the settings window
+and goes straight to the multiplayer screen. When the target cannot be reached it stays in the normal multiplayer
+screen (never a dead end) and writes the reason to `Logs\game.log` in the profile folder. Passwords never appear
+in a log (`launcher.log` shows `-password ***`).
+
+| Switch | What it does |
+|--------|--------------|
+| `--update-only` | Runs the normal self-update (same checks, same files and the same place as a normal start: `update\<version>.pak`, the content paks, the exe rewritten in place), then exits. No settings window and no game. It never shows a dialog that waits for a click. Started hidden, it shows nothing. **Exit code** `0` = up to date or updated, `1` = update failed (offline, bad download), `2` = updates are off (`no-update` file or `ZHO_NOUPDATE=1`). `launcher.log` gets an `update-only: ...` line that says which. |
+| `-steamJoin <account id>` | Online (Steam): joins that friend's game (what Steam's *Join game* passes). |
+| `-join <ip or name>` | LAN: joins the game hosted at that address as soon as it is listed. If it is not listed (yet, or on another network), it asks that host directly. It tries every 3 s for 20 s, then stays in the LAN screen. |
+| `-password <pw>` | With `-join`: the host's password. With `-host`: players can join only with this password. The game shows as `<name> [password]` in the browser. |
+| `-host lan\|online` | Creates a game in the LAN or Online (Steam) screen and waits in its setup screen. The host still presses Start when everyone is in. Online needs Steam: without it, the main menu says why. |
+| `-gameName <name>` | The game's name in the browser, up to 32 characters (default: the host's player name). |
+| `-hostMap <map>` | The map, by its folder name (`"Tournament Desert"`), by the name shown in the game, or by its path under `Maps` (`"Maps\Tournament Desert\Tournament Desert.map"`). Only multiplayer maps. If the map is not found, the last map is used (logged). `-map` is EA's switch to load a map at once, so this one is `-hostMap`. |
+| `-players <n>` | At most n players (2..8): the other open slots are closed. |
+| `-startingCash <n>` | Starting money: the nearest amount in the setup screen's list (the log says which one was picked). |
+| `-superweapons on\|off` | `off` checks *Limit Superweapons*. |
+| `-who all\|friends` | Online only: `friends` shows the game to your Steam friends only (*Friends only*). |
+
+Example: `generals.exe -host lan -gameName "Friday night" -hostMap "Tournament Desert" -players 4 -startingCash 20000 -superweapons off -password secret`.
+
+The game name and the password check need this version on both sides (`MSG_ZHO_GAME_TITLE` and the password hash
+in the join request, `engine/Core/GameEngine/Include/GameNetwork/ZhoQuickPlay.h`). Only the same build plays together anyway.
+
 ## Repo
 
 | Path | What |

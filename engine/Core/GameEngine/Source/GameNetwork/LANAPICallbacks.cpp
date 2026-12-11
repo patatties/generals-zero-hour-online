@@ -48,6 +48,7 @@
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/ZhoQuickPlay.h"
 
 LANAPI *TheLAN = nullptr;
 extern Bool LANbuttonPushed;
@@ -90,6 +91,8 @@ UnicodeString LANAPIInterface::getErrorStringFromReturnType( ReturnType ret )
 			return TheGameText->fetch("LAN:ErrorBusy");
 		case RET_SERIAL_DUPE:
 			return TheGameText->fetch("WOL:ChatErrorSerialDup");
+		case RET_ZHO_WRONG_PASSWORD:
+			return UnicodeString(L"This game needs a password. Join it from TwoFly, or start the game with -join <address> -password <password>.");
 		default:
 			return TheGameText->fetch("LAN:ErrorUnknown");
 	}
@@ -522,6 +525,11 @@ void LANAPI::OnPlayerJoin( Int slot, UnicodeString playerName )
 
 void LANAPI::OnGameJoin( ReturnType ret, LANGameInfo *theGame )
 {
+	// Mod: -join keeps trying for a while; no answer yet is not worth a message box
+	Bool quickRetry = ZhoQuickPlay_GetMode() == ZHOQUICK_JOIN && (ret == RET_TIMEOUT || ret == RET_GAME_GONE);
+	ZhoQuickPlay_OnJoinResult(ret);
+	if (quickRetry)
+		return;
 	if (ret == RET_OK)
 	{
 		LANbuttonPushed = true;
