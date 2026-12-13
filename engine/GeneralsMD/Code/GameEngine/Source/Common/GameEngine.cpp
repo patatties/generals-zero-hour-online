@@ -1052,11 +1052,16 @@ void GameEngine::execute()
 			if (TheGlobalData->m_autoSkirmishMap.isNotEmpty())
 			{
 				static Bool s_autoSkirmishStarted = FALSE;
+				static Bool s_stressSent = FALSE;
 				static const Bool s_statsShots = getenv("ZHO_STATS_SHOTS") != nullptr && *getenv("ZHO_STATS_SHOTS") != '0';
+				// ZHO -background test only: ZHO_TEST_RELOADS=<n> plays the auto skirmish n more times in this same
+				// process (leave the map, start it again), to see whether memory comes back after leaving a map.
+				// ZHO_TEST_RELOAD_SECONDS=<s> makes each game that long instead of -autoSkirmishMinutes.
+				static Int s_reloadsLeft = (TheGlobalData->m_background && getenv("ZHO_TEST_RELOADS")) ? atoi(getenv("ZHO_TEST_RELOADS")) : 0;
+				static const Int s_reloadSeconds = (TheGlobalData->m_background && getenv("ZHO_TEST_RELOAD_SECONDS")) ? atoi(getenv("ZHO_TEST_RELOAD_SECONDS")) : 0;
 				if (TheGameLogic->isInGame() && !TheGameLogic->isLoadingMap())
 				{
 					s_autoSkirmishStarted = TRUE;
-					static Bool s_stressSent = FALSE;
 					if (!s_stressSent && TheGlobalData->m_autoSkirmishStress > 0 && TheGameLogic->getFrame() >= LOGICFRAMES_PER_SECOND)
 					{
 						s_stressSent = TRUE;
@@ -1064,7 +1069,8 @@ void GameEngine::execute()
 						stress->appendIntegerArgument(TheGlobalData->m_autoSkirmishStress);
 						stress->appendBooleanArgument(TheGlobalData->m_stressFormation);
 					}
-					const UnsignedInt endFrame = (UnsignedInt)TheGlobalData->m_autoSkirmishMinutes * 60 * LOGICFRAMES_PER_SECOND;
+					const UnsignedInt endFrame = s_reloadSeconds > 0 ? (UnsignedInt)s_reloadSeconds * LOGICFRAMES_PER_SECOND
+						: (UnsignedInt)TheGlobalData->m_autoSkirmishMinutes * 60 * LOGICFRAMES_PER_SECOND;
 					if (endFrame > 0 && TheGameLogic->getFrame() >= endFrame)
 					{
 						if (TheRecorder->getMode() == RECORDERMODETYPE_RECORD)
@@ -1072,6 +1078,16 @@ void GameEngine::execute()
 						// ZHO_STATS_SHOTS: end on the score screen, which takes its screenshots and quits by itself
 						if (s_statsShots)
 							TheGameLogic->clearGameData(TRUE);
+						else if (s_reloadsLeft > 0)
+						{
+							extern Bool StartAutoSkirmish();
+							--s_reloadsLeft;
+							TheGameLogic->clearGameData();
+							s_autoSkirmishStarted = FALSE;
+							s_stressSent = FALSE;
+							if (!StartAutoSkirmish())
+								TheGameEngine->setQuitting(TRUE);
+						}
 						else
 						{
 							TheGameLogic->clearGameData();

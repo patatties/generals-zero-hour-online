@@ -887,6 +887,26 @@ void WW3DAssetManager::Release_Unused_Textures()
 		TextureHash.Remove(temp_textures[i]->Get_Texture_Name());
 		temp_textures[i]->Release_Ref();
 	}
+
+	// ZHO test only: ZHO_TEST_TEXLOG=<file> appends which textures are still held after this purge (the largest).
+	if (const char *logName = getenv("ZHO_TEST_TEXLOG")) {
+		if (FILE *f = fopen(logName, "a")) {
+			struct Kept { unsigned bytes; int refs; const char *name; };
+			Kept top[40]; int nTop = 0; unsigned total = 0, n = 0;
+			for (ite.First(); !ite.Is_Done(); ite.Next()) {
+				TextureClass *tex = ite.Peek_Value();
+				const unsigned b = tex->Get_Texture_Memory_Usage();
+				total += b; ++n;
+				int at = nTop < 40 ? nTop++ : (top[39].bytes < b ? 39 : -1);
+				if (at < 0) continue;
+				top[at].bytes = b; top[at].refs = tex->Num_Refs(); top[at].name = tex->Get_Texture_Name().str();
+				for (; at > 0 && top[at-1].bytes < top[at].bytes; --at) { Kept t = top[at]; top[at] = top[at-1]; top[at-1] = t; }
+			}
+			fprintf(f, "after purge: %u textures kept, %u MB\n", n, total >> 20);
+			for (int i = 0; i < nTop; ++i) fprintf(f, "  %6.1f MB refs %d %s\n", top[i].bytes / 1048576.0, top[i].refs, top[i].name);
+			fclose(f);
+		}
+	}
 }
 
 void WW3DAssetManager::Release_Texture(TextureClass *tex)

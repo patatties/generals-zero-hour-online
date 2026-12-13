@@ -2388,8 +2388,9 @@ void WorldHeightMap::setTextureLOD(Int lod)
 }
 
 /// GZHO: free address space of this (32-bit) process and its largest free block, in MB.
-static void zhoAddressSpace(Int *freeMB, Int *largestMB)
+static SIZE_T s_zhoPrivate, s_zhoReserved, s_zhoMapped, s_zhoImage; void zhoAddressSpace(Int *freeMB, Int *largestMB)
 {
+	s_zhoPrivate = s_zhoReserved = s_zhoMapped = s_zhoImage = 0;
 	MEMORYSTATUSEX ms;
 	ms.dwLength = sizeof(ms);
 	*freeMB = GlobalMemoryStatusEx(&ms) ? (Int)(ms.ullAvailVirtual >> 20) : -1;
@@ -2397,6 +2398,10 @@ static void zhoAddressSpace(Int *freeMB, Int *largestMB)
 	MEMORY_BASIC_INFORMATION mbi;
 	for (const char *p = nullptr; VirtualQuery(p, &mbi, sizeof(mbi)) == sizeof(mbi); p = (const char *)mbi.BaseAddress + mbi.RegionSize) {
 		if (mbi.State == MEM_FREE && mbi.RegionSize > largest) largest = mbi.RegionSize;
+		if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE) s_zhoPrivate += mbi.RegionSize;
+		if (mbi.State == MEM_RESERVE) s_zhoReserved += mbi.RegionSize;
+		if (mbi.State != MEM_FREE && mbi.Type == MEM_MAPPED) s_zhoMapped += mbi.RegionSize;
+		if (mbi.State != MEM_FREE && mbi.Type == MEM_IMAGE) s_zhoImage += mbi.RegionSize;
 		if ((const char *)mbi.BaseAddress + mbi.RegionSize < p) break;
 	}
 	*largestMB = (Int)(largest >> 20);
@@ -2431,6 +2436,7 @@ TextureClass *WorldHeightMap::getTerrainTexture()
 				zhoAddressSpace(&freeMB, &largestMB);
 				const Int atlasMB = (Int)(((long long)TEXTURE_WIDTH * pow2Height * 4 * 4 / 3) >> 20);
 				ZhoPak::log("terrain: atlas %dx%d needs %d MB; address space free %d MB, largest block %d MB", TEXTURE_WIDTH, pow2Height, atlasMB, freeMB, largestMB);
+				ZhoPak::log("memory: committed private %d MB, reserved %d MB, mapped files %d MB, modules %d MB", (Int)(s_zhoPrivate >> 20), (Int)(s_zhoReserved >> 20), (Int)(s_zhoMapped >> 20), (Int)(s_zhoImage >> 20));
 				if (TILE_PIXEL_EXTENT > TILE_PIXEL_EXTENT_SD && freeMB >= 0 && !getenv("ZHO_TEST_NO_VM_GUARD") && (freeMB < 2*atlasMB + 1024 || largestMB < atlasMB*3/4 + 64)) {
 					if (TileData::lowerPixelExtent("too little address space for the terrain atlas")) continue;
 				}
