@@ -51,6 +51,7 @@ namespace
 	UnsignedInt s_lastJoinTry = 0;
 	Bool s_created = FALSE;
 	UnsignedInt s_lastAcceptTry = 0;
+	Bool s_startRequested = FALSE;
 	Bool s_resultWritten = FALSE;
 
 	UnsignedInt s_lastFrame = 0;
@@ -183,7 +184,11 @@ Bool NetTest_LanGameOptionsUpdate()
 				++accepted;
 		}
 	}
-	return humans >= TheNetTest.players && accepted == humans;
+	// LOCAL TEST FIX: start once; StartPressed() again restarts the 5 s countdown
+	if (s_startRequested || humans < TheNetTest.players || accepted != humans)
+		return FALSE;
+	s_startRequested = TRUE;
+	return TRUE;
 }
 
 void NetTest_OnLogicFrame( UnsignedInt frame )
