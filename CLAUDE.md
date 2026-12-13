@@ -42,3 +42,13 @@ themselves when it is on: both machines bake units at once and finish together; 
 commit first (the gaming pc builds it from GitHub), or it all bakes here. Other long jobs: `tools\buildfarm\submit.ps1`.
 Never start work on the gaming pc any other way (no visible windows, sound, input or GPU use there). Details:
 `tools\buildfarm\README.md`.
+
+# Release notes
+
+Every release's notes are in English and written for players: TwoFly shows them under "What's new" as plain text
+(no pictures, no links). Start with what changed for the player, one short line per change, grouped as New, Changed
+and Fixed (leave out an empty group). Build details (commit, build date, tests run, tiles, atlases) come after that
+or go in the README. Don't guess: write only what the commits show. `mod\release-full.ps1 -Publish` needs
+`-NotesFile <file>` with that player text and adds the build line under it. To fix the notes of an existing release,
+change only its text (`gh release edit vX.Y.Z --notes-file ...`): leave tags, assets and the pre-release/latest
+state alone, because the updaters depend on them.

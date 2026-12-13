@@ -17,6 +17,7 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 - [ ] Icon for generals.exe (own GPL-free icon; EA's icon may only go into the local full exe)
 - [x] Version in the main menu (mod/VERSION); own user data folder Documents\My Games\Command and Conquer Generals Zero Hour
 - [ ] Test helper `mod/test`: windowed, never takes focus/mouse/keyboard, 10% volume (rules from the other game projects)
+- [ ] Release notes for players in English (tracker issue gamesdev-tracker#21): rule in CLAUDE.md, `-NotesFile` in `mod/release-full.ps1`; rewrite the notes of the latest releases (text only)
 
 ## Stability
 - [ ] Crash reporting: crash dump + log in the user data folder
