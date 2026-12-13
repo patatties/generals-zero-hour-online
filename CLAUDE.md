@@ -52,3 +52,10 @@ or go in the README. Don't guess: write only what the commits show. `mod\release
 `-NotesFile <file>` with that player text and adds the build line under it. To fix the notes of an existing release,
 change only its text (`gh release edit vX.Y.Z --notes-file ...`): leave tags, assets and the pre-release/latest
 state alone, because the updaters depend on them.
+
+# W:\ is for delivery only
+
+`W:\` (the NAS) holds only what players and the build farm use: the current `generals.exe` and its `zh-content-*.pak`
+files in `W:\Command and Conquer Generals ZH`, and the farm queue `W:\ZHO-buildfarm`. Never leave work files, test
+output or half-finished copies there, and never test from it. Once a release is delivered, remove the old builds
+(`*.zho-old`, `*.copying`, old exes) and finished farm jobs that are no longer needed.
