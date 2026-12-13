@@ -69,7 +69,7 @@ def detail(c: Canvas):
     # ---- trim vane (hull front): the big red star with a cream rim, red-white ends (seen from the front: u = y; the
     # star's point towards the turret: v = -(x - xc))
     vane = hull & (c.group == G_VANE) & c.top(0.6)
-    style.small_star(c, y, -(x - 3.40), 0.29, vane & (ay < 0.60), colour=red, ring=cream)
+    style.small_star(c, y, -(x - 3.40), 0.29, vane & (ay < 0.60), colour=red)
     style.hazard(c, ay - 1.20, x - 3.40, 0.20, 0.40, vane, width=0.10, colours=(red, white))
     # bumper codes on the lower glacis and the rear, hazard stripes at the tow points
     lg = hull & (c.nx > 0.3) & (c.nz < 0.1) & (x > 2.7) & (z < 1.0)
@@ -87,7 +87,7 @@ def detail(c: Canvas):
     side = hull & c.side(0.8) & (ay > hw + 0.05) & (z > 1.08)
     c.bolts(_periodic(x, 0.22, 0.0), z - 1.66, side & (np.abs(z - 1.66) < 0.03), r=0.02)
     c.bolts(_periodic(x, 0.22, 0.0), z - 1.18, side & (np.abs(z - 1.18) < 0.03), r=0.02)
-    style.small_star(c, -(x - 0.08) * sy, z - 1.42, 0.21, side & (x > -0.75) & (x < 0.90), colour=red, ring=cream)
+    style.small_star(c, -(x - 0.08) * sy, z - 1.42, 0.21, side & (x > -0.75) & (x < 0.90), colour=red)
     style.arrow(c, -(x - 2.35) * sy, z - 1.42, 0.22, side & (np.abs(x - 2.35) < 0.2) & (y > 0))
     sk = hull & c.side(0.8) & (ay > g["skirt_y"] + 0.03) & (z < 1.0)
     c.bolts(_periodic(x, 0.25, 0.1), z - 0.55, sk & (np.abs(z - 0.55) < 0.03), r=0.02)
@@ -98,7 +98,7 @@ def detail(c: Canvas):
     c.bolts(_periodic(y - ty, 0.20, 0.10), x - (tx + 0.62), troof & (np.abs(x - (tx + 0.62)) < 0.03), r=0.02)
     tside = tur & (np.abs(c.ny) > 0.85) & (z > t_z0 + 0.36) & (z < t_z1 - 0.02) & (ay > 0.92)
     style.small_star(c, -(x - (tx + 0.45)) * sy, z - (t_z0 + 0.52), 0.13, tside & (x > tx + 0.18),
-                     colour=red, ring=cream)
+                     colour=red)
     # the number: u = -x on the left, x on the right, centred at x = tx - 0.30
     for s in (1, -1):
         sel = tside & (x < tx + 0.12) & (sy == s)

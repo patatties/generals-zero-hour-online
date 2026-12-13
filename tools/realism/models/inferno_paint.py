@@ -54,7 +54,7 @@ def detail(c: Canvas):
     gla = hull & c.top(0.6) & ~c.top(0.97) & (x > g["x_glacis"]) & (z > g["z_nose"] - 0.02)
     c.seam(_nearest(x, [g["x_glacis"] + 0.03]), gla)
     c.bolts(_periodic(y, 0.22, 0.11), x - (nose - 0.12), gla & (np.abs(x - (nose - 0.12)) < 0.04), r=0.022)
-    style.small_star(c, y - 1.02, -(x - 3.02), 0.27, gla & (y > 0.60), colour=red, ring=cream)
+    style.small_star(c, y - 1.02, -(x - 3.02), 0.27, gla & (y > 0.60), colour=red)
     # travel lock: hazard stripes; tow hooks front and rear: hazard patches
     lock = body & (c.group == G_LOCK)
     style.hazard(c, x + y, z, 0.6, 9.0, lock, width=0.10)
@@ -89,7 +89,7 @@ def detail(c: Canvas):
     sk = hull & c.side(0.8) & (ay > g["sk_y"] - 0.005)
     c.bolts(_periodic(x, 0.22, 0.05), z - 1.24, sk & (np.abs(z - 1.24) < 0.03), r=0.02)
     fs = sk & np.isin(c.group, [G_SKIRT_L[0], G_SKIRT_R[0]])
-    style.small_star(c, (x - 2.30) * sy, z - 1.02, 0.20, fs, colour=red, ring=cream)
+    style.small_star(c, (x - 2.30) * sy, z - 1.02, 0.20, fs, colour=red)
 
     # ---- turret: roof seams and bolts, side weld line, the red stars, the bins' numbers, the rear vent
     roof = tur & c.top(0.9) & (z > t_z1 - 0.02)
@@ -99,7 +99,7 @@ def detail(c: Canvas):
             r=0.02)
     tside = tur & c.side(0.75) & (ay > 1.40) & (z > t_z0) & (z < t_z1 - 0.02)
     c.seam(_nearest(z, [t_z1 - 0.10]), tside)
-    style.small_star(c, (x + 0.72) * sy, z - 2.84, 0.25, tside & (x > -1.62) & (x < 0.10), colour=red, ring=cream)
+    style.small_star(c, (x + 0.72) * sy, z - 2.84, 0.25, tside & (x > -1.62) & (x < 0.10), colour=red)
     bx0, bx1 = g["box_x"]
     bz0, bz1 = g["box_z"]
     bins = tur & c.side(0.8) & (ay > 1.94) & (x > bx0) & (x < bx1)

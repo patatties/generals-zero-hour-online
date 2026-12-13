@@ -66,7 +66,7 @@ def detail(c: Canvas):
 
     # ---- cab front: the big red star, bumper codes, hazard stripes at the tow hooks
     fr = hull & c.front(0.7) & (x > xn - 0.05)
-    style.small_star(c, y, z - 1.40, 0.24, fr & (ay < 0.45) & (z < 1.64), colour=red, ring=cream)
+    style.small_star(c, y, z - 1.40, 0.24, fr & (ay < 0.45) & (z < 1.64), colour=red)
     style.text(c, y, z, CODE, 0.95, 1.25, 0.11, fr & (y > 0.6) & (y < 1.3) & (z < 1.40), colour=white,
                align="center")
     style.text(c, y, z, "PLA", -0.95, 1.25, 0.11, fr & (y < -0.6) & (y > -1.3) & (z < 1.40), colour=white,
@@ -85,13 +85,13 @@ def detail(c: Canvas):
 
     # ---- hull sides: red star and the number (crew compartment left, upper hull side right); side vents
     crew = body & c.side(0.8) & (y > 1.6) & (x > g["x_crew"]) & (x < cab_x) & (z > deck)
-    style.small_star(c, -(x - 2.42), z - 2.03, 0.19, crew, colour=red, ring=cream)
+    style.small_star(c, -(x - 2.42), z - 2.03, 0.19, crew, colour=red)
     style.text(c, -x, z, NUMBER, -1.55, 1.88, 0.30, crew & (x < 2.10), colour=white, align="center")
     side_r = hull & c.side(0.8) & (y < -(hw - 0.02)) & (y > -(hw + 0.05)) & (z > g["fender_z"] + 0.02) & (z < deck)
-    style.small_star(c, x - 0.55, z - 1.48, 0.20, side_r & (np.abs(x - 0.55) < 0.3), colour=red, ring=cream)
+    style.small_star(c, x - 0.55, z - 1.48, 0.20, side_r & (np.abs(x - 0.55) < 0.3), colour=red)
     style.text(c, x, z, NUMBER, -0.60, 1.33, 0.30, side_r & (x < 0.15) & (x > -1.3), colour=white, align="center")
     side_l = hull & c.side(0.8) & (y > hw - 0.02) & (y < hw + 0.05) & (z > g["fender_z"] + 0.02) & (z < deck)
-    style.small_star(c, -(x - 0.55), z - 1.48, 0.20, side_l & (np.abs(x - 0.55) < 0.3), colour=red, ring=cream)
+    style.small_star(c, -(x - 0.55), z - 1.48, 0.20, side_l & (np.abs(x - 0.55) < 0.3), colour=red)
     style.vent(c, x + 2.3, z - 1.48, 0.45, 0.14, side_l & (np.abs(x + 2.3) < 0.6))
     style.vent(c, x + 2.3, z - 1.48, 0.45, 0.14, side_r & (np.abs(x + 2.3) < 0.6))
     # fender lips: bolt rows
@@ -114,7 +114,7 @@ def detail(c: Canvas):
     c.bolts(_periodic(x, 0.22, 0.0), z - (g["base_z"] + 0.12), chk & (np.abs(z - g["base_z"] - 0.12) < 0.03),
             r=0.02)
     style.small_star(c, -(x - (ex + 1.10)) * sy, z - (g["base_z"] + 0.55), 0.16,
-                     chk & (np.abs(x - (ex + 1.10)) < 0.25), colour=red, ring=cream)
+                     chk & (np.abs(x - (ex + 1.10)) < 0.25), colour=red)
 
     # ---- the gun (built at its bind pitch): coordinates along the bore
     p = g["pitch"]

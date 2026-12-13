@@ -65,8 +65,7 @@ def detail(c: Canvas):
     gla = ch & (c.nz > 0.6) & (c.nx > 0.25) & (x > xrf) & (c.group != g["g_vane"])
     c.bolts(_periodic(y, 0.22, 0.11), x - (xrf + 0.08), gla & (np.abs(x - xrf - 0.08) < 0.035) & (ay < 1.25),
             r=0.022)
-    style.small_star(c, y, -(x - 2.60), 0.22, gla & (np.abs(y) < 0.34) & (np.abs(x - 2.60) < 0.36), colour=red,
-                     ring=cream)
+    style.small_star(c, y, -(x - 2.60), 0.22, gla & (np.abs(y) < 0.34) & (np.abs(x - 2.60) < 0.36), colour=red)
     vane = body & (c.group == g["g_vane"]) & c.top(0.5)
     for k in range(2):
         style.chevron(c, y, x - (3.04 + 0.26 * k), 0.24, vane & (ay < 0.40), colour=red)
@@ -89,8 +88,7 @@ def detail(c: Canvas):
     side = hullm & c.side(0.8) & (ay > hw - 0.03) & (z > spon) & (z < side_top + 0.01)
     for zb in (spon + 0.06, side_top - 0.06):
         c.bolts(_periodic(x, 0.24, 0.0), z - zb, side & ch & (np.abs(z - zb) < 0.03), r=0.02)
-    style.small_star(c, u_side - (-1.08 * sy), z - 1.68, 0.20, side & (np.abs(x - 1.08) < 0.40), colour=red,
-                     ring=cream)
+    style.small_star(c, u_side - (-1.08 * sy), z - 1.68, 0.20, side & (np.abs(x - 1.08) < 0.40), colour=red)
     style.text(c, u_side, z, number, 2.80 * sy, 1.53, 0.30, side & (np.abs(x + 2.80) < 0.45), colour=white,
                align="center")
     # skirts: a red stripe with a white pinstripe under it, all along

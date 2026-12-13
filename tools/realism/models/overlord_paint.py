@@ -26,7 +26,7 @@ UNIT_NO = "317"
 
 
 def star(c, u, v, R, where):
-    style.small_star(c, u, v, R, where, colour=style.RED, ring=style.CREAM)
+    style.small_star(c, u, v, R, where, colour=style.RED)
 
 
 def detail_tank(c: Canvas):
