@@ -552,6 +552,26 @@ static BOOL file_sha256(const char *path, char hex[65])
     return ok;
 }
 
+/* SHA-256 of a pak entry's bytes (for a file that is not in its manifest: exes rewritten by an older
+ * launcher carry only the update's files in their manifest, so the rest has to be hashed again) */
+static BOOL pak_sha256(const pak *p, uint64_t off, uint64_t size, char hex[65])
+{
+    BCRYPT_ALG_HANDLE alg = NULL; BCRYPT_HASH_HANDLE h = NULL;
+    uint8_t *buf = malloc(COPYBUF);
+    BOOL ok = buf && !BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0)
+        && !BCryptCreateHash(alg, &h, NULL, 0, NULL, 0, 0);
+    for (uint64_t left = size; ok && left; ) {
+        DWORD k = left > COPYBUF ? COPYBUF : (DWORD)left;
+        ok = pak_read(p, off, buf, k) && !BCryptHashData(h, buf, k, 0);
+        off += k; left -= k;
+    }
+    if (ok) ok = sha256_hex(h, hex);
+    if (h) BCryptDestroyHash(h);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    free(buf);
+    return ok;
+}
+
 static const zho_pak_entry *g_inc_ent;
 static int inc_by_offset(const void *a, const void *b)
 {
@@ -846,7 +866,9 @@ static void update_finish(void)
 /* ------------------------------------------------------------------------------------- the rewrite */
 
 /* Writes generals.exe.zho-new: the update's launcher (or ours), this exe's files with the update's over them
- * (EA's files copied as they are), then swaps it in by renaming. Runs in a thread while the game plays. */
+ * (EA's files copied as they are), then swaps it in by renaming. Runs in a thread while the game plays.
+ * The manifest is rebuilt over every file of the new exe: an update pak's manifest only covers its own files,
+ * so copying that one would drop all the other files from the baseline of the next incremental update. */
 static volatile LONG g_rewrite_done;
 static DWORD WINAPI rewrite_thread(void *arg)
 {
@@ -865,9 +887,14 @@ static DWORD WINAPI rewrite_thread(void *arg)
     uint32_t nmax = s->ft.count + u->ft.count;
     zho_pak_entry *ne = calloc(nmax ? nmax : 1, sizeof *ne);
     const char **nn = calloc(nmax ? nmax : 1, sizeof *nn);
+    const pak **ns = calloc(nmax ? nmax : 1, sizeof *ns);   /* where each new entry's bytes come from */
+    uint64_t *noff = calloc(nmax ? nmax : 1, sizeof *noff); /* and their offset there (the new exe moves them) */
     uint32_t n = 0;
     uint64_t pos = 0;
-    BOOL ok = ne && nn;
+    BOOL ok = ne && nn && ns && noff;
+    manifest sm = { 0 }, um = { 0 };
+    BOOL merged = ok && pak_manifest(s, &sm) && pak_manifest(u, &um);
+    char *mtext = NULL;
     #define PUT(p_, n_) do { DWORD w_ = 0; if (ok && !(WriteFile(out, (p_), (DWORD)(n_), &w_, NULL) && w_ == (DWORD)(n_))) ok = FALSE; pos += (n_); } while (0)
     /* the launcher: the update's own, else ours */
     int ul = -1;
@@ -877,18 +904,41 @@ static DWORD WINAPI rewrite_thread(void *arg)
     uint64_t stub = pos;
     /* our files in our order, each replaced by the update's when it has one; mod files it dropped are dropped */
     for (uint32_t i = 0; ok && i < s->ft.count; i++) {
+        if (merged && !_stricmp(s->name[i], ZHO_PAK_MANIFEST)) continue;   /* rebuilt over the new exe below */
         int k = pak_find(u, s->name[i]);
         if (k < 0 && (s->ent[i].flags & ZHO_PAK_MOD)) continue;
         const pak *src = k >= 0 ? u : s;
-        const zho_pak_entry *e = k >= 0 ? &u->ent[k] : &s->ent[i];
-        ne[n] = *e; ne[n].data_off = pos; nn[n] = k >= 0 ? u->name[k] : s->name[i];
-        ok = copy_range(src, e->data_off, e->size, out); pos += e->size; n++;
+        uint32_t si = (uint32_t)(k >= 0 ? k : (int)i);
+        ne[n] = src->ent[si]; ne[n].data_off = pos; nn[n] = src->name[si]; ns[n] = src; noff[n] = src->ent[si].data_off;
+        ok = copy_range(src, src->ent[si].data_off, src->ent[si].size, out); pos += src->ent[si].size; n++;
     }
     /* the update's new files */
     for (uint32_t k = 0; ok && k < u->ft.count; k++) {
-        if ((int)k == ul || pak_find(s, u->name[k]) >= 0) continue;
-        ne[n] = u->ent[k]; ne[n].data_off = pos; nn[n] = u->name[k];
+        if ((int)k == ul || (merged && !_stricmp(u->name[k], ZHO_PAK_MANIFEST)) || pak_find(s, u->name[k]) >= 0) continue;
+        ne[n] = u->ent[k]; ne[n].data_off = pos; nn[n] = u->name[k]; ns[n] = u; noff[n] = u->ent[k].data_off;
         ok = copy_range(u, u->ent[k].data_off, u->ent[k].size, out); pos += u->ent[k].size; n++;
+    }
+    /* the manifest: one line per file of the new exe, hash from the manifest that file came from */
+    size_t mlen = 0;
+    if (ok && merged) {
+        size_t cap = (size_t)n * (64 + 24 + MAX_PATH) + 1;
+        mtext = malloc(cap);
+        if (!mtext) ok = FALSE;
+        uint32_t hashed = 0;
+        for (uint32_t i = 0; ok && i < n; i++) {
+            const man_line *l = man_find(ns[i] == u ? &um : &sm, nn[i]);
+            char hex[65];
+            if (l && l->size == ne[i].size) memcpy(hex, l->hex, 65);
+            else if (!pak_sha256(ns[i], noff[i], ne[i].size, hex)) { logf_("rewrite: cannot hash %s", nn[i]); ok = FALSE; break; }
+            else hashed++;
+            mlen += (size_t)snprintf(mtext + mlen, cap - mlen, "%s\t%llu\t%s\n", hex, (unsigned long long)ne[i].size, nn[i]);
+        }
+        if (ok && hashed) logf_("rewrite: %u files were not in the manifest, hashed them", hashed);
+        if (ok) {
+            ne[n].data_off = pos; ne[n].size = mlen; ne[n].flags = ZHO_PAK_MOD; nn[n] = ZHO_PAK_MANIFEST; ns[n] = u;
+            PUT(mtext, mlen); n++;
+        }
+        logf_("rewrite: manifest of %u files, %u bytes", n ? n - 1 : 0, (unsigned)mlen);
     }
     for (uint32_t i = 0; ok && i < n; i++) { ne[i].name_off = pos; ne[i].name_len = (uint32_t)strlen(nn[i]); PUT(nn[i], ne[i].name_len); }
     zho_pak_footer ft = s->ft;
@@ -900,10 +950,12 @@ static DWORD WINAPI rewrite_thread(void *arg)
     #undef PUT
     if (ok && !FlushFileBuffers(out)) ok = FALSE;
     CloseHandle(out);
-    free(ne); free(nn);
+    free(ne); free(nn); free(ns); free(noff); free(mtext);
+    man_free(&sm); man_free(&um);
     if (ok) {                                   /* read it back */
         pak chk;
         ok = pak_open(&chk, neu) && chk.ft.count == n && !strcmp(chk.ft.version, u->ft.version) && pak_find(&chk, GAME_EXE) >= 0;
+        if (ok && merged) { manifest cm = { 0 }; ok = pak_manifest(&chk, &cm) && cm.n == n - 1; man_free(&cm); }
         pak_close(&chk);
     }
     if (!ok) { logf_("rewrite: writing %s failed (error %lu)", neu, GetLastError()); DeleteFileA(neu); }

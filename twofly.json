@@ -2,7 +2,7 @@
   "id": "generals-zero-hour",
   "title": "Command & Conquer: Generals Zero Hour",
   "type": "mod",
-  "version": "0.9.9",
+  "version": "0.9.10",
   "entry": "generals.exe",
   "mod_asset": "zh-online-<version>.pak (our GPL files: game exe + launcher; generals.exe updates itself in place)",
   "update": { "provider": "github-releases", "repo": "patatties/generals-zero-hour-online" },
