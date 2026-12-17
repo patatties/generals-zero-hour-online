@@ -104,7 +104,7 @@ Add-Tree $F_EXTRACT (Join-Path $SteamDir 'MSS') 'MSS\'
 # Valve's steam_api.dll from the Steam install: Online play (engine GameNetwork/Steam) loads it from next to
 # the game exe, i.e. the run folder (falls back to a Steam install of Zero Hour). Required: a pack without it
 # shows "steam_api.dll is missing" under Online; -NoSteam packs anyway. The game is x86, so the DLL must be too.
-# steam_appid.txt (480 = Spacewar, as Steam.ini's default) goes along: Steam reads it from the working directory.
+# steam_appid.txt (2732960 = Zero Hour, as Steam.ini's default; 480 = Spacewar only as an override) goes along: Steam reads it from the working directory.
 $steamApi = Join-Path $SteamDir 'steam_api.dll'
 if (Test-Path $steamApi) {
     $b = [System.IO.File]::ReadAllBytes($steamApi)
@@ -112,7 +112,7 @@ if (Test-Path $steamApi) {
     if ([BitConverter]::ToUInt16($b, $pe + 4) -ne 0x14c) { throw "$steamApi is not a 32-bit DLL" }
     Add-File $F_EXTRACT $steamApi 'steam_api.dll'
     $appIdFile = Join-Path $Out 'steam_appid.txt'
-    [System.IO.File]::WriteAllText($appIdFile, '480')
+    [System.IO.File]::WriteAllText($appIdFile, '2732960')
     Add-File $F_EXTRACT $appIdFile 'steam_appid.txt'
 } elseif ($NoSteam) { Write-Warning "steam_api.dll not found in ${SteamDir}: Online (Steam) will not work" }
 else { throw "steam_api.dll not found in ${SteamDir}: Online (Steam) needs it (pass -NoSteam to pack without)" }

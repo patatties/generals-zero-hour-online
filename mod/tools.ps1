@@ -21,10 +21,43 @@ function Build-ZhoTools([string]$Repo, [string]$Version, [string]$OutDir) {
     $zhopack = Join-Path $OutDir 'zhopack.exe'
 
     # generals.exe's icon (Explorer, taskbar, the start window: prelaunch.c loads icon 1): Zero Hour's own, from
-    # EA's GPL source release in the engine subtree
+    # EA's GPL source release in the engine subtree; plus FileVersion/ProductVersion (version resource)
     $icon = Join-Path $Repo 'engine\Core\Tools\Launcher\GeneralsZH.ico'
     $rc = Join-Path $OutDir 'launcher.rc'
-    Set-Content -LiteralPath $rc -Encoding Ascii -Value ('1 ICON "' + $icon.Replace('\', '\\') + '"')
+    $vv = @($Version -split '\.' | ForEach-Object { [int]($_ -replace '[^0-9].*$', '') })
+    while ($vv.Count -lt 4) { $vv += 0 }
+    $verNum = $vv[0..3] -join ','
+    $rcText = @"
+1 ICON "$($icon.Replace('\', '\\'))"
+1 VERSIONINFO
+FILEVERSION $verNum
+PRODUCTVERSION $verNum
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "patatties"
+      VALUE "FileDescription", "Command & Conquer: Generals Zero Hour Online"
+      VALUE "FileVersion", "$Version"
+      VALUE "InternalName", "generals"
+      VALUE "OriginalFilename", "generals.exe"
+      VALUE "ProductName", "Zero Hour Online"
+      VALUE "ProductVersion", "$Version"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+"@
+    Set-Content -LiteralPath $rc -Encoding Ascii -Value $rcText
     $res = Join-Path $OutDir 'launcher.res'
 
     # The feedback button's Discord webhook: never in the (public) repo. From $env:ZHO_FEEDBACK_WEBHOOK or

@@ -457,9 +457,13 @@ static void initLabelVersion()
 			text.format( "Zero Hour Online %s", ZHO_MOD_VERSION );
 			if (TheVersion)
 			{
-				text.concat( " (" );
-				text.concat( TheVersion->getAsciiGitShortHash() );
-				text.concat( ")" );
+				AsciiString hash = TheVersion->getAsciiGitShortHash();
+				if (!hash.isEmpty())
+				{
+					text.concat( " (" );
+					text.concat( hash );
+					text.concat( ")" );
+				}
 			}
 			UnicodeString utext;
 			utext.translate( text );

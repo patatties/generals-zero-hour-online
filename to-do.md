@@ -4,7 +4,7 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 
 ## Decisions needed (user)
 - [x] Retail-compatible mode off (user 2026-12-07: "helemaal uit")
-- [ ] Steam app id 2732960 for Steam features (dev on test app 480)
+- [x] Steam app id 2732960 for Steam features (0.9.9: default in `SteamService.cpp` and `steam_appid.txt`; 480 still possible via `Steam.ini AppID = 480` for tests)
 - [ ] Mod name + profile folder (Documents or %LOCALAPPDATA%)
 - [x] GitHub repo: public `patatties/generals-zero-hour-online` (GPL-3.0)
 
@@ -14,7 +14,7 @@ All open work. Done items move to `changelog-decisions.md`. Feasibility study an
 - [x] One-file exe: launcher + zho pak, game reads data from the exe (ZhoPak.cpp); first test with the real engine build pending
 - [x] Auto-update at launch of generals.exe (public pre-release zh-online-<v>.pak, in-place rewrite)
 - [ ] Auto-update for a mod exe used in someone's own Steam folder (no pak): launcher mode without payload
-- [ ] Icon for generals.exe (own GPL-free icon; EA's icon may only go into the local full exe)
+- [x] Icon for generals.exe (Zero Hour's icon from the GPL source tree since tools.ps1; FileVersion/ProductVersion 0.9.9 added in the launcher's VERSIONINFO resource)
 - [x] Version in the main menu (mod/VERSION); own user data folder Documents\My Games\Command and Conquer Generals Zero Hour
 - [ ] Test helper `mod/test`: windowed, never takes focus/mouse/keyboard, 10% volume (rules from the other game projects)
 - [ ] Release notes for players in English (tracker issue gamesdev-tracker#21): rule in CLAUDE.md, `-NotesFile` in `mod/release-full.ps1`; rewrite the notes of the latest releases (text only)

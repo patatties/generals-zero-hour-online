@@ -24,8 +24,10 @@ Main menu: Online ──> LanLobbyMenu in Steam mode        Network ──> LanL
   compiled in and nothing from Valve is shipped. Checked on the Steam install (DLL from 2024-06-18):
   all functions used exist (`SteamAPI_InitSafe`, manual dispatch, `SteamUser_v023`, `SteamFriends_v017`,
   `SteamMatchmaking_v009`, `SteamNetworkingMessages_SteamAPI_v002`, `SteamNetworkingUtils_SteamAPI_v004`).
-- **AppID**: `Steam.ini` in the user data folder, `AppID = 480` (Spacewar, default) and `Enabled = yes`.
-  The Steam app id question (480 vs 2732960) is still open in `to-do.md`.
+- **AppID**: `Steam.ini` in the user data folder, `AppID = 2732960` (Command & Conquer: Generals Zero Hour,
+  default since 0.9.9) and `Enabled = yes`. Spacewar (480) can still be forced with `AppID = 480` in `Steam.ini`
+  for tests; the packed `steam_appid.txt` is `2732960` (the engine rewrites it in the run folder from the
+  effective AppID). Zero Hour is a real Steam app (2732960), so AGENTS 5.2's Spacewar fallback does not apply.
 - **Addresses**: every player's virtual IPv4 address is his 32-bit Steam account id. `SteamSocket`
   (a `NetSocket`, see `docs/netcode.md`) sends datagrams with `ISteamNetworkingMessages` (unreliable,
   like UDP; Steam relays, so no port forwarding and no IP addresses exposed). Lobby traffic uses
@@ -59,9 +61,9 @@ Main menu: Online ──> LanLobbyMenu in Steam mode        Network ──> LanL
 
 ## Limits and next steps
 
-- With AppID 480 Steam shows friends "Spacewar", and *Join game* only works while the friend already runs
-  our exe (Steam would otherwise start Spacewar). With 2732960 Steam would start EA's `generals.exe`:
-  a Steam launch option pointing at our exe is needed (see `docs/haalbaarheid.md`, section 6).
+- With AppID 2732960 Steam shows the game as Zero Hour, but *Join game* / an invite would start EA's `generals.exe`:
+  a Steam launch option pointing at our `generals.exe` is needed (see `docs/haalbaarheid.md`, section 6). With the
+  old Spacewar AppID 480 Steam showed friends "Spacewar" and *Join game* only worked while the friend already ran our exe.
 - The Steam overlay may not draw on the DirectX 8 renderer; inviting from the Steam friends window works
   regardless.
 - Every lobby message is a broadcast to the whole room, as on a LAN. Fine for hundreds of players; with

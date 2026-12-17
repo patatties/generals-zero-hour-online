@@ -320,7 +320,7 @@ SteamService::SteamService() :
 	m_initTried(FALSE),
 	m_available(FALSE),
 	m_disabled(FALSE),
-	m_appID(480),
+	m_appID(2732960),
 	m_dll(nullptr),
 	m_pipe(0),
 	m_localSteamID(0),
@@ -661,7 +661,8 @@ Bool SteamService::initSteam()
 		return FALSE;
 	}
 
-	// Steam.ini in the user data folder: AppID (default 480 = Spacewar), Enabled (default yes).
+	// Steam.ini in the user data folder: AppID (default 2732960 = Command & Conquer: Generals Zero Hour;
+	// 480 = Spacewar only as an explicit override for tests), Enabled (default yes).
 	UserPreferences prefs;
 	prefs.load("Steam.ini");
 	if (!prefs.getBool("Enabled", TRUE))
@@ -669,7 +670,7 @@ Bool SteamService::initSteam()
 		m_lastError = "Steam is turned off in Steam.ini";
 		return FALSE;
 	}
-	m_appID = (UnsignedInt)prefs.getInt("AppID", 480);
+	m_appID = (UnsignedInt)prefs.getInt("AppID", 2732960);
 
 	if (!loadLibrary())
 		return FALSE;	// loadLibrary says why

@@ -1,0 +1,17 @@
+{
+  "id": "generals-zero-hour",
+  "title": "Command & Conquer: Generals Zero Hour",
+  "type": "mod",
+  "version": "0.9.9",
+  "entry": "generals.exe",
+  "mod_asset": "zh-online-<version>.pak (our GPL files: game exe + launcher; generals.exe updates itself in place)",
+  "update": { "provider": "github-releases", "repo": "patatties/generals-zero-hour-online" },
+  "save_dir": "%DOCUMENTS%\\My Games\\Command and Conquer Generals Zero Hour",
+  "multiplayer": { "lan": true, "steam": true, "steam_app_id": 2732960 },
+  "repack": {
+    "type": "repack",
+    "entry": "generals.exe",
+    "location": "OneDrive\\Games\\Games\\generals.exe",
+    "update": { "provider": "github-releases", "repo": "patatties/generals-zero-hour-online", "self_update": "in place" }
+  }
+}
