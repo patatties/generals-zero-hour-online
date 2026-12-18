@@ -56,7 +56,7 @@ def detail(c: Canvas):
     gla = hull & (c.nz > 0.75) & (c.nx > 0.3)
     c.bolts(_periodic(y, 0.22, 0.11), x - (g["x_glacis"] + 0.10), gla & (np.abs(x - g["x_glacis"] - 0.10) < 0.04),
             r=0.022)
-    style.small_star(c, y, -(x - 3.08), 0.24, gla & (ay < 0.40), colour=red, ring=cream)
+    style.small_star(c, y, -(x - 3.08), 0.24, gla & (ay < 0.40), colour=red)
     style.hazard(c, ay - 1.30, x - 3.58, 0.22, 0.10, gla, width=0.10, colours=(red, white))
     gr = c.cov & (c.paint == GRILLE)
     tg = gr & c.top(0.5)
@@ -97,7 +97,7 @@ def detail(c: Canvas):
     c.seam(_nearest(z, [pz1 - 0.08]), pan, w=0.012)
     c.bolts(_periodic(x, 0.22, 0.0), z - (pz0 + 0.06), pan & (np.abs(z - (pz0 + 0.06)) < 0.03), r=0.02)
     zc = (pz0 + pz1) / 2 - 0.04
-    style.small_star(c, -(x - (tx + 0.52)) * sy, z - zc, 0.19, pan & (x > tx + 0.15), colour=red, ring=cream)
+    style.small_star(c, -(x - (tx + 0.52)) * sy, z - zc, 0.19, pan & (x > tx + 0.15), colour=red)
     for s in (1, -1):
         sel = pan & (x < tx + 0.12) & (sy == s)
         style.text(c, -x * s, z, NUMBER, -(tx - 0.50) * s, zc - 0.15, 0.30, sel, colour=white, align="center")
@@ -146,7 +146,7 @@ def paint(maps, geo, variant="new"):
     """variant: 'new', 'damaged', 'hulk', or 'hc' / 'hc_damaged' (light grey: the engine multiplies the team colour)."""
     c = Canvas(maps, geo)
     detail(c)
-    return china_style.compose(c, variant, weather=WEATHER)
+    return china_style.compose(c, variant, weather=WEATHER, grey=(c.obj == OBJ_GUNS))
 
 
 if __name__ == "__main__":

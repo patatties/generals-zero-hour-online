@@ -54,7 +54,7 @@ def detail(c: Canvas):
     c.bolts(_periodic(x, 0.25, 0.0), ay - 1.30, deck & (np.abs(ay - 1.30) < 0.04) & (x > mx1b), r=0.022)
     vane = body & (c.group == G_VANE) & (c.nz > 0.5)
     c.seam(_nearest(x, [3.52, 4.08]), vane, w=0.012)
-    style.small_star(c, y - 0.62, -(x - 3.80), 0.20, vane & (y > 0.3), colour=red, ring=cream)
+    style.small_star(c, y - 0.62, -(x - 3.80), 0.20, vane & (y > 0.3), colour=red)
     gla = hull & (c.nz > 0.5) & ~c.top(0.97) & (x > xg)
     c.bolts(_periodic(y, 0.22, 0.11), x - (xn - 0.08), gla & (np.abs(x - (xn - 0.08)) < 0.04), r=0.02)
     # nose face: bumper code; tow eyes: hazard patches
@@ -80,8 +80,7 @@ def detail(c: Canvas):
     c.seam(_nearest(x, [-2.95, -1.20]), mside & (z < 2.45))
     c.bolts(_periodic(x, 0.25, 0.1), z - 2.70, mside & (np.abs(z - 2.71) < 0.025), r=0.018)
     style.stripe(c, mside & (np.abs(z - 2.135) < 0.02), red)
-    style.small_star(c, (x - 0.30) * (-sy), z - 2.28, 0.14, mside & (x > -0.10) & (x < 0.70), colour=red,
-                     ring=cream)
+    style.small_star(c, (x - 0.30) * (-sy), z - 2.28, 0.14, mside & (x > -0.10) & (x < 0.70), colour=red)
     style.text(c, (x + 2.10) * (-sy), z, NUMBER, 0.0, 2.175, 0.235, mside & (x > -2.9) & (x < -1.25), colour=white,
                align="center")
     mroof = hull & c.top(0.9) & (np.abs(z - mod_z) < 0.03)
@@ -109,7 +108,7 @@ def detail(c: Canvas):
     face = c.cov & (c.obj == OBJ_PANEL) & (c.group == G_FACE) & (pw > w1)
     c.fill(face & (np.abs(_periodic(pu, 0.145)) < 0.012), "dark", 0.85)
     c.fill(face & (np.abs(_periodic(pv, 0.145)) < 0.012), "dark", 0.85)
-    style.small_star(c, pu, pv - 1.20, 0.34, face, colour=red, ring=cream)
+    style.small_star(c, pu, pv - 1.20, 0.34, face, colour=red)
     pan = c.cov & (c.obj == OBJ_PANEL) & (c.paint == BODY)
     back = pan & (pw < w0 + 0.005)
     # the back seen from behind: u to the viewer's right is -pu

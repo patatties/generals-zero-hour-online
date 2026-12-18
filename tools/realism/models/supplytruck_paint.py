@@ -61,10 +61,10 @@ def detail(c: Canvas):
     dd = np.maximum(np.abs(x - 2.58) - 0.72, np.abs(z - 2.01) - 0.71)
     c.seam(dd, side & (np.abs(dd) < 0.03) & (ay < cw + 0.05), w=0.012)
     style.small_star(c, u_side - (-2.50 * sy), z - 1.66, 0.24, side & (ay > cw + 0.02) & (np.abs(x - 2.50) < 0.40)
-                     & (z < 1.98), colour=red, ring=cream)
+                     & (z < 1.98), colour=red)
     # cab front: the star on the centre plate between the grilles, the tilt line, slats in the grilles
     fr = cab & c.front(0.8) & (x > 3.30)
-    style.small_star(c, y, z - 1.60, 0.20, fr & (ay < 0.29) & (z > 1.32) & (z < 1.88), colour=red, ring=cream)
+    style.small_star(c, y, z - 1.60, 0.20, fr & (ay < 0.29) & (z > 1.32) & (z < 1.88), colour=red)
     c.seam(z - (cab_z0 + 0.08), fr, w=0.010)
     gr = c.cov & (c.paint == GRILLE)
     vg = gr & (c.nz <= 0.5)

@@ -26,7 +26,7 @@ UNIT_NO = "317"
 
 
 def star(c, u, v, R, where):
-    style.small_star(c, u, v, R, where, colour=style.RED, ring=style.CREAM)
+    style.small_star(c, u, v, R, where, colour=style.RED)
 
 
 def detail_tank(c: Canvas):
@@ -154,7 +154,7 @@ def detail_addons(c: Canvas):
 def paint_tank(maps, geo, variant="new"):
     c = Canvas(maps, geo)
     detail_tank(c)
-    return china_style.compose(c, variant, weather=WEATHER)
+    return china_style.compose(c, variant, weather=WEATHER, grey=(c.obj == T_GUN))
 
 
 def paint_addons(maps, geo, variant="new"):

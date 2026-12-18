@@ -53,18 +53,26 @@ GRIME = 0.55          # style.shade's grime (style 2 uses 0.25)
 RUNS = 0.30           # dark green grime runs down the vertical faces
 MOTTLE = 0.72         # EA's soft dark green smudges over the whole unit (their "dirty" look; 0 = none)
 MOTTLE_M = 0.8        # smudge size (metres, roughly)
-MOTTLE_LIGHT = 0.40   # the pale patches between the smudges
+MOTTLE_LIGHT = 0.25   # the pale patches between the smudges
 DUST_RGB = (0.56, 0.55, 0.44)
 WEATHER_GRIME = (0.13, 0.15, 0.09)   # weather.py grime_rgb, olive
 WEATHER_DUST = (0.58, 0.57, 0.43)    # weather.py dust_rgb, olive
+VALUE = 0.78          # the body paint's brightness after the tone match (the match fixes luminance, so a darker ramp
+                      # alone changes nothing; in game our models read lighter than EA's at the same texture values)
+SATURATION = 1.10     # the body paint's colourfulness around its luminance
+BEVEL = 0.80          # EA's white panel bevels: lit convex edges blend this far towards BEVEL_RGB
+BEVEL_RGB = (0.90, 0.93, 0.84)       # a pale mint white (EA's highlights)
+GUN_RGB = (0.60, 0.62, 0.58)         # EA's grey gun barrels (compose(..., grey=mask)), lit like the body
 
 # EA's China olive: shadow near-black olive, mid green olive (1 : 1.03 : 0.74), light pale mint ivory
-style.scheme("pla_ea", [(0.07, 0.08, 0.05), (0.16, 0.18, 0.11), (0.28, 0.32, 0.21), (0.44, 0.49, 0.34),
-                        (0.62, 0.68, 0.50), (0.82, 0.86, 0.71), (0.94, 0.95, 0.86)],
-             top_q=[0.20, 0.30, 0.41, 0.52, 0.66], side_q=[0.12, 0.21, 0.32, 0.45, 0.60])
+# (EA tune, Dec 11: greener, darker and more saturated than EA's texture numbers, because the game's sun and ambient
+# wash the colours out: in game the first version read as a pale khaki green next to EA's own units)
+style.scheme("pla_ea", [(0.04, 0.06, 0.02), (0.10, 0.14, 0.06), (0.18, 0.25, 0.10), (0.28, 0.37, 0.17),
+                        (0.40, 0.50, 0.26), (0.54, 0.64, 0.38), (0.68, 0.76, 0.52)],
+             top_q=[0.13, 0.21, 0.30, 0.40, 0.52], side_q=[0.07, 0.14, 0.23, 0.34, 0.47])
 # the blotch tone (artillery, recon): the same green, darker
-style.scheme("pla_ea_dark", [(0.05, 0.06, 0.03), (0.12, 0.14, 0.07), (0.22, 0.25, 0.14), (0.33, 0.37, 0.23),
-                             (0.46, 0.51, 0.34), (0.62, 0.66, 0.50), (0.72, 0.75, 0.60)],
+style.scheme("pla_ea_dark", [(0.04, 0.05, 0.02), (0.09, 0.12, 0.05), (0.17, 0.22, 0.10), (0.27, 0.34, 0.16),
+                             (0.39, 0.47, 0.26), (0.54, 0.62, 0.40), (0.66, 0.72, 0.52)],
              top_q=[0.26, 0.38, 0.50, 0.60, 0.66], side_q=[0.09, 0.16, 0.26, 0.38, 0.50])
 
 RED = (0.72, 0.08, 0.05)          # EA's star red, a little cleaner than style.RED
@@ -130,9 +138,35 @@ def shade(c):
     return s
 
 
-def compose(c, variant="new", blotch=0.0, extra=None, **kw):
+def bevels(c, col, s, grey=None):
+    """EA's look on top of the body paint: white bevels on the lit convex edges, grey gun barrels (grey: a mask)."""
+    lit = np.clip(getattr(c, "light_sym", c.light) * 1.3, 0, 1)
+    sh = np.clip(s, 0, 1.6)[..., None]
+    body = c.cov & np.isin(c.paint, [style.BODY, style.TARP])
+    if VALUE != 1.0 or SATURATION != 1.0:
+        l = (col @ np.array(LUM, np.float32))[..., None]
+        adj = np.clip((l + (col - l) * SATURATION) * VALUE, 0, 1)
+        col = np.where(body[..., None], adj, col)
+    if grey is not None:
+        g = (grey & c.cov)[..., None]
+        col = np.where(g, np.array(GUN_RGB, np.float32) * (0.30 + 0.80 * sh), col)
+    if BEVEL > 0:
+        if grey is not None:
+            body = body | (grey & c.cov)
+        k = BEVEL * np.clip((c.edge - 0.15) / 0.30, 0, 1) * lit * body
+        col = col * (1 - k[..., None]) + np.array(BEVEL_RGB, np.float32) * (0.55 + 0.45 * np.clip(sh, 0, 1)) * k[..., None]
+    return col
+
+
+def compose(c, variant="new", blotch=0.0, extra=None, grey=None, **kw):
     """style.compose with the China look. blotch: share of darker green blotches (artillery / recon units; EA's China
-    units have no sand or brown camouflage)."""
+    units have no sand or brown camouflage). grey: mask of the gun barrels (EA paints them grey)."""
+    own = extra
+
+    def extra(c_, col, s):
+        col = bevels(c_, col, s, grey)
+        return own(c_, col, s) if own is not None else col
+
     if blotch > 0:
         wb, wd = style.camo_weights(c, [blotch], scale=0.45, soft=0.02)
         layers = [("pla_ea", wb), ("pla_ea_dark", wd)]
